@@ -1,4 +1,4 @@
-import { runProjectBuildTest } from './project-build-test-runner.js';
+import { validateProjectFiles } from './project-output-validator.js';
 
 const MAX_INPUT_FILES=80;
 const MAX_INPUT_BYTES=500_000;
@@ -16,10 +16,86 @@ export function validateBuildTestRequest(files){
   return {valid:true,totalBytes:total};
 }
 
-/** Runs structural preflight and reports sandbox availability without executing code. */
+/**
+ * Free, static preflight only. It validates paths, sizes and the build manifest.
+ * It never allocates a sandbox, installs dependencies or executes generated code.
+ */
 export async function inspectBuildTestRequest(files){
   const request=validateBuildTestRequest(files);
-  if(!request.valid)return {passed:false,stage:'request',issues:[{code:'INVALID_REQUEST',message:request.error}],scope:'build_test_api'};
-  const result=await runProjectBuildTest(files);
-  return {...result,scope:'build_test_api',executionEnabled:false};
+  if(!request.valid)return {
+    passed:false,
+    stage:'request',
+    issues:[{code:'INVALID_REQUEST',message:request.error}],
+    scope:'static_build_preflight',
+    executionEnabled:false,
+    buildVerified:false
+  };
+
+  const structural=validateProjectFiles(files,{
+    maxFiles:MAX_INPUT_FILES,
+    maxTotalBytes:MAX_INPUT_BYTES
+  });
+  if(!structural.passed)return {
+    passed:false,
+    stage:'preflight',
+    issues:structural.issues,
+    structural,
+    scope:'static_build_preflight',
+    executionEnabled:false,
+    buildVerified:false
+  };
+
+  const packageFile=files.find(file=>file.path==='package.json');
+  if(!packageFile)return {
+    passed:false,
+    stage:'preflight',
+    issues:[{code:'PACKAGE_JSON_REQUIRED'}],
+    structural,
+    scope:'static_build_preflight',
+    executionEnabled:false,
+    buildVerified:false
+  };
+
+  let pkg;
+  try{pkg=JSON.parse(packageFile.content);}catch{
+    return {
+      passed:false,
+      stage:'preflight',
+      issues:[{code:'PACKAGE_JSON_INVALID'}],
+      structural,
+      scope:'static_build_preflight',
+      executionEnabled:false,
+      buildVerified:false
+    };
+  }
+  if(!pkg||typeof pkg!=='object'||Array.isArray(pkg))return {
+    passed:false,
+    stage:'preflight',
+    issues:[{code:'PACKAGE_JSON_NOT_OBJECT'}],
+    structural,
+    scope:'static_build_preflight',
+    executionEnabled:false,
+    buildVerified:false
+  };
+  if(!pkg.scripts||typeof pkg.scripts.build!=='string'||!pkg.scripts.build.trim())return {
+    passed:false,
+    stage:'preflight',
+    issues:[{code:'BUILD_SCRIPT_MISSING'}],
+    structural,
+    scope:'static_build_preflight',
+    executionEnabled:false,
+    buildVerified:false
+  };
+
+  return {
+    passed:true,
+    stage:'preflight',
+    issues:[],
+    structural,
+    scope:'static_build_preflight',
+    executionEnabled:false,
+    buildVerified:false,
+    sandboxAvailable:false,
+    nextStep:'A real build requires an explicitly configured isolated sandbox.'
+  };
 }

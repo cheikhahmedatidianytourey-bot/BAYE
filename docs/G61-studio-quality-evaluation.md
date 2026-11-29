@@ -33,3 +33,16 @@ The evaluator uses fixed regular expressions and fixed thresholds. Tests run loc
 ## Critical limitations
 
 This is not semantic verification, fact-checking, source authentication, or a guarantee that generated answers are true. It can miss paraphrases, misunderstand negation, and produce false positives. The completeness, clarity and usefulness dimensions are coarse proxies, not human-quality judgments. A passing result must never be described as proof of truth or as an independent validation. Human review and independently verifiable evidence remain necessary.
+
+
+## G61.1 — Renforcement des garde-fous heuristiques
+
+- Toutes les occurrences détectées par une règle sont maintenant examinées, pas seulement la première.
+- Une formulation explicitement négative n'est exemptée que si la négation est proche de l'affirmation détectée. Un avertissement vague placé plus loin dans la phrase ne suffit pas.
+- Une catégorie ne peut être exemptée que par claimEvidence[category] avec status = verified et au moins une référence non vide. Une simple clé dans verifiedClaimKeys n'est pas considérée comme une preuve.
+- Des formulations anglaises courantes sont ajoutées pour quelques catégories de risque.
+- Des tests adversariaux couvrent les occurrences multiples, les avertissements éloignés, les négations proches, les listes blanches sans référence et les références absentes.
+
+## Limites qui demeurent
+
+Ces changements réduisent certains contournements connus; ils ne rendent pas le filtre sémantique. Une règle peut encore manquer une paraphrase, mal interpréter une citation ou une négation complexe, ou signaler un texte hypothétique. Une référence non vide n'est pas automatiquement authentique : son contenu, son origine, sa date et son périmètre doivent être examinés indépendamment. Les dimensions de complétude, clarté et utilité restent des indicateurs grossiers. Aucun score ne constitue une preuve de vérité ni une autorisation automatique de publier.

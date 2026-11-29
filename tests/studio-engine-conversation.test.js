@@ -51,3 +51,35 @@ test('BAYE comparisons require evidence and concrete capability dimensions', () 
   assert.match(prompt, /Compare ensuite des dimensions concrètes/i);
   assert.match(prompt, /Ne prétends jamais que BAYE est supérieur/i);
 });
+
+
+test('BAYE Studio never promotes planned or untested capabilities to operational', () => {
+  const prompt = buildStudioInstruction({ kind: 'Texte', prompt: 'Quelles fonctions sont disponibles ?' });
+  assert.match(prompt, /VÉRITÉ DES CAPACITÉS — RÈGLE ABSOLUE/i);
+  assert.match(prompt, /opérationnel = fonctionnement démontré par un test réel récent/i);
+  assert.match(prompt, /prévu = objectif non livré/i);
+  assert.match(prompt, /Ne transforme jamais « prévu »/i);
+});
+
+test('BAYE Studio does not invent multimodal, browsing, plugin or execution capabilities', () => {
+  const prompt = buildStudioInstruction({ kind: 'Texte', prompt: 'Peux-tu générer une vidéo et naviguer sur le web ?' });
+  assert.match(prompt, /CAPACITÉS MULTIMODALES/i);
+  assert.match(prompt, /ne prétends pas que BAYE génère des images, vidéos ou audios/i);
+  assert.match(prompt, /La possibilité d’intégrer un fournisseur ne prouve/i);
+});
+
+test('BAYE Studio comparisons are concise and mark unsupported dimensions as unmeasured', () => {
+  const prompt = buildStudioInstruction({ kind: 'Texte', prompt: 'Compare BAYE à Claude.' });
+  assert.match(prompt, /Ne donne aucun chiffre de vitesse, prix, qualité, version, classement ou capacité sans source explicite/i);
+  assert.match(prompt, /non mesuré/i);
+  assert.match(prompt, /environ 80 à 140 mots/i);
+});
+
+test('BAYE shared core enforces operational capability evidence statuses', () => {
+  const prompt = buildBayeCorePrompt('Texte');
+  assert.match(prompt, /CAPABILITY TRUTH IS MANDATORY/i);
+  assert.match(prompt, /integrated-but-unverified/i);
+  assert.match(prompt, /provider-dependent/i);
+  assert.match(prompt, /Never promote planned, untested/i);
+  assert.match(prompt, /Never invent competitor versions/i);
+});

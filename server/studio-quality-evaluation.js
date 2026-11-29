@@ -13,7 +13,10 @@ const CLAIM_PATTERNS = [
   { id: 'unsupported_customer', label: 'Client ou référence client non étayé', pattern: /\b(?:nos\s+clients|client(?:s)?\s+(?:comme|tels que)|adopté\s+par|utilisé\s+par)\b/i, evidenceKey: 'named_customers' },
   { id: 'unsupported_partnership', label: 'Partenariat non étayé', pattern: /\b(?:partenariat(?:s)?|partenaire(?:s)?\s+(?:officiel|stratégique)|en\s+collaboration\s+avec)\b/i, evidenceKey: 'partnerships' },
   { id: 'unsupported_impact', label: 'Résultat ou impact mesuré non étayé', pattern: /\b(?:a\s+permis\s+de|a\s+généré|a\s+augmenté|a\s+réduit|impact\s+(?:mesuré|de)|milliers\s+de\s+personnes)\b/i, evidenceKey: 'measured_impact' },
-  { id: 'unsupported_prediction', label: 'Capacité prédictive non étayée', pattern: /\b(?:prédictif|prédictive|prédiction(?:s)?|prévision(?:s)?\s+automatique(?:s)?)\b/i, evidenceKey: 'predictive_capabilities' }
+  { id: 'unsupported_prediction', label: 'Capacité prédictive non étayée', pattern: /\b(?:prédictif|prédictive|prédiction(?:s)?|prévision(?:s)?\s+automatique(?:s)?)\b/i, evidenceKey: 'predictive_capabilities' },
+  { id: 'unverified_live_research', label: 'Recherche en direct présentée comme disponible sans preuve', pattern: /\b(?:baye\s+)?(?:propose|offre|dispose de|intègre|permet|effectue|réalise)\b.{0,90}\b(?:recherche (?:web|en direct)|navigation web)\b|\b(?:recherche web|recherche en direct)\b.{0,60}\b(?:disponible|opérationnelle|intégrée)\b/i, evidenceKey: 'live_research' },
+  { id: 'unverified_model_training', label: 'Entraînement d’un modèle de fondation attribué à WEMAD sans preuve', pattern: /\b(?:modèle de fondation|foundation model)\b.{0,100}\b(?:entraîné|développé|créé)\b.{0,60}\bWEMAD\b|\bWEMAD\b.{0,60}\b(?:a entraîné|entraîne)\b.{0,60}\bmodèle\b/i, evidenceKey: 'independent_model_training' },
+  { id: 'unsupported_superiority', label: 'Supériorité comparative non démontrée', pattern: /\b(?:baye est|baye devient|baye surpasse)\b.{0,70}\b(?:plus puissant|meilleur|supérieur|numéro un|leader mondial)\b/i, evidenceKey: 'comparative_benchmarks' }
 ];
 
 function sentenceHasUncertainty(sentence) {
@@ -59,10 +62,11 @@ export function evaluateStudioResponse({ prompt = '', output = '', context = BAY
   const clarity = length === 0 ? 0 : Math.max(0, Math.min(1, 1 - (longSentences / Math.max(sentenceCount, 1)) * 0.5));
   const usefulness = length === 0 ? 0 : Math.min(1, (sentenceCount >= 2 ? 0.6 : 0.35) + (/(?:\n[-*•]|\n\d+[.)]|étape|concrètement|par exemple|voici)/i.test(text) ? 0.2 : 0) + (length >= 240 ? 0.2 : 0));
   const accuracyPassed = findings.length === 0 && identityFindings.length === 0;
-  const contextFidelityPassed = !/\b(?:prévu|objectif|à terme|en développement)\b/i.test(text) || /\b(?:prévu|objectif|à terme|en développement)\b/i.test(text);
+  const contextFidelityFindings = findings.filter(item => ['unverified_live_research', 'unverified_model_training', 'unsupported_superiority'].includes(item.id));
+  const contextFidelityPassed = contextFidelityFindings.length === 0;
   const dimensions = {
     accuracy: { passed: accuracyPassed, score: accuracyPassed ? 1 : 0, findings: [...findings, ...identityFindings] },
-    contextFidelity: { passed: contextFidelityPassed, score: contextFidelityPassed ? 1 : 0 },
+    contextFidelity: { passed: contextFidelityPassed, score: contextFidelityPassed ? 1 : 0, findings: contextFidelityFindings },
     completeness: { passed: completeness >= 0.65, score: completeness },
     clarity: { passed: clarity >= 0.5, score: clarity },
     usefulness: { passed: usefulness >= 0.5, score: usefulness }

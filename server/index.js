@@ -21,6 +21,7 @@ import { buildOperationalAudit } from './operational-audit.js';
 import { buildStudioInstruction } from './studio-engine.js';
 import { validateAppBuilderPrompt, parseGeneratedProject, buildAppBuilderInstruction } from './app-builder.js';
 import { inspectBuildTestRequest } from './project-build-test-api.js';
+import { validateChatMessages } from './chat-contract.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -30,7 +31,7 @@ app.use((req,res,next)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('X-Frame-Options','DENY');
   res.setHeader('Referrer-Policy','no-referrer');
-  res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=()');
   next();
 });
 app.use(express.json({limit:'20kb'}));
@@ -180,6 +181,26 @@ app.post('/api/projects/build-test', generationLimiter, async (req,res)=>{
     const result=await inspectBuildTestRequest(req.body?.files);
     res.status(result.passed?200:422).json(result);
   }catch(_err){res.status(400).json({passed:false,stage:'request',issues:[{code:'INVALID_BUILD_TEST_REQUEST'}],executionEnabled:false});}
+});
+
+app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,res)=>{
+  try{
+    const checked=validateChatMessages(req.body?.messages);
+    if(!checked.valid)return res.status(400).json({error:checked.reason});
+    const key=process.env.AI_API_KEY;
+    if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
+    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\\/$/,'')+'/chat/completions';
+    const model=process.env.AI_MODEL||'gpt-4o-mini';
+    const lastUser=checked.messages.filter(message=>message.role==='user').at(-1);
+    const instruction=buildStudioInstruction({kind:'Conversation',prompt:lastUser.content,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true}});
+    const response=await callAI({key,endpoint,model,messages:[
+      {role:'system',content:buildBayeCorePrompt('Conversation')+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
+      ...checked.messages
+    ],max_tokens:5000,temperature:0.65});
+    const verification=verifyTextOutput(response.piece,{label:'chat_response',maxLength:50000});
+    if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
+    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length},verification:{passed:true,scope:'structural_only'}});
+  }catch(err){console.error('BAYE chat error',err);res.status(502).json({error:'BAYE n’a pas pu répondre. Réessaie plus tard.'});}
 });
 
 app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (req,res)=>{

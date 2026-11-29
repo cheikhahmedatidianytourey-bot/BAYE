@@ -61,3 +61,14 @@ test('reports limitations and separate quality dimensions without a composite sc
   assert.equal('score' in result, false);
   assert.match(result.scope, /not_semantic_verification/);
 });
+
+test('flags live web research represented as already available', () => {
+  const result = evaluateStudioResponse({ prompt: 'Quelles sont les capacités de BAYE ?', output: 'BAYE propose une recherche web en direct et vérifie automatiquement toutes les sources.' });
+  assert.ok(result.findings.some(item => item.id === 'unverified_live_research'));
+  assert.equal(result.dimensions.contextFidelity.passed, false);
+});
+
+test('keeps future research clearly classified as planned', () => {
+  const result = evaluateStudioResponse({ prompt: 'Quelles sont les capacités de BAYE ?', output: 'La recherche internationale en direct est un objectif de développement prévu, pas une fonction attestée dans cette version.' });
+  assert.equal(result.findings.some(item => item.id === 'unverified_live_research'), false);
+});

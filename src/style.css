@@ -22,3 +22,5 @@
 .builderNotice{padding:12px}
 .builderLimits{margin-top:4px}
 @media(max-width:700px){.builderFiles{grid-template-columns:1fr}.fileList{max-height:240px;overflow:auto}.builderValidation{grid-template-columns:1fr}.builderValidation .primary{width:100%}.codeEditor{min-height:300px}}
+
+.agentSelect{display:block;width:100%;margin:0 0 18px;padding:12px 13px;border:1px solid #30434a;border-radius:9px;background:#0c171d;color:#edf4f0;font:inherit;font-size:12px}.agentSelect:focus-visible{outline:2px solid var(--mint);outline-offset:3px}.agentSelect option{background:#0c171d;color:#edf4f0}

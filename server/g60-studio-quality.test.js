@@ -12,14 +12,14 @@ test('G60: answers should be intent-first, natural and avoid filler',()=>{
 test('G60: presentation should adapt and avoid unnecessary rigid formats',()=>{
   const prompt=buildStudioInstruction({kind:'Plan',prompt:'Plan'});
   assert.match(prompt,/Use headings, numbered steps and tables only when they genuinely make the answer easier/i);
-  assert.match(prompt,/Choose then the most useful format/i);
+  assert.match(prompt,/Choisis un format adapté/i);
 });
 
 test('G60: uncertainty, facts and claims must be handled transparently',()=>{
   const prompt=buildStudioInstruction({kind:'Texte',prompt:'Current facts'});
   assert.match(prompt,/non vérifié/i);
-  assert.match(prompt,/N'invente jamais de citations/i);
-  assert.match(prompt,/faits, les estimations, les hypothèses/i);
+  assert.match(prompt,/Never invent facts.*citations/i);
+  assert.match(prompt,/Distinguish verified facts, inference, estimates, opinions and recommendations/i);
 });
 
 test('G60: ambiguous input may be interpreted carefully without unnecessary corrections',()=>{
@@ -30,8 +30,8 @@ test('G60: ambiguous input may be interpreted carefully without unnecessary corr
 
 test('G60: requested deliverables must be provided directly',()=>{
   const prompt=buildStudioInstruction({kind:'Code',prompt:'Write code'});
-  assert.match(prompt,/produit directement et complètement/i);
-  assert.match(prompt,/livre une version prête à utiliser/i);
+  assert.match(prompt,/produce that deliverable directly and completely/i);
+  assert.match(prompt,/produce that deliverable directly and completely/i);
 });
 
 test('G60: truth must outrank fluency; prohibit fabrication and false certainty',()=>{

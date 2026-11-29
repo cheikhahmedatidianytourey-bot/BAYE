@@ -31,7 +31,7 @@ test('G60: ambiguous input may be interpreted carefully without unnecessary corr
 test('G60: requested deliverables must be provided directly',()=>{
   const prompt=buildStudioInstruction({kind:'Code',prompt:'Write code'});
   assert.match(prompt,/fournis-le directement et complètement/i);
-  assert.match(prompt,/produce that deliverable directly and completely/i);
+  assert.match(prompt,/Ne remplace pas le livrable par des conseils/i);
 });
 
 test('G60: truth must outrank fluency; prohibit fabrication and false certainty',()=>{

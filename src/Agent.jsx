@@ -61,7 +61,7 @@ export default function Agent() {
             <span>01 / 02</span>
           </div>
           <label htmlFor="agent-kind">Type de résultat</label>
-          <select id="agent-kind" value={kind} onChange={event => setKind(event.target.value)}>
+          <select className="agentSelect" id="agent-kind" value={kind} onChange={event => setKind(event.target.value)}>
             {kinds.map(item => <option key={item} value={item}>{item}</option>)}
           </select>
           <label htmlFor="agent-prompt">Votre mission</label>

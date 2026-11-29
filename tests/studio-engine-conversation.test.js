@@ -37,3 +37,17 @@ test('BAYE Agent and shared core prompts inherit the modern conversation doctrin
   assert.match(prompt, /Do not replace it with a list of services/i);
   assert.match(prompt, /Avoid dated phrases/i);
 });
+
+
+test('BAYE handles informal spelling and distinguishes similar named entities', () => {
+  const prompt = buildStudioInstruction({ kind: 'Texte', prompt: 'Tu est plus fort que ? Cloud' });
+  assert.match(prompt, /Tolère les fautes de frappe/i);
+  assert.match(prompt, /Claude, Cloud, Cloudflare et cloud computing/i);
+  assert.match(prompt, /pose une seule question courte/i);
+});
+
+test('BAYE comparisons require evidence and concrete capability dimensions', () => {
+  const prompt = buildStudioInstruction({ kind: 'Texte', prompt: 'BAYE est-il meilleur que Claude ?' });
+  assert.match(prompt, /Compare ensuite des dimensions concrètes/i);
+  assert.match(prompt, /Ne prétends jamais que BAYE est supérieur/i);
+});

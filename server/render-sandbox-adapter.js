@@ -19,6 +19,19 @@ function appendBounded(current, next) {
   return (current + next).slice(-MAX_OUTPUT_CHARS);
 }
 
+function quoteShellPath(path) {
+  return "'" + path.replace(/'/g, "'\\''") + "'";
+}
+
+async function runSetupCommand(sandboxes, sandboxId, command, ownerId, signal) {
+  const stream = await sandboxes.exec(sandboxId, command, ownerId, signal);
+  let exitCode = null;
+  for await (const event of stream) {
+    if (event.type === 'exit') exitCode = event.exit_code;
+  }
+  if (exitCode !== 0) throw new Error(`Sandbox setup command failed (exit ${exitCode ?? 'unknown'})`);
+}
+
 async function confirmTerminated(sandboxes, sandboxId, ownerId) {
   const deadline = Date.now() + CLEANUP_TIMEOUT_MS;
   let lastStatus = 'unknown';
@@ -33,8 +46,9 @@ async function confirmTerminated(sandboxes, sandboxId, ownerId) {
 
 /**
  * Creates an opt-in Render sandbox adapter.
- * Requires a prebuilt image containing Node.js 24, npm, GNU timeout and the
- * project's build dependencies. Network egress is denied for every sandbox.
+ * The pinned image must contain Node.js 24, npm, GNU timeout and the exact
+ * build dependencies for the submitted project. No dependency installation
+ * or network access is performed by this adapter.
  */
 export function createRenderSandboxAdapter({ client, buildId, plan, ownerId }) {
   if (!client?.sandboxes || typeof client.sandboxes.create !== 'function') {
@@ -90,6 +104,10 @@ export function createRenderSandboxAdapter({ client, buildId, plan, ownerId }) {
         if (typeof sandboxId !== 'string' || !sandboxId) {
           throw new Error('Render did not return a sandbox ID');
         }
+        if (created.plan !== plan || created.networkPolicy?.type !== 'deny-all' ||
+            created.timeoutSeconds !== SANDBOX_RUNTIME_SECONDS) {
+          throw new Error('Render sandbox did not confirm the requested plan, network policy and lifetime');
+        }
         ensureNotAborted(signal);
 
         await sandboxes.waitUntilRunning(sandboxId, {
@@ -99,9 +117,19 @@ export function createRenderSandboxAdapter({ client, buildId, plan, ownerId }) {
         });
         ensureNotAborted(signal);
 
-        await sandboxes.exec(sandboxId, 'mkdir -p /workspace', ownerId, signal);
+        await runSetupCommand(sandboxes, sandboxId, 'mkdir -p /workspace', ownerId, signal);
         for (const file of files) {
           ensureNotAborted(signal);
+          const parent = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '';
+          if (parent) {
+            await runSetupCommand(
+              sandboxes,
+              sandboxId,
+              `mkdir -p ${quoteShellPath(`/workspace/${parent}`)}`,
+              ownerId,
+              signal
+            );
+          }
           await sandboxes.upload(
             sandboxId,
             `/workspace/${file.path}`,

@@ -14,3 +14,11 @@ export function checkQuota(planId, usageType, used=0) {
   return {allowed:limit>0&&used<limit,plan:plan.id,usageType,limit,used,remaining:Math.max(0,limit-used),reason:limit===0?'feature_not_included':used>=limit?'quota_exceeded':'within_quota'};
 }
 export function publicPlanCatalog(){return Object.values(SUBSCRIPTION_PLANS).map(p=>({id:p.id,name:p.name,currency:p.currency,monthlyPriceMinor:p.monthlyPriceMinor,priceStatus:p.id==='free'?'fixed':'not_set',quotas:{...p.quotas},features:[...p.features]}));}
+
+// Temporary process-local usage counters; not durable account billing.
+const usage = new Map();
+const period = () => new Date().toISOString().slice(0,7);
+const usageKey = (identity,type) => period()+'|'+identity+'|'+type;
+export function consumeFreeQuota(identity,type){if(typeof identity!=='string'||!identity||!validUsageTypes.has(type))return{allowed:false,reason:'invalid_input'};const k=usageKey(identity,type),used=usage.get(k)||0,result=checkQuota('free',type,used);if(result.allowed){usage.set(k,used+1);return{...result,used:used+1,remaining:result.remaining-1};}return result;}
+export function refundFreeQuota(identity,type){if(typeof identity!=='string'||!identity||!validUsageTypes.has(type))return false;const k=usageKey(identity,type),used=usage.get(k)||0;if(used<=0)return false;if(used===1)usage.delete(k);else usage.set(k,used-1);return true;}
+export function quotaUsage(identity){const result={period:period(),plan:'free',usage:{}};for(const type of validUsageTypes){const used=usage.get(usageKey(identity,type))||0,limit=SUBSCRIPTION_PLANS.free.quotas[type];result.usage[type]={used,limit,remaining:Math.max(0,limit-used)};}return result;}

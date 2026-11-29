@@ -38,7 +38,7 @@ export default function Conversation({api}){
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'La réponse de BAYE est indisponible.');
       if(typeof data.result!=='string'||!data.result.trim())throw new Error('BAYE a retourné une réponse vide.');
-      setMessages(current=>[...current,{role:'assistant',content:data.result}].slice(-15));
+      setMessages(current=>[...current,{role:'assistant',content:data.result}].slice(-14));
     }catch(err){setError(err.message||'Connexion impossible.');}
     finally{setBusy(false);}
   }

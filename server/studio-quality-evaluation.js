@@ -58,7 +58,7 @@ export function evaluateStudioResponse({ prompt = '', output = '', context = BAY
   const clarity = length === 0 ? 0 : Math.max(0, Math.min(1, 1 - (longSentences / Math.max(sentenceCount, 1)) * 0.5));
   const usefulness = length === 0 ? 0 : Math.min(1, (sentenceCount >= 2 ? 0.6 : 0.35) + (/(?:\n[-*•]|\n\d+[.)]|étape|concrètement|par exemple|voici)/i.test(text) ? 0.2 : 0) + (length >= 240 ? 0.2 : 0));
   const accuracyPassed = findings.length === 0 && identityFindings.length === 0;
-  const contextFidelityFindings = findings.filter(item => ['unverified_live_research', 'unverified_model_training', 'unsupported_superiority'].includes(item.id));
+  const contextFidelityFindings = [...findings, ...identityFindings];
   const contextFidelityPassed = contextFidelityFindings.length === 0;
   const dimensions = {
     accuracy: { passed: accuracyPassed, score: accuracyPassed ? 1 : 0, findings: [...findings, ...identityFindings] },

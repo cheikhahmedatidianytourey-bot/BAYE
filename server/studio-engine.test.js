@@ -12,7 +12,7 @@ test('Studio instructions demand evidence and distinguish capability from aspira
 test('Studio context cannot claim external execution or live inspection',()=>{
   const prompt=buildStudioInstruction({kind:'Code'});
   assert.match(prompt,/No browsing, code execution, external actions/);
-  assert.match(prompt,/Ne prétends pas exécuter/);
+  assert.match(prompt,/ne prétends pas exécuter/i);
 });
 test('Studio safely bounds request type in context',()=>{
   const prompt=buildStudioInstruction({kind:'x'.repeat(500),context:{}});

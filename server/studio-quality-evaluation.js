@@ -36,10 +36,6 @@ function findUnsupportedClaims(output, context) {
   return findings;
 }
 
-function normalizeIdentity(value) {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
-}
-
 export function evaluateStudioResponse({ prompt = '', output = '', context = BAYE_FACTUAL_CONTEXT } = {}) {
   const text = typeof output === 'string' ? output : '';
   const findings = findUnsupportedClaims(text, context);

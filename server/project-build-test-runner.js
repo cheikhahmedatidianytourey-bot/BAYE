@@ -150,10 +150,12 @@ export async function runProjectBuildTest(files, { sandbox, timeoutMs = 30_000 }
     let outcome = await Promise.race([execution, timeout]);
 
     if (outcome.kind === 'timeout') {
+      let cleanupTimer;
       const cleanupGrace = new Promise(resolve => {
-        setTimeout(() => resolve({ kind: 'cleanup_timeout' }), CLEANUP_GRACE_MS);
+        cleanupTimer = setTimeout(() => resolve({ kind: 'cleanup_timeout' }), CLEANUP_GRACE_MS);
       });
       outcome = await Promise.race([execution, cleanupGrace]);
+      clearTimeout(cleanupTimer);
       if (outcome.kind === 'cleanup_timeout') {
         return failedExecution('BUILD_TIMEOUT_CLEANUP_UNCONFIRMED');
       }

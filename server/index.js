@@ -189,7 +189,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     if(!checked.valid)return res.status(400).json({error:checked.reason});
     const key=process.env.AI_API_KEY;
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
-    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\\/$/,'')+'/chat/completions';
+    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
     const model=process.env.AI_MODEL||'gpt-4o-mini';
     const lastUser=checked.messages.filter(message=>message.role==='user').at(-1);
     const instruction=buildStudioInstruction({kind:'Conversation',prompt:lastUser.content,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true}});

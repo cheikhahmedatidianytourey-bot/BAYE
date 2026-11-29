@@ -162,7 +162,7 @@ app.post('/api/projects/generate', generationLimiter, enforceFreeQuota('text'), 
     if(!checked.valid)return res.status(400).json({error:checked.reason,limit:checked.limit||null});
     const key=process.env.AI_API_KEY;
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
-    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\\/$/,'')+'/chat/completions';
+    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
     const model=process.env.AI_MODEL||'gpt-4o-mini';
     const generated=await callAI({key,endpoint,model,messages:[
       {role:'system',content:buildAppBuilderInstruction()},

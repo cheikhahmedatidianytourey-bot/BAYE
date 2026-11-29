@@ -16,7 +16,6 @@ export function checkQuota(planId, usageType, used=0) {
 export function publicPlanCatalog(){return Object.values(SUBSCRIPTION_PLANS).map(p=>({id:p.id,name:p.name,currency:p.currency,monthlyPriceMinor:p.monthlyPriceMinor,priceStatus:p.id==='free'?'fixed':'not_set',quotas:{...p.quotas},features:[...p.features]}));}
 
 // Temporary process-local usage counters; not durable account billing.
-const validUsageTypes = new Set(['text','image','video','agent']);
 const usage = new Map();
 const period = () => new Date().toISOString().slice(0,7);
 const usageKey = (identity,type) => period()+'|'+identity+'|'+type;

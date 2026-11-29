@@ -26,6 +26,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://baye_test:baye_test@localhost:5432/baye_test
+      PGSSL: disable
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1

@@ -186,7 +186,7 @@ export function createRenderSandboxAdapter({ client, buildId, plan, ownerId }) {
       }
 
       return {
-        exitCode: cleanupConfirmed && !executionError ? exitCode : (exitCode ?? 1),
+        exitCode: cleanupConfirmed && !executionError ? exitCode : 1,
         timedOut,
         stdout,
         stderr,

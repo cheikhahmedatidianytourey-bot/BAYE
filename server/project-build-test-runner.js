@@ -5,6 +5,7 @@ const MIN_TIMEOUT_MS = 1_000;
 const MAX_FILES = 200;
 const MAX_TOTAL_BYTES = 2_000_000;
 const MAX_OUTPUT_CHARS = 12_000;
+const CLEANUP_GRACE_MS = 20_000;
 const REQUIRED_CAPABILITIES = Object.freeze({
   isolatedExecution: true,
   disposableWorkspace: true,
@@ -56,9 +57,33 @@ function validateBuildManifest(files) {
   return { passed: true, structural };
 }
 
+function validateExecutionResult(result) {
+  if (!result || typeof result !== 'object' ||
+      !Number.isInteger(result.exitCode) ||
+      typeof result.timedOut !== 'boolean' ||
+      typeof result.cleanupConfirmed !== 'boolean' ||
+      (result.stdout !== undefined && typeof result.stdout !== 'string') ||
+      (result.stderr !== undefined && typeof result.stderr !== 'string') ||
+      (result.error !== undefined && typeof result.error !== 'string')) {
+    return false;
+  }
+  return true;
+}
+
+function failedExecution(code, error) {
+  return {
+    passed: false,
+    stage: 'execution',
+    issues: [{ code }],
+    ...(error ? { error: String(error?.message ?? error).slice(0, 500) } : {}),
+    cleanupConfirmed: false,
+    scope: 'sandbox_build_test'
+  };
+}
+
 /**
  * Executes only a fixed npm build command through a trusted disposable sandbox.
- * This module never spawns local processes and never falls back to host execution.
+ * On timeout, waits for the adapter's cleanup proof before returning.
  */
 export async function runProjectBuildTest(files, { sandbox, timeoutMs = 30_000 } = {}) {
   const manifest = validateBuildManifest(files);
@@ -100,61 +125,68 @@ export async function runProjectBuildTest(files, { sandbox, timeoutMs = 30_000 }
   });
   const controller = new AbortController();
   let timer;
+  let timeoutTriggered = false;
+  const execution = Promise.resolve().then(() => sandbox.execute({
+    files: safeFiles,
+    command: 'npm',
+    args: Object.freeze(['run', 'build']),
+    timeoutMs,
+    network: false,
+    limits,
+    signal: controller.signal
+  })).then(
+    value => ({ kind: 'result', value }),
+    error => ({ kind: 'error', error })
+  );
+
   try {
-    const execution = Promise.resolve().then(() => sandbox.execute({
-      files: safeFiles,
-      command: 'npm',
-      args: Object.freeze(['run', 'build']),
-      timeoutMs,
-      network: false,
-      limits,
-      signal: controller.signal
-    }));
-    const timeout = new Promise((_, reject) => {
+    const timeout = new Promise(resolve => {
       timer = setTimeout(() => {
+        timeoutTriggered = true;
         controller.abort();
-        reject(new Error('sandbox execution timed out'));
+        resolve({ kind: 'timeout' });
       }, timeoutMs);
     });
-    const result = await Promise.race([execution, timeout]);
+    let outcome = await Promise.race([execution, timeout]);
 
-    if (!result || typeof result !== 'object' ||
-        !Number.isInteger(result.exitCode) ||
-        typeof result.timedOut !== 'boolean' ||
-        (result.stdout !== undefined && typeof result.stdout !== 'string') ||
-        (result.stderr !== undefined && typeof result.stderr !== 'string')) {
-      return {
-        passed: false,
-        stage: 'execution',
-        issues: [{ code: 'SANDBOX_RESULT_INVALID' }],
-        scope: 'sandbox_build_test'
-      };
+    if (outcome.kind === 'timeout') {
+      const cleanupGrace = new Promise(resolve => {
+        setTimeout(() => resolve({ kind: 'cleanup_timeout' }), CLEANUP_GRACE_MS);
+      });
+      outcome = await Promise.race([execution, cleanupGrace]);
+      if (outcome.kind === 'cleanup_timeout') {
+        return failedExecution('BUILD_TIMEOUT_CLEANUP_UNCONFIRMED');
+      }
+      if (outcome.kind === 'error') {
+        return failedExecution('BUILD_TIMEOUT_CLEANUP_UNCONFIRMED', outcome.error);
+      }
     }
 
-    const passed = result.exitCode === 0 && !result.timedOut;
+    if (outcome.kind === 'error') {
+      return failedExecution(timeoutTriggered ? 'BUILD_TIMEOUT_CLEANUP_UNCONFIRMED' : 'SANDBOX_EXECUTION_ERROR', outcome.error);
+    }
+
+    const result = outcome.value;
+    if (!validateExecutionResult(result)) {
+      return failedExecution('SANDBOX_RESULT_INVALID');
+    }
+
+    const timedOut = timeoutTriggered || result.timedOut;
+    const passed = result.exitCode === 0 && !timedOut && result.cleanupConfirmed;
+    const issueCode = !result.cleanupConfirmed
+      ? (timedOut ? 'BUILD_TIMEOUT_CLEANUP_UNCONFIRMED' : 'BUILD_CLEANUP_UNCONFIRMED')
+      : timedOut ? 'BUILD_TIMEOUT' : 'BUILD_FAILED';
+
     return {
       passed,
       stage: 'build',
       exitCode: result.exitCode,
-      timedOut: result.timedOut,
+      timedOut,
+      cleanupConfirmed: result.cleanupConfirmed,
       stdout: String(result.stdout ?? '').slice(-MAX_OUTPUT_CHARS),
       stderr: String(result.stderr ?? '').slice(-MAX_OUTPUT_CHARS),
-      issues: passed ? [] : [{ code: result.timedOut ? 'BUILD_TIMEOUT' : 'BUILD_FAILED' }],
-      scope: 'sandbox_build_test',
-      execution: {
-        workspace: 'disposable',
-        workspacePersisted: false,
-        repositoryModified: false,
-        networkAccess: false
-      }
-    };
-  } catch (error) {
-    const timedOut = controller.signal.aborted;
-    return {
-      passed: false,
-      stage: 'build',
-      issues: [{ code: timedOut ? 'BUILD_TIMEOUT' : 'SANDBOX_EXECUTION_ERROR' }],
-      error: String(error?.message ?? error).slice(0, 500),
+      issues: passed ? [] : [{ code: issueCode }],
+      ...(result.error ? { error: result.error.slice(0, 500) } : {}),
       scope: 'sandbox_build_test',
       execution: {
         workspace: 'disposable',

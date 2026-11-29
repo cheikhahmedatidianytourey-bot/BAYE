@@ -5,3 +5,20 @@
 @media(max-width:420px){.mainCol main{padding-left:13px;padding-right:13px}.welcome{padding-left:18px;padding-right:18px}.welcome h1{font-size:32px}.welcome .lead{font-size:11px}.sectionHead small{display:none}.aside{grid-template-columns:1fr}.inputFoot{font-size:7px}.pageHead h1{font-size:31px}.answerHead .secondary{padding:8px;font-size:8px}}
 
 .videoDirection{display:grid;gap:9px;padding:14px;margin:4px 0 16px;border:1px solid #315342;border-radius:11px;background:linear-gradient(145deg,#14271f,#111c21)}.videoDirection .eyebrow{margin:0 0 2px}.videoDirection>label:not(.checkLine){font-size:10px;color:#b9c9c1}.videoDirection select{width:100%;padding:10px 11px;border:1px solid #344b45;border-radius:8px;background:#0b1718;color:#e8f1ec;font-size:11px}.checkLine{display:flex;align-items:center;gap:9px;color:#d1dfd7;font-size:10px;cursor:pointer}.checkLine input{accent-color:#91e4c1;width:15px;height:15px}.directionNote{font-size:9px;line-height:1.6;color:#8fa69a;margin:0}
+
+/* BAYE Builder workspace */
+.builderWorkspace{gap:20px}
+.builderPrompt,.builderSummary,.builderValidation{display:flex;flex-direction:column;gap:16px}
+.builderSummary{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.builderSummary p,.builderValidation p{color:var(--muted,#777);line-height:1.6}
+.builderFiles{display:grid;grid-template-columns:minmax(180px,.7fr) minmax(0,2fr);gap:16px;align-items:stretch}
+.fileList,.fileEditor{min-width:0}
+.fileItem{display:block;width:100%;padding:11px 12px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.fileItem.selected{background:var(--surface-2,#eee);font-weight:700}
+.codeEditor{width:100%;min-height:360px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;line-height:1.55;white-space:pre;tab-size:2}
+.builderValidation{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.preflightResult{grid-column:1/-1;padding:14px;border-radius:10px;background:var(--surface-2,#eee)}
+.preflightResult p{margin:6px 0}
+.builderNotice{padding:12px}
+.builderLimits{margin-top:4px}
+@media(max-width:700px){.builderFiles{grid-template-columns:1fr}.fileList{max-height:240px;overflow:auto}.builderValidation{grid-template-columns:1fr}.builderValidation .primary{width:100%}.codeEditor{min-height:300px}}

@@ -5,7 +5,7 @@ import { buildBayeCorePrompt, getBayeIdentity, getCoreInfo } from './baye-core.j
 test('BAYE official identity includes its Senegalese creator and WEMAD', () => {
   assert.deepEqual(getBayeIdentity(), {
     product: 'BAYE',
-    creator: 'CHEIKH AHMED TIDIANE TOURE',
+    creator: 'Cheikh Ahmed Tidiané Touré',
     creatorNationality: 'Sénégalais',
     company: 'WEMAD',
     tagline: 'Une technologie au service des idées.'
@@ -14,7 +14,7 @@ test('BAYE official identity includes its Senegalese creator and WEMAD', () => {
 
 test('core prompt identifies BAYE and distinguishes the configured inference provider', () => {
   const prompt = buildBayeCorePrompt('Texte');
-  assert.match(prompt, /CHEIKH AHMED TIDIANE TOURE/);
+  assert.match(prompt, /Cheikh Ahmed Tidiané Touré/);
   assert.match(prompt, /WEMAD/);
   assert.match(prompt, /Never attribute BAYE creation or ownership to an external AI model or provider/);
 });

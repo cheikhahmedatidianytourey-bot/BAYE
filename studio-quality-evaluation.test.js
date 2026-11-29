@@ -79,3 +79,13 @@ test('core identity exposes the exact canonical creator spelling and WEMAD', () 
   assert.equal(BAYE_IDENTITY.creator, 'Cheikh Ahmed Tidiané Touré');
   assert.equal(BAYE_IDENTITY.company, 'WEMAD');
 });
+
+test('flags an unsupported superiority claim in a competitor comparison', () => {
+  const result = evaluateStudioResponse({ prompt: 'Compare BAYE à ChatGPT', output: 'BAYE est supérieur à ChatGPT et devient le meilleur assistant du monde.' });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_superiority'));
+  assert.equal(result.dimensions.contextFidelity.passed, false);
+});
+
+test('does not whitelist any unsupported claim in the initial evidence snapshot', () => {
+  assert.deepEqual(BAYE_FACTUAL_CONTEXT.verifiedClaimKeys, []);
+});

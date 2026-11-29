@@ -54,6 +54,7 @@ export const BAYE_FACTUAL_CONTEXT = Object.freeze({
       evidence: ['server/index.js: subscription-plans billing disabled; payment-methods status not_configured']
     }
   ]),
+  verifiedClaimKeys: Object.freeze([]),
   prohibitedAsFactsWithoutEvidence: Object.freeze([
     'performance_metrics',
     'certifications',

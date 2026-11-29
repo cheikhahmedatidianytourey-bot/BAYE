@@ -27,3 +27,13 @@ test('BAYE Studio does not pretend to remember context that was not supplied', (
   assert.match(prompt, /Do not pretend to remember previous messages/i);
   assert.match(prompt, /verifiedContext/);
 });
+
+import { buildBayeCorePrompt } from '../server/baye-core.js';
+
+test('BAYE Agent and shared core prompts inherit the modern conversation doctrine', () => {
+  const prompt = buildBayeCorePrompt('Texte');
+  assert.match(prompt, /modern, capable conversational assistant/i);
+  assert.match(prompt, /Answer the actual request first/i);
+  assert.match(prompt, /Do not replace it with a list of services/i);
+  assert.match(prompt, /Avoid dated phrases/i);
+});

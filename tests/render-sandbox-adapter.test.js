@@ -11,7 +11,12 @@ function fakeClient({ exitCode = 0, omitExit = false, failTerminate = false, onU
     sandboxes: {
       async create(input) {
         calls.push(['create', input]);
-        return { id: 'sbx-test-1' };
+        return {
+          id: 'sbx-test-1',
+          plan: input.plan,
+          networkPolicy: input.networkPolicy,
+          timeoutSeconds: input.timeoutSeconds
+        };
       },
       async waitUntilRunning(id, options) {
         calls.push(['wait', id, options]);
@@ -19,8 +24,12 @@ function fakeClient({ exitCode = 0, omitExit = false, failTerminate = false, onU
       async exec(id, command, ownerId, signal) {
         calls.push(['exec', id, command, ownerId, signal]);
         return (async function* () {
-          yield { type: 'output', stream: 'stdout', data: 'build output' };
-          if (!omitExit) yield { type: 'exit', exit_code: exitCode };
+          if (command.includes('npm run build')) {
+            yield { type: 'output', stream: 'stdout', data: 'build output' };
+            if (!omitExit) yield { type: 'exit', exit_code: exitCode };
+          } else {
+            yield { type: 'exit', exit_code: 0 };
+          }
         })();
       },
       async upload(id, path, content, ownerId, options) {
@@ -68,7 +77,7 @@ test('creates deny-all disposable sandbox, uploads only supplied files and confi
   const { client, calls } = fakeClient();
   const adapter = createRenderSandboxAdapter({ client, ...config });
   const result = await adapter.execute({
-    files: [{ path: 'package.json', content: '{"scripts":{"build":"vite build"}}' }],
+    files: [{ path: 'src/app.js', content: 'console.log("test")' }],
     timeoutMs: 5_000
   });
   assert.equal(result.exitCode, 0);
@@ -77,7 +86,8 @@ test('creates deny-all disposable sandbox, uploads only supplied files and confi
   assert.equal(create.networkPolicy.type, 'deny-all');
   assert.equal(create.buildId, config.buildId);
   assert.equal(create.plan, config.plan);
-  assert.ok(calls.some(call => call[0] === 'upload' && call[2] === '/workspace/package.json'));
+  assert.ok(calls.some(call => call[0] === 'upload' && call[2] === '/workspace/src/app.js'));
+  assert.ok(calls.some(call => call[0] === 'exec' && call[2].includes('mkdir -p')));
   assert.ok(calls.some(call => call[0] === 'terminate'));
   assert.ok(calls.some(call => call[0] === 'get'));
 });
@@ -108,9 +118,13 @@ test('does not accept a stream without a terminal exit event', async () => {
 
 test('bounds captured output', async () => {
   const { client } = fakeClient();
-  client.sandboxes.exec = async () => (async function* () {
-    yield { type: 'output', stream: 'stdout', data: 'x'.repeat(20_000) };
-    yield { type: 'exit', exit_code: 1 };
+  client.sandboxes.exec = async (id, command) => (async function* () {
+    if (command.includes('npm run build')) {
+      yield { type: 'output', stream: 'stdout', data: 'x'.repeat(20_000) };
+      yield { type: 'exit', exit_code: 1 };
+    } else {
+      yield { type: 'exit', exit_code: 0 };
+    }
   })();
   const adapter = createRenderSandboxAdapter({ client, ...config });
   const result = await adapter.execute({

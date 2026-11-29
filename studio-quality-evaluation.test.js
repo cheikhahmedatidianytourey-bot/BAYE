@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAYE_FACTUAL_CONTEXT, BAYE_FACTUAL_CONTEXT_VERSION } from './server/baye-factual-context.js';
 import { evaluateStudioResponse } from './server/studio-quality-evaluation.js';
+import { BAYE_IDENTITY } from './server/baye-core.js';
 
 test('versioned factual context exposes all six required statuses and evidence', () => {
   assert.equal(BAYE_FACTUAL_CONTEXT.version, BAYE_FACTUAL_CONTEXT_VERSION);
@@ -71,4 +72,9 @@ test('flags live web research represented as already available', () => {
 test('keeps future research clearly classified as planned', () => {
   const result = evaluateStudioResponse({ prompt: 'Quelles sont les capacités de BAYE ?', output: 'La recherche internationale en direct est un objectif de développement prévu, pas une fonction attestée dans cette version.' });
   assert.equal(result.findings.some(item => item.id === 'unverified_live_research'), false);
+});
+
+test('core identity exposes the exact canonical creator spelling and WEMAD', () => {
+  assert.equal(BAYE_IDENTITY.creator, 'Cheikh Ahmed Tidiané Touré');
+  assert.equal(BAYE_IDENTITY.company, 'WEMAD');
 });

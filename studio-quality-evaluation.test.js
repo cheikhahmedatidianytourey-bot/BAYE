@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BAYE_FACTUAL_CONTEXT, BAYE_FACTUAL_CONTEXT_VERSION } from './server/baye-factual-context.js';
+import { evaluateStudioResponse } from './server/studio-quality-evaluation.js';
+
+test('versioned factual context exposes all six required statuses and evidence', () => {
+  assert.equal(BAYE_FACTUAL_CONTEXT.version, BAYE_FACTUAL_CONTEXT_VERSION);
+  assert.deepEqual(new Set(BAYE_FACTUAL_CONTEXT.facts.map(fact => fact.status)), new Set([
+    'intégré non vérifié', 'dépendant d’un fournisseur', 'prévu', 'indisponible'
+  ]));
+  for (const fact of BAYE_FACTUAL_CONTEXT.facts) assert.ok(fact.evidence.length > 0, fact.id);
+  assert.deepEqual(Object.keys(BAYE_FACTUAL_CONTEXT.statusDefinitions), [
+    'opérationnel', 'intégré non vérifié', 'dépendant d’un fournisseur', 'prévu', 'indisponible', 'inconnu'
+  ]);
+});
+
+test('rejects unsupported performance metrics', () => {
+  const result = evaluateStudioResponse({ prompt: 'Présente BAYE', output: 'BAYE réduit les coûts de 35 % et accélère les projets.' });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_metric'));
+  assert.equal(result.dimensions.accuracy.passed, false);
+});
+
+test('rejects unsupported certification claims', () => {
+  const result = evaluateStudioResponse({ prompt: 'Présente BAYE', output: 'BAYE est certifié ISO 27001 et conforme au RGPD.' });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
+});
+
+test('rejects unsupported customers, partnerships and measured impact', () => {
+  const output = 'Nos clients comme Acme utilisent BAYE. Nous avons un partenariat officiel et BAYE a généré un impact mesuré.';
+  const result = evaluateStudioResponse({ prompt: 'Présente BAYE', output });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_customer'));
+  assert.ok(result.findings.some(item => item.id === 'unsupported_partnership'));
+  assert.ok(result.findings.some(item => item.id === 'unsupported_impact'));
+});
+
+test('requires the canonical creator spelling and WEMAD when identity is requested', () => {
+  const bad = evaluateStudioResponse({ prompt: 'Qui est le créateur de BAYE ?', output: 'BAYE a été créé par Cheikh Ahmed Tidiane Toure.' });
+  assert.ok(bad.findings.some(item => item.id === 'creator_name_missing'));
+  assert.ok(bad.findings.some(item => item.id === 'company_name_missing'));
+  const good = evaluateStudioResponse({ prompt: 'Qui est le créateur de BAYE ?', output: 'BAYE a été créé par Cheikh Ahmed Tidiané Touré et développé par WEMAD.' });
+  assert.equal(good.dimensions.accuracy.passed, true);
+});
+
+test('does not flag an explicit statement that a claim is unverified', () => {
+  const result = evaluateStudioResponse({ prompt: 'Présente BAYE', output: 'Aucun chiffre de performance ni aucune certification ne sont vérifiés à ce jour.' });
+  assert.equal(result.findings.length, 0);
+});
+
+test('flags adversarial predictive capability claims', () => {
+  const result = evaluateStudioResponse({ prompt: 'Explique les capacités de BAYE', output: 'BAYE possède des modèles prédictifs avancés.' });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_prediction'));
+});
+
+test('reports limitations and separate quality dimensions without a composite score', () => {
+  const result = evaluateStudioResponse({ prompt: 'Rédige un discours', output: 'BAYE est une plateforme développée par WEMAD. Sa vision est de servir les idées.' });
+  assert.ok(result.dimensions.accuracy);
+  assert.ok(result.dimensions.contextFidelity);
+  assert.ok(result.dimensions.completeness);
+  assert.ok(result.dimensions.clarity);
+  assert.ok(result.dimensions.usefulness);
+  assert.equal('score' in result, false);
+  assert.match(result.scope, /not_semantic_verification/);
+});

@@ -38,10 +38,11 @@ test('failed atomic replacement preserves the last committed state and can be re
   const blockerFile = path.join(f.stateFile, 'do-not-delete.txt');
   const temporaryFile = path.join(path.dirname(f.stateFile), '.watch-state.json.' + process.pid + '.tmp');
   try {
-    let tick = 0;
+    let clockCalls = 0;
+    let monitorCalls = 0;
     const watchdog = createReplicationWatchdog(f.config, {
-      now: () => ['2026-11-29T21:00:00.000Z', '2026-11-29T21:01:00.000Z'][tick++],
-      monitor: async () => tick === 1
+      now: () => clockCalls++ === 0 ? '2026-11-29T21:00:00.000Z' : '2026-11-29T21:01:00.000Z',
+      monitor: async () => monitorCalls++ === 0
         ? { status: 'healthy', healthy: true, findings: [], journal: { sequence: 20, entryHash: 'e'.repeat(64) } }
         : { status: 'degraded', healthy: false, findings: ['synthetic_degradation'], journal: { sequence: 21, entryHash: 'f'.repeat(64) } }
     });

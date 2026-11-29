@@ -19,6 +19,7 @@ test('rejects unsupported performance metrics', () => {
   const result = evaluateStudioResponse({ prompt: 'Présente BAYE', output: 'BAYE réduit les coûts de 35 % et accélère les projets.' });
   assert.ok(result.findings.some(item => item.id === 'unsupported_metric'));
   assert.equal(result.dimensions.accuracy.passed, false);
+  assert.equal(result.dimensions.contextFidelity.passed, false);
 });
 
 test('rejects unsupported certification claims', () => {

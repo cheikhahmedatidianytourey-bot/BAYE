@@ -34,7 +34,7 @@ export default function AppBuilder(){
   try{
    const data=await request('/api/projects/build-test',{files});
    setPreflight(data);
-   setNotice(data.passed?'Prévalidation structurelle réussie. Le build réel reste non exécuté.':'Prévalidation terminée : des points doivent être corrigés.');
+   setNotice(data.passed?'Prévalidation statique réussie. Aucun build réel n’a été exécuté.': 'Prévalidation terminée : des points doivent être corrigés.');
   }catch(e){setError(e.message||'Prévalidation impossible.');}
   finally{setBusy(false);}
  }
@@ -62,6 +62,6 @@ export default function AppBuilder(){
     {preflight&&<div className="preflightResult"><b>{preflight.passed?'Structure acceptée':'Points à corriger'}</b><p>{preflight.executionEnabled===false?'Exécution désactivée : aucun build réel n’a été lancé.':'Résultat de prévalidation reçu.'}</p>{Array.isArray(preflight.issues)&&preflight.issues.length>0&&<ul>{preflight.issues.map((issue,i)=><li key={i}>{issue.message||issue.code||'Point à vérifier'}</li>)}</ul>}</div>}
    </div>
   </>}
-  <div className="hint quiet builderLimits"><p className="eyebrow">LIMITES ACTUELLES</p><p>Le Builder génère un manifeste de fichiers et vérifie sa structure. Il ne sauvegarde pas encore les projets dans un compte, n’installe pas les dépendances et ne compile ni n’exécute le code. Le sandbox sécurisé reste à construire.</p></div>
+  <div className="hint quiet builderLimits"><p className="eyebrow">LIMITES ACTUELLES</p><p>Le Builder génère un manifeste de fichiers et vérifie sa structure. Il ne sauvegarde pas encore les projets dans un compte, n’installe pas les dépendances et ne compile ni n’exécute le code. Un adaptateur de sandbox sécurisé existe dans le code, mais il n’est pas activé ni relié à cette route ; aucun sandbox payant n’est lancé.</p></div>
  </section>;
 }

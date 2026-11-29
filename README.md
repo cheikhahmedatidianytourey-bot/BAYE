@@ -72,7 +72,7 @@ Ces éléments sont des objectifs de développement et ne doivent pas être cons
 
 - Produit : BAYE AI CORE
 - Développement : WEMAD
-- Créateur : CHEIKH AHMED TIDIANE TOURE
+- Créateur : Cheikh Ahmed Tidiané Touré
 - Origine : Sénégal
 
 ---

@@ -17,5 +17,6 @@ test('Studio context cannot claim external execution or live inspection',()=>{
 test('Studio safely bounds request type in context',()=>{
   const prompt=buildStudioInstruction({kind:'x'.repeat(500),context:{}});
   assert.match(prompt,/requestType/);
-  assert.ok(prompt.length<10000);
+  assert.ok(prompt.includes('"requestType":"'+'x'.repeat(80)+'"'));
+  assert.ok(!prompt.includes('"requestType":"'+'x'.repeat(81)+'"'));
 });

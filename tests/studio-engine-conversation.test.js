@@ -83,3 +83,26 @@ test('BAYE shared core enforces operational capability evidence statuses', () =>
   assert.match(prompt, /Never promote planned, untested/i);
   assert.match(prompt, /Never invent competitor versions/i);
 });
+
+
+test('BAYE Studio never makes blanket competitor capability absence claims', () => {
+  const prompt = buildStudioInstruction({ kind: 'Texte', prompt: 'ChatGPT et Claude peuvent-ils générer des images ou rechercher sur le web ?' });
+  assert.match(prompt, /FAITS SUR LES CONCURRENTS — CONTRÔLE STRICT/i);
+  assert.match(prompt, /INTERDICTION DES ABSENCES GÉNÉRALISÉES/i);
+  assert.match(prompt, /non vérifié dans cette session/i);
+  assert.match(prompt, /version ou le forfait/i);
+});
+
+test('BAYE Studio distinguishes foundation models, applications, plans and tools', () => {
+  const prompt = buildStudioInstruction({ kind: 'Texte', prompt: 'Compare ces assistants.' });
+  assert.match(prompt, /SÉPARATION MODÈLE \/ APPLICATION \/ OUTILS/i);
+  assert.match(prompt, /modèle de base, à l’application/i);
+});
+
+test('BAYE shared core requires current evidence for changeable competitor facts', () => {
+  const prompt = buildBayeCorePrompt('Texte');
+  assert.match(prompt, /COMPETITOR FACT CHECKING/i);
+  assert.match(prompt, /CURRENT SOURCES/i);
+  assert.match(prompt, /NO BLANKET ABSENCE CLAIMS/i);
+  assert.match(prompt, /COMPARE LIKE WITH LIKE/i);
+});

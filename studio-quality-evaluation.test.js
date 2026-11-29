@@ -89,3 +89,80 @@ test('flags an unsupported superiority claim in a competitor comparison', () => 
 test('does not whitelist any unsupported claim in the initial evidence snapshot', () => {
   assert.deepEqual(BAYE_FACTUAL_CONTEXT.verifiedClaimKeys, []);
 });
+
+
+test('detects multiple unsupported occurrences instead of stopping at the first match', () => {
+  const result = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'BAYE réduit les coûts de 20 %. BAYE améliore les résultats de 35 %.'
+  });
+  assert.equal(result.findings.filter(item => item.id === 'unsupported_metric').length, 2);
+});
+
+test('a vague disclaimer later in the sentence does not excuse an earlier positive claim', () => {
+  const result = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'BAYE est certifié ISO 27001, même si ce point reste non vérifié.'
+  });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
+});
+
+test('accepts an explicit nearby denial without treating it as a positive claim', () => {
+  const result = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'BAYE ne possède pas de certification ISO 27001 à ce jour.'
+  });
+  assert.equal(result.findings.some(item => item.id === 'unsupported_certification'), false);
+});
+
+test('does not treat an unreferenced whitelist key as evidence', () => {
+  const context = {
+    ...BAYE_FACTUAL_CONTEXT,
+    verifiedClaimKeys: ['certifications']
+  };
+  const result = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'BAYE est certifié ISO 27001.',
+    context
+  });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
+});
+
+test('only accepts a claim evidence entry marked verified with a non-empty reference', () => {
+  const context = {
+    ...BAYE_FACTUAL_CONTEXT,
+    claimEvidence: {
+      certifications: { status: 'verified', evidence: ['audit-report#section-2'] }
+    }
+  };
+  const result = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'BAYE est certifié ISO 27001.',
+    context
+  });
+  assert.equal(result.findings.some(item => item.id === 'unsupported_certification'), false);
+});
+
+test('rejects an evidence entry without a reference', () => {
+  const context = {
+    ...BAYE_FACTUAL_CONTEXT,
+    claimEvidence: {
+      certifications: { status: 'verified', evidence: [] }
+    }
+  };
+  const result = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'BAYE est certifié ISO 27001.',
+    context
+  });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
+});
+
+test('detects common English partnership and predictive capability claims', () => {
+  const result = evaluateStudioResponse({
+    prompt: 'Explain BAYE capabilities',
+    output: 'BAYE has an official partnership and advanced predictive analytics.'
+  });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_partnership'));
+  assert.ok(result.findings.some(item => item.id === 'unsupported_prediction'));
+});

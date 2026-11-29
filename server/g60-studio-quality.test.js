@@ -33,3 +33,12 @@ test('G60: requested deliverables must be provided directly',()=>{
   assert.match(prompt,/produit directement et complètement/i);
   assert.match(prompt,/livre une version prête à utiliser/i);
 });
+
+test('G60: truth must outrank fluency; prohibit fabrication and false certainty',()=>{
+  const prompt=buildStudioInstruction({kind:'Texte',prompt:'Factual question'});
+  assert.match(prompt,/TRUTH BEFORE FLUENCY/i);
+  assert.match(prompt,/Never invent facts/i);
+  assert.match(prompt,/calibrated uncertainty/i);
+  assert.match(prompt,/Never claim to have checked a source/i);
+  assert.match(prompt,/When sources conflict, disclose the conflict/i);
+});

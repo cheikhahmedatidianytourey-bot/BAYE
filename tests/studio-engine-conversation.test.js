@@ -5,7 +5,7 @@ import { buildStudioInstruction } from '../server/studio-engine.js';
 test('BAYE Studio prioritizes natural, modern conversation over rigid report templates', () => {
   const prompt = buildStudioInstruction({ kind: 'Texte', prompt: 'Rédige une publication de lancement.' });
   assert.match(prompt, /assistant conversationnel moderne/i);
-  assert.match(prompt, /pas comme un vieux rapport/i);
+  assert.match(prompt, /old-fashioned report/i);
   assert.match(prompt, /Use headings, numbered steps and tables only when they genuinely make the answer easier to use/i);
 });
 

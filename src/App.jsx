@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import bayeEmblem from './assets/baye-emblem.svg';
 import Academy from './Academy.jsx';
 import AppBuilder from './AppBuilder.jsx';
 import Agent from './Agent.jsx';
@@ -8,7 +9,7 @@ const API='https://baye-ai-gateway.onrender.com';
 const kinds=['Texte','Idée de projet','Plan','Code','Message'];
 const nav=[['Accueil','⌂'],['Studio','✦'],['Chat','◉'],['Agent','✧'],['Academy','A'],['Motion','◈'],['Builder','⌘'],['Outils','▦'],['Profil','○']];
 function Status({tone='good',children}){return <span className={'status '+tone}><i/>{children}</span>}
-function Brand(){return <div className="brand"><div className="brandMark">B</div><div><b>BAYE</b><small>BY WEMAD</small></div></div>}
+function Brand(){return <div className="brand"><div className="brandMark"><img src={bayeEmblem} alt="Emblème BAYE" /></div><div><b>BAYE</b><small>BY WEMAD</small></div></div>}
 export default function App(){
  const [tab,setTab]=useState('Accueil'),[kind,setKind]=useState('Texte'),[prompt,setPrompt]=useState(''),[result,setResult]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[copied,setCopied]=useState(false);
  const [capabilities,setCapabilities]=useState(null);

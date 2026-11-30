@@ -1,7 +1,6 @@
 name: BAYE CI
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [baye-global-intelligence-core]
 permissions:

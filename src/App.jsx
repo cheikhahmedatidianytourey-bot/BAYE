@@ -8,7 +8,7 @@ import Conversation from './Conversation.jsx';
 import {buildVideoPrompt} from './media-prompt.js';
 const API='https://baye-ai-gateway.onrender.com';
 const kinds=['Texte','Idée de projet','Plan','Code','Message'];
-const nav=[['Accueil','⌂'],['Studio','✦'],['Chat','◉'],['Agent','✧'],['Academy','A'],['Motion','◈'],['Builder','⌘'],['Outils','▦'],['Profil','○']];
+
 function Status({tone='good',children}){return <span className={'status '+tone}><i/>{children}</span>}
 export default function App(){
  const [tab,setTab]=useState('Accueil'),[kind,setKind]=useState('Texte'),[prompt,setPrompt]=useState(''),[result,setResult]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[copied,setCopied]=useState(false);

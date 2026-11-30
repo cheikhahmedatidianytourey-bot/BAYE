@@ -1,5 +1,5 @@
 import React from 'react';
 import bayeEmblem from '../assets/baye-emblem.svg';
-const nav=[['Accueil','⌂'],['Studio','✦'],['Chat','◉'],['Agent','✧'],['Academy','A'],['Motion','◈'],['Builder','⌘'],['Outils','▦'],['Profil','○']];
+import {nav} from '../navigation.js';
 export function Brand(){return <div className="brand"><div className="brandMark"><img src={bayeEmblem} alt="Emblème BAYE" style={{width:"100%",height:"100%",objectFit:"contain"}} /></div><div><b>BAYE</b><small>BY WEMAD</small></div></div>}
-export default function Sidebar({tab,setTab}){return <aside className="sidebar"><Brand/><p className="navLabel">ESPACE DE TRAVAIL</p><nav>{nav.map(([n,ic])=><button key={n} className={tab===n?'navLink active':''} onClick={()=>setTab(n)}><span>{ic}</span>{n}</button>)}</nav><div className="sideBottom"><div>✧ <span>Créer avec intention.<br/>Construire avec exigence.</span></div><small>WEMAD · TECHNOLOGY</small></div></aside>}
+export default function Sidebar({tab,setTab}){return <aside className="sidebar"><Brand/><p className="navLabel">ESPACE DE TRAVAIL</p><nav>{nav.map(([n,ic])=><button key={n} type="button" className={tab===n?'navLink active':''} aria-current={tab===n?'page':undefined} onClick={()=>setTab(n)}><span>{ic}</span>{n}</button>)}</nav><div className="sideBottom"><div>✧ <span>Créer avec intention.<br/>Construire avec exigence.</span></div><small>WEMAD · TECHNOLOGY</small></div></aside>}

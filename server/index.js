@@ -19,6 +19,8 @@ import { validatePublicImageUrl } from './ai/image-url-validation.js';
 import { readJsonLimited } from './ai/bounded-json.js';
 import { buildOperationalAudit } from './operational-audit.js';
 import { buildStudioInstruction } from './studio-engine.js';
+import { getBayeFactualContext } from './baye-factual-context.js';
+import { evaluateStudioResponse } from './studio-quality-evaluation.js';
 import { validateAppBuilderPrompt, parseGeneratedProject, buildAppBuilderInstruction } from './app-builder.js';
 import { inspectBuildTestRequest } from './project-build-test-api.js';
 import { validateChatMessages } from './chat-contract.js';
@@ -224,7 +226,8 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
     }
     const outputVerification=verifyTextOutput(output,{label:'generation_result',maxLength:100000});
     if(!outputVerification.passed)return res.status(502).json({error:'BAYE a produit une sortie invalide. Réessaie.',verification:outputVerification});
-    res.json({result:output,model:actualModel,provider:providerId,core:getCoreInfo(),domain:routed.route,partial:finishReason==='length',verification:{passed:true,scope:'structural_only',checks:outputVerification.checks}});
+    const qualityEvaluation=evaluateStudioResponse({prompt,output,context:getBayeFactualContext()});
+    res.json({result:output,model:actualModel,provider:providerId,core:getCoreInfo(),domain:routed.route,partial:finishReason==='length',verification:{passed:true,scope:'structural_only',checks:outputVerification.checks},qualityEvaluation});
   } catch(err){console.error('BAYE gateway error',err);res.status(502).json({error:'Le moteur IA rencontre un problème. Réessaie plus tard.'});}
 });
 

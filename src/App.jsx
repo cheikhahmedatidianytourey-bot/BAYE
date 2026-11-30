@@ -1,4 +1,5 @@
-import React,{useEffect,useState} from 'react';\nimport Sidebar, {Brand} from './components/Sidebar.jsx';
+import React,{useEffect,useState} from 'react';
+import Sidebar, {Brand} from './components/Sidebar.jsx';
 import MobileNav from './components/MobileNav.jsx';
 import Academy from './Academy.jsx';
 import AppBuilder from './AppBuilder.jsx';

@@ -211,7 +211,8 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     ],max_tokens:5000,temperature:0.65});
     const verification=verifyTextOutput(response.piece,{label:'chat_response',maxLength:50000});
     if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
-    const qualityEvaluation=evaluateStudioResponse({prompt:lastUser.content,output:response.piece,context:getBayeFactualContext()});\n    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length},verification:{passed:true,scope:'structural_only'},qualityEvaluation});
+    const qualityEvaluation=evaluateStudioResponse({prompt:lastUser.content,output:response.piece,context:getBayeFactualContext()});
+    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length},verification:{passed:true,scope:'structural_only'},qualityEvaluation});
   }catch(err){console.error('BAYE chat error',err);res.status(502).json({error:'BAYE n’a pas pu répondre. Réessaie plus tard.'});}
 });
 

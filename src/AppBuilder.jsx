@@ -40,6 +40,18 @@ export default function AppBuilder(){
  }
  function updateFile(path,content){setFiles(current=>current.map(file=>file.path===path?{...file,content}:file));setPreflight(null);}
  async function copy(text){try{await navigator.clipboard.writeText(text);setNotice('Copié dans le presse-papiers.');}catch{setError('Copie indisponible sur cet appareil.');}}
+ async function downloadProject(){
+  if(!files.length)return;
+  try{
+   const encoder=new TextEncoder();const entries=files.map(file=>({name:encoder.encode(file.path),data:encoder.encode(file.content)}));
+   const crcTable=Array.from({length:256},(_,n)=>{let x=n;for(let k=0;k<8;k++)x=(x&1)?(0xedb88320^(x>>>1)):(x>>>1);return x>>>0;});
+   const crc=data=>{let x=0xffffffff;for(const b of data)x=crcTable[(x^b)&255]^(x>>>8);return (x^0xffffffff)>>>0;};
+   const chunks=[],central=[];let offset=0;
+   const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+   for(const entry of entries){const checksum=crc(entry.data),local=[0x50,0x4b,3,4,...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(checksum),...u32(entry.data.length),...u32(entry.data.length),...u16(entry.name.length),...u16(0),...entry.name];chunks.push(new Uint8Array(local),entry.data);const record=[0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(checksum),...u32(entry.data.length),...u32(entry.data.length),...u16(entry.name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...entry.name];central.push(new Uint8Array(record));offset+=local.length+entry.data.length;}
+   const centralSize=central.reduce((s,b)=>s+b.length,0),end=new Uint8Array([0x50,0x4b,5,6,...u16(0),...u16(0),...u16(entries.length),...u16(entries.length),...u32(centralSize),...u32(offset),...u16(0)]);const blob=new Blob([...chunks,...central,end],{type:'application/zip'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='baye-project.zip';link.click();URL.revokeObjectURL(url);setNotice('Archive ZIP téléchargée.');
+  }catch{setError('Export ZIP impossible sur cet appareil.');}
+ }
  const active=files.find(file=>file.path===selected);
  return <section className="workspace builderWorkspace">
   <div className="pageHead"><p className="eyebrow">ATELIER LOGICIEL / 04</p><h1>BAYE <em>Builder</em></h1><p>Transformez une description en structure de projet, examinez les fichiers et lancez une prévalidation.</p></div>
@@ -52,7 +64,7 @@ export default function AppBuilder(){
   {error&&<div className="error" role="alert"><b>Une étape a échoué</b><p>{error}</p></div>}
   {notice&&<div className="info builderNotice" role="status">{notice}</div>}
   {files.length>0&&<>
-   <div className="panel builderSummary"><div><p className="eyebrow">PROJET GÉNÉRÉ</p><h2>{summary}</h2><p>{files.length} fichier(s) dans le manifeste. Les fichiers restent dans cette session et ne sont pas enregistrés sur un compte.</p></div><button className="secondary" onClick={()=>copy(files.map(f=>'// '+f.path+'\n'+f.content).join('\n\n'))}>Copier le projet</button></div>
+   <div className="panel builderSummary"><div><p className="eyebrow">PROJET GÉNÉRÉ</p><h2>{summary}</h2><p>{files.length} fichier(s) dans le manifeste. Les fichiers restent dans cette session et ne sont pas enregistrés sur un compte.</p></div><button className="secondary" onClick={()=>copy(files.map(f=>'// '+f.path+'\n'+f.content).join('\n\n'))}>Copier le projet</button><button className="primary" onClick={downloadProject}>Télécharger ZIP</button></div>
    <div className="builderFiles"><aside className="panel fileList"><div className="panelHead"><div><small>STRUCTURE</small><h2>Fichiers</h2></div><span>{files.length}</span></div>{files.map(file=><button key={file.path} className={selected===file.path?'fileItem selected':'fileItem'} onClick={()=>setSelected(file.path)}>{file.path}</button>)}</aside>
     <section className="panel fileEditor"><div className="panelHead"><div><small>APERÇU ET MODIFICATION</small><h2>{active?.path||'Sélectionnez un fichier'}</h2></div>{active&&<button className="secondary" onClick={()=>copy(active.content)}>Copier</button>}</div>
      {active&&<textarea className="codeEditor" aria-label={'Contenu de '+active.path} spellCheck="false" value={active.content} onChange={e=>updateFile(active.path,e.target.value)}/>}

@@ -64,6 +64,11 @@ export default function Conversation({api}){
   }
 
   function stopVoice(){recognitionRef.current?.stop?.();setVoiceState('idle');}
+  function exportConversation(){
+    if(!messages.length)return;
+    const transcript=messages.map(message=>(message.role==='assistant'?'BAYE':'Vous')+'\n'+message.content).join('\n\n');
+    try{const blob=new Blob([transcript],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='baye-conversation.txt';link.style.display='none';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setError('Export de la discussion indisponible sur cet appareil.');}
+  }
   function readAloud(text,index){
     if(speakingIndex===index){window.speechSynthesis?.cancel?.();setSpeakingIndex(-1);return;}
     if(!speakText(text)){setError('La lecture vocale n’est pas prise en charge par ce navigateur.');return;}
@@ -76,7 +81,7 @@ export default function Conversation({api}){
     <header className="conversationHero">
       <div className="conversationOrb" aria-hidden="true"><span> B </span><i/><b/></div>
       <div><p className="eyebrow">BAYE · CONVERSATION INTELLIGENTE</p><h1>Parlons <em>autrement.</em></h1><p>Une discussion continue, avec texte et voix. Pose une question, approfondis une idée ou parle directement à BAYE.</p></div>
-      <button className="newConversation" onClick={()=>{setMessages([]);setError('');setDraft('');window.speechSynthesis?.cancel?.();}}>Nouvelle discussion ↻</button>
+      <div className="conversationHeaderActions">{messages.length>0&&<button className="newConversation" onClick={exportConversation}>Exporter .TXT ↓</button>}<button className="newConversation" onClick={()=>{setMessages([]);setError('');setDraft('');window.speechSynthesis?.cancel?.();}}>Nouvelle discussion ↻</button></div>
     </header>
     <div className="conversationFrame">
       <div className="conversationTop"><span><i/> SESSION ACTIVE</span><small>HISTORIQUE CONSERVÉ DANS CETTE SESSION</small></div>

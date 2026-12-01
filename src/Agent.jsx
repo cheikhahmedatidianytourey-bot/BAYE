@@ -29,7 +29,7 @@ export default function Agent() {
           typeof data.plan !== 'string' || !data.plan.trim()) {
         throw new Error('BAYE Agent a retourné un résultat incomplet.');
       }
-      setOutput({ plan: data.plan, result: data.result, verification: data.verification });
+      setOutput({ plan: data.plan, result: data.result, verification: data.verification, qualityEvaluation: data.qualityEvaluation || null });
     } catch (err) {
       setError(err.message || 'BAYE Agent est momentanément indisponible.');
     } finally {
@@ -84,7 +84,7 @@ export default function Agent() {
       {output && <div className="panel answer">
         <div className="answerHead"><div><p className="eyebrow">MISSION TERMINÉE</p><h2>Résultat de BAYE Agent</h2></div><button className="secondary" onClick={copyResult}>{copied ? 'Copié ✓' : 'Copier le résultat'}</button></div>
         <div className="hint quiet"><p className="eyebrow">PLAN PRÉPARÉ</p><div className="answerText">{output.plan}</div></div>
-        <div className="answerText">{output.result}</div>
+        <div className="answerText">{output.result}</div>{output.qualityEvaluation && <div className="hint quiet"><p className="eyebrow">SCREENING QUALITÉ BAYE</p><p>Rapport heuristique indicatif : il ne constitue pas une vérification factuelle indépendante.</p>{output.qualityEvaluation.score !== undefined && <p>Score indicatif : {output.qualityEvaluation.score}</p>}{output.qualityEvaluation.dimensions && Object.entries(output.qualityEvaluation.dimensions).map(([name,value]) => <p key={name}><b>{name} :</b> {typeof value === 'object' ? JSON.stringify(value) : String(value)}</p>)}{output.qualityEvaluation.issues?.length > 0 && <ul>{output.qualityEvaluation.issues.map((item,index)=><li key={index}>{typeof item === 'string' ? item : JSON.stringify(item)}</li>)}</ul>}</div>}
         <div className="answerFoot">Réponse reçue du backend BAYE. Vérification : {output.verification?.passed === true ? 'contrôle structurel réussi' : 'non confirmée'} — cela ne constitue pas une validation factuelle indépendante.</div>
       </div>}
     </section>

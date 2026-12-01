@@ -4,6 +4,7 @@ import { getAcademyCatalog } from './catalog.js';
 import { validateAcademyRequest, buildAcademyInstruction, buildAcademyReviewInstruction } from './engine.js';
 import { validateResearchRequest, buildResearchPlan, buildResearchCritique, buildResearchSynthesis } from './research.js';
 import { verifyGoldbachExample } from './math-checks.js';
+import { evaluateStudioResponse } from '../studio-quality-evaluation.js';
 
 export function createAcademyRouter({ callAI }) {
   const router = express.Router();
@@ -40,8 +41,10 @@ export function createAcademyRouter({ callAI }) {
         max_tokens: 6500,
         temperature: 0.1
       });
+      const qualityEvaluation = evaluateStudioResponse({ prompt: input.prompt, output: reviewed.piece });
       return res.json({
         result: reviewed.piece,
+        qualityEvaluation,
         subject: input.subject,
         level: input.level,
         program: input.program,

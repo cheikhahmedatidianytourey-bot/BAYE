@@ -1,7 +1,7 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { getAcademyCatalog } from './catalog.js';
-import { validateAcademyRequest, buildAcademyInstruction, buildAcademyReviewInstruction } from './engine.js';
+import { validateAcademyRequest, buildAcademyInstruction, buildAcademyReviewInstruction, selectAcademyAnswer } from './engine.js';
 import { validateResearchRequest, buildResearchPlan, buildResearchCritique, buildResearchSynthesis } from './research.js';
 import { verifyGoldbachExample } from './math-checks.js';
 import { evaluateStudioResponse } from '../studio-quality-evaluation.js';
@@ -41,9 +41,12 @@ export function createAcademyRouter({ callAI }) {
         max_tokens: 6500,
         temperature: 0.1
       });
-      const qualityEvaluation = evaluateStudioResponse({ prompt: input.prompt, output: reviewed.piece });
+      const selected = selectAcademyAnswer(first.piece, reviewed.piece);
+      if (!selected.result) return res.status(502).json({ error: 'BAYE Academy a reçu deux réponses vides. Réessaie plus tard.' });
+      const qualityEvaluation = evaluateStudioResponse({ prompt: input.prompt, output: selected.result });
       return res.json({
-        result: reviewed.piece,
+        result: selected.result,
+        reviewFallbackUsed: selected.reviewFallbackUsed,
         qualityEvaluation,
         subject: input.subject,
         level: input.level,

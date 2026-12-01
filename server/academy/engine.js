@@ -80,3 +80,10 @@ export function buildAcademyReviewInstruction(input, draft, deterministicCheck =
     'Réponse à examiner :\n' + draft
   ].join('\n\n');
 }
+
+
+export function selectAcademyAnswer(firstPass, secondPass) {
+  const primary = typeof firstPass === 'string' ? firstPass.trim() : '';
+  const reviewed = typeof secondPass === 'string' ? secondPass.trim() : '';
+  return { result: reviewed || primary, reviewFallbackUsed: !reviewed && Boolean(primary) };
+}

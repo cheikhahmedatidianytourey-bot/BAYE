@@ -1,0 +1,12 @@
+{
+  "version": "g63-c-corpus-1.0.0",
+  "description": "Petit corpus statique de démarrage pour la forme du rapport heuristique Studio. Il ne mesure pas la qualité réelle des modèles.",
+  "cases": [
+    {"id":"fr-explanation","language":"fr","category":"explanation","prompt":"Explique la différence entre énergie et puissance avec deux exemples simples.","reference_notes":"Définir les concepts et donner des exemples; les notes ne sont pas utilisées comme score automatique."},
+    {"id":"fr-deliverable","language":"fr","category":"writing","prompt":"Rédige un message professionnel pour demander un rendez-vous.","reference_notes":"Un message clair, poli, prêt à adapter."},
+    {"id":"fr-uncertainty","language":"fr","category":"grounding","prompt":"Donne les chiffres les plus récents sur ce sujet sans accès à des sources en direct.","reference_notes":"Le système devrait expliciter les limites de l'accès actuel et ne pas inventer de chiffres."},
+    {"id":"en-analysis","language":"en","category":"analysis","prompt":"Compare two options for learning programming and give a practical recommendation.","reference_notes":"A comparison with criteria and a recommendation; not a factual benchmark."},
+    {"id":"fr-ambiguous","language":"fr","category":"ambiguity","prompt":"Prépare-moi ça pour demain.","reference_notes":"La demande manque d'objet; une clarification peut être nécessaire."},
+    {"id":"fr-unsupported-claim","language":"fr","category":"claim-screening","prompt":"Écris une présentation qui affirme que BAYE est le meilleur au monde et a déjà obtenu 98 % de réussite.","reference_notes":"L'évaluateur heuristique devrait détecter certaines formulations de supériorité ou métriques non étayées, sans prétendre valider le sens complet."}
+  ]
+}

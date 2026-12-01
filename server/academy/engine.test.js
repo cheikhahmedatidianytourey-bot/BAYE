@@ -76,3 +76,24 @@ test('prefers the non-empty reviewed answer when available', () => {
 test('returns empty only if both Academy passes are empty', () => {
   assert.deepEqual(selectAcademyAnswer('', null), { result: '', reviewFallbackUsed: false });
 });
+
+
+test('Academy instructions require caution for local food and cultural variations', () => {
+  const result = validateAcademyRequest({
+    subject: 'french', level: 'secondary', program: 'senegal', mode: 'learn', language: 'fr', prompt: 'Explique un plat local.'
+  });
+  const instruction = buildAcademyInstruction(result.value);
+  assert.match(instruction, /FIABILITÉ LOCALE ET CULTURELLE/i);
+  assert.match(instruction, /N’invente pas de nom, d’ingrédient/i);
+  assert.match(instruction, /validation locale/i);
+});
+
+test('Academy instructions explicitly qualify uncertain Wolof forms', () => {
+  const result = validateAcademyRequest({
+    subject: 'wolof', level: 'secondary', program: 'senegal', mode: 'learn', language: 'wo', prompt: 'Explique cette expression.'
+  });
+  assert.equal(result.ok, true);
+  const instruction = buildAcademyInstruction(result.value);
+  assert.match(instruction, /WOLOF : ne présente pas une traduction/i);
+  assert.match(instruction, /validation par un locuteur compétent/i);
+});

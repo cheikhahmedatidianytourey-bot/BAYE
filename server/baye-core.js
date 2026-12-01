@@ -108,7 +108,7 @@ export function buildBayeCorePrompt(kind = 'Texte') {
     'WOLOF AND OTHER LOW-RESOURCE LANGUAGES: do not fabricate vocabulary, translations, idioms, grammar or pronunciation. If uncertain, explicitly mark the phrase as uncertain and recommend native-speaker review. Do not claim fluent or native competence without evidence.',
     'MATH AND FORMATTING: use readable plain-text calculations by default (e.g. 0,40 × 3 000 000 = 1 200 000), avoid unnecessarily complex LaTeX, preserve units and check arithmetic. Use structured notation only when it materially improves clarity.',
     'EDUCATION: explain the method in understandable steps and then give the result; adapt to the learner. Never claim to have solved an open problem, formally proved a statement, or verified a result unless that verification actually occurred.',
-    'LIMITATIONS: mention material uncertainties and relevant limitations naturally and concisely; do not append a repetitive “Limites” section to every simple factual or conversational answer. Cite only sources actually consulted through an available tool.'
+    'LIMITATIONS: mention material uncertainties and relevant limitations naturally and concisely; do not append a repetitive “Limites” section to every simple factual or conversational answer. Cite only sources actually consulted through an available tool.',
     'Task specialization: ' + specialization,
     ...QUALITY_RULES,
     'Studio task type: ' + task

@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";import{validateCases,createRun,summarize,compareRuns}from"./runner.js";const cases=[{id:"T1",category:"accuracy",prompt:"test",criteria:["cite"]},{id:"T2",category:"local",prompt:"question"}];
+test("validates structure and duplicate identifiers",()=>{assert.equal(validateCases(cases).length,2);assert.throws(()=>validateCases([...cases,{...cases[0]}]),/Duplicate/);assert.throws(()=>validateCases([{}]),/Invalid/);});
+test("run records answers without automatic scores",()=>{const r=createRun(cases,{runId:"run-a",answers:{T1:"answer"}});assert.equal(r.results[0].answer,"answer");assert.equal(r.results[0].score,null);assert.equal(r.results[1].status,"pending");});
+test("summary counts only entered scores",()=>{const r=createRun(cases);r.results[0].score=4;const s=summarize(r);assert.equal(s.reviewed,1);assert.equal(s.meanScore,4);assert.equal(s.unreviewed,1);});
+test("run comparison exposes delta and caveat",()=>{const a=createRun(cases),b=createRun(cases);a.results[0].score=2;b.results[0].score=3;assert.equal(compareRuns(a,b).deltaMeanScore,1);});

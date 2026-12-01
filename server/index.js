@@ -23,6 +23,8 @@ import { getBayeFactualContext } from './baye-factual-context.js';
 import { evaluateStudioResponse } from './studio-quality-evaluation.js';
 import { validateAppBuilderPrompt, parseGeneratedProject, buildAppBuilderInstruction } from './app-builder.js';
 import { inspectBuildTestRequest } from './project-build-test-api.js';
+import { runProjectBuildTest } from './project-build-test-runner.js';
+import { createConfiguredRenderSandboxAdapter } from './render-sandbox-adapter.js';
 import { validateChatMessages } from './chat-contract.js';
 
 const app = express();
@@ -177,12 +179,20 @@ app.post('/api/projects/generate', generationLimiter, enforceFreeQuota('text'), 
   }catch(err){console.error('BAYE app builder error',err);res.status(502).json({error:'BAYE Builder n’a pas pu générer le projet.'});}
 });
 
-// Static preflight only. No generated code is executed without a separately approved sandbox.
+// AppBuilder build test: static preflight by default; opt-in isolated sandbox execution only.
 app.post('/api/projects/build-test', generationLimiter, async (req,res)=>{
   try{
-    const result=await inspectBuildTestRequest(req.body?.files);
-    res.status(result.passed?200:422).json(result);
-  }catch(_err){res.status(400).json({passed:false,stage:'request',issues:[{code:'INVALID_BUILD_TEST_REQUEST'}],executionEnabled:false});}
+    const preflight=await inspectBuildTestRequest(req.body?.files);
+    if(!preflight.passed)return res.status(422).json(preflight);
+    if(process.env.BAYE_RENDER_SANDBOX_ENABLED!=='true')return res.status(200).json(preflight);
+    const sandbox=await createConfiguredRenderSandboxAdapter();
+    if(!sandbox)return res.status(200).json(preflight);
+    const result=await runProjectBuildTest(req.body?.files,{sandbox,timeoutMs:30_000});
+    return res.status(result.passed?200:422).json({...result,executionEnabled:true,buildVerified:result.passed});
+  }catch(err){
+    console.error('BAYE project build test error',err?.message||err);
+    return res.status(503).json({passed:false,stage:'sandbox_configuration',issues:[{code:'SANDBOX_UNAVAILABLE'}],scope:'sandbox_build_test',executionEnabled:process.env.BAYE_RENDER_SANDBOX_ENABLED==='true',buildVerified:false});
+  }
 });
 
 app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,res)=>{

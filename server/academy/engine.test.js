@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateAcademyRequest, buildAcademyInstruction, buildAcademyReviewInstruction } from './engine.js';
+import { validateAcademyRequest, buildAcademyInstruction, buildAcademyReviewInstruction, selectAcademyAnswer } from './engine.js';
 import { verifyGoldbachExample } from './math-checks.js';
 
 test('accepts a valid Senegalese high-school mathematics request', () => {
@@ -62,4 +62,17 @@ test('rejects empty prompts and unsupported language codes', () => {
   const base = { subject: 'french', level: 'middle', program: 'senegal', mode: 'learn', language: 'fr', prompt: ' ' };
   assert.equal(validateAcademyRequest(base).ok, false);
   assert.equal(validateAcademyRequest({ ...base, prompt: 'Bonjour', language: 'xx' }).ok, false);
+});
+
+
+test('preserves the first Academy answer if the second-pass review is empty', () => {
+  assert.deepEqual(selectAcademyAnswer(' Réponse initiale utile ', '  '), { result: 'Réponse initiale utile', reviewFallbackUsed: true });
+});
+
+test('prefers the non-empty reviewed answer when available', () => {
+  assert.deepEqual(selectAcademyAnswer('Initial', ' Revue corrigée '), { result: 'Revue corrigée', reviewFallbackUsed: false });
+});
+
+test('returns empty only if both Academy passes are empty', () => {
+  assert.deepEqual(selectAcademyAnswer('', null), { result: '', reviewFallbackUsed: false });
 });

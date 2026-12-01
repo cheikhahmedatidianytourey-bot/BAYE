@@ -34,7 +34,7 @@ export default function AppBuilder(){
   try{
    const data=await request('/api/projects/build-test',{files});
    setPreflight(data);
-   setNotice(data.passed?'Prévalidation statique réussie. Aucun build réel n’a été exécuté.': 'Prévalidation terminée : des points doivent être corrigés.');
+   setNotice(data.buildVerified===true?'Build réel exécuté dans le sandbox et vérifié avec nettoyage confirmé.':data.executionEnabled===false?'Prévalidation structurelle réussie. Aucun build réel exécuté (sandbox désactivé).':data.passed?'Test de build terminé. Consultez les preuves retournées.':'Test terminé : des points doivent être corrigés.');
   }catch(e){setError(e.message||'Prévalidation impossible.');}
   finally{setBusy(false);}
  }
@@ -58,10 +58,10 @@ export default function AppBuilder(){
      {active&&<textarea className="codeEditor" aria-label={'Contenu de '+active.path} spellCheck="false" value={active.content} onChange={e=>updateFile(active.path,e.target.value)}/>}
     </section>
    </div>
-   <div className="panel builderValidation"><div><p className="eyebrow">VÉRIFICATION / 03</p><h2>Prévalidation du projet</h2><p>Contrôle de structure uniquement : aucune installation, compilation ou exécution de code.</p></div><button className="primary" disabled={busy||!files.length} onClick={test}>{busy?'Vérification…':'Lancer la prévalidation ↗'}</button>
-    {preflight&&<div className="preflightResult"><b>{preflight.passed?'Structure acceptée':'Points à corriger'}</b><p>{preflight.executionEnabled===false?'Exécution désactivée : aucun build réel n’a été lancé.':'Résultat de prévalidation reçu.'}</p>{Array.isArray(preflight.issues)&&preflight.issues.length>0&&<ul>{preflight.issues.map((issue,i)=><li key={i}>{issue.message||issue.code||'Point à vérifier'}</li>)}</ul>}</div>}
+   <div className="panel builderValidation"><div><p className="eyebrow">VÉRIFICATION / 03</p><h2>Prévalidation du projet</h2><p>Contrôle de structure, puis test de compilation isolé si le sandbox est configuré et activé sur le serveur.</p></div><button className="primary" disabled={busy||!files.length} onClick={test}>{busy?'Vérification…':'Lancer la prévalidation ↗'}</button>
+    {preflight&&<div className="preflightResult"><b>{preflight.buildVerified===true?'Build réel réussi':preflight.passed?'Structure acceptée':'Points à corriger'}</b><p>{preflight.buildVerified===true?'Compilation exécutée dans un sandbox isolé. Nettoyage confirmé.':preflight.executionEnabled===false?'Sandbox désactivé : seule la prévalidation statique a été effectuée.':preflight.stage==='build'?'Build sandbox : '+(preflight.passed?'succès':'échec')+'. Nettoyage : '+(preflight.cleanupConfirmed?'confirmé':'non confirmé')+'.':'Résultat de vérification reçu.'}</p>{Array.isArray(preflight.issues)&&preflight.issues.length>0&&<ul>{preflight.issues.map((issue,i)=><li key={i}>{issue.message||issue.code||'Point à vérifier'}</li>)}</ul>}{typeof preflight.stdout==='string'&&preflight.stdout&&<pre>{preflight.stdout}</pre>}{typeof preflight.stderr==='string'&&preflight.stderr&&<pre>{preflight.stderr}</pre>}</div>}
    </div>
   </>}
-  <div className="hint quiet builderLimits"><p className="eyebrow">LIMITES ACTUELLES</p><p>Le Builder génère un manifeste de fichiers et vérifie sa structure. Il ne sauvegarde pas encore les projets dans un compte, n’installe pas les dépendances et ne compile ni n’exécute le code. Un adaptateur de sandbox sécurisé existe dans le code, mais il n’est pas activé ni relié à cette route ; aucun sandbox payant n’est lancé.</p></div>
+  <div className="hint quiet builderLimits"><p className="eyebrow">LIMITES ACTUELLES</p><p>Le Builder génère un manifeste de fichiers et permet un test de build dans un sandbox isolé lorsque celui-ci est activé et configuré. Les projets ne sont pas encore sauvegardés dans un compte. En mode sandbox désactivé, seule la prévalidation structurelle est disponible.</p></div>
  </section>;
 }

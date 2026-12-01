@@ -38,7 +38,7 @@ export default function Conversation({api}){
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'La réponse de BAYE est indisponible.');
       if(typeof data.result!=='string'||!data.result.trim())throw new Error('BAYE a retourné une réponse vide.');
-      setMessages(current=>[...current,{role:'assistant',content:data.result}].slice(-14));
+      setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null}].slice(-14));
     }catch(err){setError(err.message||'Connexion impossible.');}
     finally{setBusy(false);}
   }
@@ -85,7 +85,7 @@ export default function Conversation({api}){
         {messages.map((message,index)=><article key={index} className={'chatMessage '+message.role}>
           <div className="chatAvatar">{message.role==='assistant'?'B':'VOUS'}</div>
           <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div><div className="chatContent">{message.content}</div>
-            {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
+            {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>SCREENING QUALITÉ BAYE · HEURISTIQUE</small><p>Indicateur non factuel, ne certifie pas la véracité.</p>{message.qualityEvaluation.score!==undefined&&<p>Score indicatif : {message.qualityEvaluation.score}</p>}{message.qualityEvaluation.issues?.length>0&&<ul>{message.qualityEvaluation.issues.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}\n            {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
           </div>
         </article>)}
         {busy&&<div className="chatThinking"><span className="chatAvatar">B</span><div><b>BAYE réfléchit</b><i/><i/><i/></div></div>}

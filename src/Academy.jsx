@@ -24,12 +24,13 @@ export default function Academy() {
   const [prompt,setPrompt] = useState('');
   const [result,setResult] = useState('');
   const [verification,setVerification] = useState(null);
+  const [qualityEvaluation,setQualityEvaluation] = useState(null);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
 
   async function submit() {
     if (!prompt.trim() || busy) return;
-    setBusy(true); setError(''); setResult(''); setVerification(null);
+    setBusy(true); setError(''); setResult(''); setVerification(null); setQualityEvaluation(null);
     try {
       const research = mode === 'research';
       const response = await fetch(API + (research ? '/api/academy/research' : '/api/academy/solve'), {
@@ -44,6 +45,7 @@ export default function Academy() {
       if (!answer) throw new Error('Réponse pédagogique vide.');
       setResult(answer);
       setVerification(research ? null : { review: data.review, checks: data.deterministicChecks || [], limitations: data.limitations || [] });
+      setQualityEvaluation(research ? null : data.qualityEvaluation || null);
     } catch (err) {
       setError(err.message || 'Connexion impossible.');
     } finally {
@@ -94,6 +96,6 @@ export default function Academy() {
         {research ? <div className="hint quiet"><p className="eyebrow">LIMITES DE CETTE VERSION</p><p>Les quatre étapes utilisent le même modèle IA. Aucun calcul symbolique, assistant de preuve formelle (Lean) ou moteur de recherche scientifique n’est encore connecté. Les résultats restent exploratoires et non vérifiés formellement.</p></div> : <div className="hint quiet"><p className="eyebrow">PROGRAMMES</p><p>Le catalogue de matières et de niveaux est intégré. L’import et la validation des référentiels officiels sénégalais et internationaux restent à réaliser.</p></div>}
       </aside>
     </div>
-    {result&&<div className="panel answer"><div className="answerHead"><div><p className="eyebrow">{research ? 'RAPPORT DU DISCOVERY LAB' : 'RÉSULTAT PÉDAGOGIQUE'}</p><h2>{research ? 'Exploration et audit contradictoire' : 'Explication et correction'}</h2></div></div><div className="answerText">{result}</div>{verification&&<div className="hint quiet"><p className="eyebrow">TRANSPARENCE DES VÉRIFICATIONS</p><p>{verification.review?.label || 'Seconde lecture IA'} — non indépendante.</p>{verification.checks.map((check,index)=><div key={index}><b>Contrôle déterministe : {check.checker}</b>{check.status==='finite_instance_checked'?<><p>Pour n = {check.n} : {check.representationCount} décompositions en deux nombres premiers.</p><p>{check.pairs.map(pair=>pair.join(' + ')).join(' ; ')}</p><p>{check.scope}</p></>:<p>{check.reason}</p>}</div>)}{verification.limitations.map((item,index)=><p key={index}>{item}</p>)}</div>}{research&&<p className="inputFoot">Statut : exploration non équivalente à une preuve. Toute affirmation mathématique doit être vérifiée indépendamment.</p>}</div>}
+    {result&&<div className="panel answer"><div className="answerHead"><div><p className="eyebrow">{research ? 'RAPPORT DU DISCOVERY LAB' : 'RÉSULTAT PÉDAGOGIQUE'}</p><h2>{research ? 'Exploration et audit contradictoire' : 'Explication et correction'}</h2></div></div><div className="answerText">{result}</div>{verification&&<div className="hint quiet"><p className="eyebrow">TRANSPARENCE DES VÉRIFICATIONS</p><p>{verification.review?.label || 'Seconde lecture IA'} — non indépendante.</p>{verification.checks.map((check,index)=><div key={index}><b>Contrôle déterministe : {check.checker}</b>{check.status==='finite_instance_checked'?<><p>Pour n = {check.n} : {check.representationCount} décompositions en deux nombres premiers.</p><p>{check.pairs.map(pair=>pair.join(' + ')).join(' ; ')}</p><p>{check.scope}</p></>:<p>{check.reason}</p>}</div>)}{verification.limitations.map((item,index)=><p key={index}>{item}</p>)}</div>}{qualityEvaluation&&<div className="hint quiet"><p className="eyebrow">SCREENING QUALITÉ BAYE</p><p>Rapport heuristique — indicatif, non indépendant et non équivalent à une validation des faits ou de la pédagogie.</p>{qualityEvaluation.score!==undefined&&<p>Score indicatif : {qualityEvaluation.score}</p>}{qualityEvaluation.dimensions&&Object.entries(qualityEvaluation.dimensions).map(([name,value])=><p key={name}><b>{name} :</b> {typeof value==='object'?JSON.stringify(value):String(value)}</p>)}{qualityEvaluation.issues?.length>0&&<ul>{qualityEvaluation.issues.map((item,index)=><li key={index}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}{research&&<p className="inputFoot">Statut : exploration non équivalente à une preuve. Toute affirmation mathématique doit être vérifiée indépendamment.</p>}</div>}
   </section>;
 }

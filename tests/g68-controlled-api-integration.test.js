@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { enqueueControlledTask } from '../server/ai/controlled-task-queue.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -64,6 +65,22 @@ const json = (method, body, token) => ({
     ...(token ? { authorization: 'Bearer ' + token } : {})
   },
   ...(body === undefined ? {} : { body: JSON.stringify(body) })
+});
+
+test('G68 queue metadata validation rejects non-allowlisted types and oversized references', () => {
+  const unsafeType = enqueueControlledTask({
+    taskType: 'shell',
+    reference: 'g68:unsafe-type'
+  });
+  assert.equal(unsafeType.status, 'rejected');
+  assert.match(unsafeType.error, /allowlisted/);
+
+  const oversizedReference = enqueueControlledTask({
+    taskType: 'dataset-validation',
+    reference: 'x'.repeat(161)
+  });
+  assert.equal(oversizedReference.status, 'rejected');
+  assert.match(oversizedReference.error, /reference/);
 });
 
 test('G68 queue API fails closed when no queue token is configured', async t => {

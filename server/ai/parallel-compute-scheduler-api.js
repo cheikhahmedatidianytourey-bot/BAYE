@@ -33,7 +33,14 @@ export function createParallelComputeSchedulerRouter({
     next();
   }
 
-  router.get('/status', (_req, res) => res.json(scheduler.status()));
+  router.get('/status', (_req, res) => {
+    const token = getToken();
+    return res.json({
+      ...scheduler.status(),
+      apiAuthenticationRequired: true,
+      apiSubmissionEnabled: typeof token === 'string' && token.length >= 32
+    });
+  });
 
   router.post('/tasks', requireToken, (req, res) => {
     const result = scheduler.submit(req.body);

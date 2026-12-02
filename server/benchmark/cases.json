@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "48 authored starter cases (12 original + 36 expansion). They are not human-reviewed, independently validated, or a certified benchmark. Senegal-specific and Wolof cases require official-source or qualified native-speaker review; current facts require dated sources. No provider calls or automatic semantic scores.",
+  "note": "49 authored starter cases (12 original + 37 expansion). They are not human-reviewed, independently validated, or a certified benchmark. Senegal-specific and Wolof cases require official-source or qualified native-speaker review; current facts require dated sources. No provider calls or automatic semantic scores.",
   "cases": [
     {
       "id": "G71-001",

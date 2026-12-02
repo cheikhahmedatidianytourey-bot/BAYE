@@ -4,11 +4,15 @@ import { runParallelComputeBenchmark } from './parallel-compute-benchmark.js';
 const MAX_WORKER_SLOTS = 4;
 const MAX_PENDING_TASKS = 20;
 const MAX_EVENT_HISTORY = 100;
+const MAX_RETAINED_TASKS = 100;
 const MAX_ITERATIONS = 20000;
 
 function validateTask(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { valid: false, error: 'Task must be an object.' };
+  }
+  if (Object.keys(input).some(key => !['kind', 'iterations', 'workers'].includes(key))) {
+    return { valid: false, error: 'Task contains unsupported fields.' };
   }
   if (input.kind !== 'sha256-benchmark') {
     return { valid: false, error: 'Unsupported task kind.' };
@@ -89,11 +93,23 @@ export function createParallelTaskScheduler({ executor = runParallelComputeBench
     }
   }
 
+  function pruneRetainedTasks() {
+    if (tasks.size < MAX_RETAINED_TASKS) return;
+    for (const [id, task] of tasks) {
+      if (task.status === 'completed' || task.status === 'failed') tasks.delete(id);
+      if (tasks.size < MAX_RETAINED_TASKS) break;
+    }
+  }
+
   function submit(input) {
     const checked = validateTask(input);
     if (!checked.valid) return { accepted: false, error: checked.error };
     if (pending.length >= MAX_PENDING_TASKS) {
       return { accepted: false, error: 'Pending task queue is full.' };
+    }
+    pruneRetainedTasks();
+    if (tasks.size >= MAX_RETAINED_TASKS) {
+      return { accepted: false, error: 'Task history is full; wait for active tasks to finish.' };
     }
     const now = new Date().toISOString();
     const task = {
@@ -127,6 +143,8 @@ export function createParallelTaskScheduler({ executor = runParallelComputeBench
       activeWorkerSlots,
       maxWorkerSlots: MAX_WORKER_SLOTS,
       maxPendingTasks: MAX_PENDING_TASKS,
+      retainedTaskCount: tasks.size,
+      maxRetainedTasks: MAX_RETAINED_TASKS,
       executionEnabled: true,
       persistenceEnabled: false,
       distributedExecutionEnabled: false,

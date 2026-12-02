@@ -76,10 +76,10 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   const workflowResponse = await fetch(base + '/api/independent-core/workflow', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify([
+    body: JSON.stringify({ steps: [
       { tool: 'calculator', input: { expression: '(12 + 8) / 4' } },
       { tool: 'text_stats', input: { text: 'BAYE core\nAPI tests' } }
-    ])
+    ] })
   });
   assert.equal(workflowResponse.status, 200);
   const workflow = await workflowResponse.json();

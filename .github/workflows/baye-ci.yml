@@ -17,6 +17,8 @@ jobs:
           node-version: '24'
       - name: Install dependencies
         run: npm install
+      - name: Check backend JavaScript syntax
+        run: find server -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Run tests
         run: npm test
       - name: Build frontend

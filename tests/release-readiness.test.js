@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {buildReleaseReadinessReport} from '../server/ai/release-readiness.js';
+test('readiness report is conservative and non-certifying',()=>{const r=buildReleaseReadinessReport({core:{}});assert.equal(r.releaseReady,false);assert.equal(r.releaseDeclared,false);assert.equal(r.executionEnabled,false);assert.equal(r.validatedFeatureCount,0);});
+test('inventory exposes user testing checklist',()=>{const r=buildReleaseReadinessReport();assert.ok(r.featureCount>=10);assert.ok(r.checklist.every(x=>x.validatedByUser===false));assert.ok(r.testingProtocol.length>=4);});
+test('every unvalidated feature remains an explicit release blocker',()=>{const r=buildReleaseReadinessReport();assert.deepEqual(r.blockerFeatureIds,r.checklist.map(x=>x.id));assert.ok(r.checklist.every(x=>x.releaseBlocker===true));});
+test('signal keys are listed without evaluating them as proof',()=>{const r=buildReleaseReadinessReport({core:{status:'ok'},unknown:1});assert.deepEqual(r.signalsPresent,['core','unknown']);assert.equal(r.signalInspection,'keys-only; values are not evaluated or treated as validation');});

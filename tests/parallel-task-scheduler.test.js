@@ -53,13 +53,14 @@ test('scheduler marks executor failures and never reports them as completed', as
   assert.equal(task.error, 'worker unavailable');
 });
 
-test('scheduler bounds pending queue and exposes its non-persistent local scope', async () => {
+test('scheduler enforces the pending queue limit and exposes its non-persistent local scope', async () => {
   const gate = deferred();
   const scheduler = createParallelTaskScheduler({ executor: async () => gate.promise });
-  for (let i = 0; i < 21; i += 1) {
+  for (let i = 0; i < 22; i += 1) {
     const result = scheduler.submit({ kind: 'sha256-benchmark', iterations: 5, workers: 4 });
     assert.equal(result.accepted, i < 21);
   }
+  assert.equal(scheduler.status().pendingTasks, 20);
   assert.equal(scheduler.status().maxPendingTasks, 20);
   assert.equal(scheduler.status().persistenceEnabled, false);
   assert.equal(scheduler.status().distributedExecutionEnabled, false);

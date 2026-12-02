@@ -35,6 +35,8 @@ test('parallel compute status is public and reports bounded local-only scope', a
     assert.equal(status.persistenceEnabled, false);
     assert.equal(status.distributedExecutionEnabled, false);
     assert.equal(status.gpuExecutionEnabled, false);
+    assert.equal(status.apiAuthenticationRequired, true);
+    assert.equal(status.apiSubmissionEnabled, true);
   });
 });
 
@@ -95,6 +97,12 @@ test('disabled token configuration returns 503 and invalid task input returns 40
       }, body: JSON.stringify({ kind: 'shell', command: 'not-allowed' })
     });
     assert.equal(response.status, 400);
+    const extraField = await fetch(base + '/api/parallel-compute/tasks', {
+      method: 'POST', headers: {
+        authorization: 'Bearer ' + TOKEN, 'content-type': 'application/json'
+      }, body: JSON.stringify({ kind: 'sha256-benchmark', command: 'ignored', iterations: 5 })
+    });
+    assert.equal(extraField.status, 400);
   });
 });
 

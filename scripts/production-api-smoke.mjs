@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const baseUrl = (process.env.BAYE_GATEWAY_URL || 'https://baye-ai-gateway.onrender.com').replace(/\\/$/, '');
+const baseUrl = (process.env.BAYE_GATEWAY_URL || 'https://baye-ai-gateway.onrender.com').replace(/\/$/, '');
 const timeoutMs = 10000;
 const retries = 24;
 const retryDelayMs = 15000;

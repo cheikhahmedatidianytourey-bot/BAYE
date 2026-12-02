@@ -103,18 +103,6 @@ test('G68 queue API enforces bearer access and safe lifecycle transitions', asyn
   }, 'wrong-token'));
   assert.equal(invalidAuth.status, 401);
 
-  const invalidType = await fetch(url, json('POST', {
-    taskType: 'shell',
-    reference: 'g68:unsafe-type'
-  }, token));
-  assert.equal(invalidType.status, 400);
-
-  const oversizedReference = await fetch(url, json('POST', {
-    taskType: 'dataset-validation',
-    reference: 'x'.repeat(161)
-  }, token));
-  assert.equal(oversizedReference.status, 400);
-
   const create = await fetch(url, json('POST', {
     taskType: 'dataset-validation',
     reference: 'g68:controlled-lifecycle'

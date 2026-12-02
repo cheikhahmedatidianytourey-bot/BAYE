@@ -87,6 +87,8 @@ test('disabled token configuration returns 503 and invalid task input returns 40
       body: JSON.stringify({ kind: 'sha256-benchmark' })
     });
     assert.equal(response.status, 503);
+    const status = await fetch(base + '/api/parallel-compute/status');
+    assert.equal((await status.json()).apiSubmissionEnabled, false);
   });
 
   const enabledRouter = createParallelComputeSchedulerRouter({ scheduler, getToken: () => TOKEN });

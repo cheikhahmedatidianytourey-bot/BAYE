@@ -31,6 +31,7 @@ import { enqueueControlledTask, updateControlledTaskStage, getControlledTask, li
 import { inspectExecutionGate, getExecutionGateStatus } from './ai/controlled-execution-gate.js';
 import { buildReleaseReadinessReport } from './ai/release-readiness.js';
 import { validateManualTestEvidence } from './ai/manual-test-evidence.js';
+import { createParallelComputeSchedulerRouter } from './ai/parallel-compute-scheduler-api.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -51,6 +52,7 @@ app.use('/api/', rateLimit({windowMs:60_000, max:30, standardHeaders:true, legac
 const generationLimiter=rateLimit({windowMs:60_000,max:8,standardHeaders:true,legacyHeaders:false,message:{error:'Trop de demandes de génération. Réessaie dans une minute.'}});
 const mediaLimiter=rateLimit({windowMs:60_000,max:5,standardHeaders:true,legacyHeaders:false,message:{error:'Trop de demandes média. Réessaie dans une minute.'}});
 const mediaStatusLimiter=rateLimit({windowMs:60_000,max:30,standardHeaders:true,legacyHeaders:false,message:{error:'Trop de vérifications média. Réessaie dans une minute.'}});
+app.use('/api/parallel-compute', createParallelComputeSchedulerRouter());
 function requireTaskQueueToken(req,res,next){const token=process.env.BAYE_TASK_QUEUE_TOKEN;if(typeof token!=='string'||token.length<32)return res.status(503).json({error:'Task queue API is disabled until a secure access token is configured.'});if(!secureBearerMatch(req,token))return res.status(401).json({error:'Unauthorized'});next();}
 app.get('/', (_req,res)=>res.type('text').send('BAYE AI CORE — Gateway online. Use /health for system status.'));
 app.get('/health', (_req,res)=>res.json({status:'ok',service:'BAYE AI gateway',core:getCoreInfo(),independentCore:getIndependentCoreStatus()}));

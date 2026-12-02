@@ -79,7 +79,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   const statsResponse = await fetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ tool: 'text_stats', input: { text: 'BAYE core\\nAPI tests' } })
+    body: JSON.stringify({ tool: 'text_stats', input: { text: 'BAYE core\nAPI tests' } })
   });
   assert.equal(statsResponse.status, 200);
   const stats = await statsResponse.json();

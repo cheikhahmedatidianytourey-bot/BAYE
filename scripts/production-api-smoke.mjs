@@ -53,7 +53,7 @@ const checks = [
   }],
   ['/api/compute-worker/status', body => {
     assert.equal(body.executionEnabled, false);
-    assert.equal(body.dispatchEnabled, false);
+    assert.equal(body.workerDispatchEnabled, false);
   }],
   ['/api/controlled-task-queue/status', body => {
     assert.ok(body && typeof body === 'object');

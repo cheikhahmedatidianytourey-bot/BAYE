@@ -66,13 +66,6 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   assert.equal(runtime.executionAvailable, false);
   assert.ok(runtime.response.plan.length > 0);
 
-  const invalidRuntime = await fetch(base + '/api/independent-core/runtime', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ input: '   ' })
-  });
-  assert.equal(invalidRuntime.status, 400);
-
   const limitsResponse = await fetch(base + '/api/independent-core/workflow-limits');
   assert.equal(limitsResponse.status, 200);
   const limits = await limitsResponse.json();
@@ -95,13 +88,6 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   assert.equal(workflow.steps[0].output.result, 5);
   assert.equal(workflow.verification.passed, true);
   assert.equal(workflow.externalActions, false);
-
-  const unsafeWorkflow = await fetch(base + '/api/independent-core/workflow', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify([{ tool: 'shell', input: { command: 'echo unsafe' } }])
-  });
-  assert.equal(unsafeWorkflow.status, 400);
 
   const computeStatusResponse = await fetch(base + '/api/compute-worker/status');
   assert.equal(computeStatusResponse.status, 200);

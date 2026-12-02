@@ -11,6 +11,9 @@ function validateTask(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { valid: false, error: 'Task must be an object.' };
   }
+  if (Object.keys(input).some(key => !['kind', 'iterations', 'workers'].includes(key))) {
+    return { valid: false, error: 'Task contains unsupported fields.' };
+  }
   if (input.kind !== 'sha256-benchmark') {
     return { valid: false, error: 'Unsupported task kind.' };
   }

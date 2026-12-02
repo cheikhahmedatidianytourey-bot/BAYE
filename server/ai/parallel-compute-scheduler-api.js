@@ -1,6 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { createParallelTaskScheduler } from './parallel-task-scheduler.js';
+import { inspectLocalComputeResources } from './local-compute-resources.js';
 
 function matchesBearerToken(req, token) {
   if (typeof token !== 'string' || token.length < 32) return false;
@@ -32,6 +33,14 @@ export function createParallelComputeSchedulerRouter({
     if (!matchesBearerToken(req, token)) return res.status(401).json({ error: 'Unauthorized' });
     next();
   }
+
+  router.get('/resources', (_req, res) => {
+    try {
+      return res.json(inspectLocalComputeResources());
+    } catch (_error) {
+      return res.status(503).json({ error: 'Local compute resources are unavailable.' });
+    }
+  });
 
   router.get('/status', (_req, res) => {
     const token = getToken();

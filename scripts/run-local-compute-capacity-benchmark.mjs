@@ -1,22 +1,26 @@
 #!/usr/bin/env node
 import { runParallelComputeCapacityBenchmark } from '../server/ai/parallel-compute-capacity-benchmark.js';
 
-function readIterations(argv) {
-  const raw = argv.find(value => value.startsWith('--iterations='));
-  if (!raw) return 4000;
-  const value = Number(raw.slice('--iterations='.length));
-  if (!Number.isSafeInteger(value) || value < 1 || value > 20000) {
-    throw new Error('--iterations must be an integer between 1 and 20000.');
+function readInteger(argv, name, fallback, min, max) {
+  const raw = argv.find(value => value.startsWith(`--${name}=`));
+  if (!raw) return fallback;
+  const value = Number(raw.slice(name.length + 3));
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    throw new Error(`--${name} must be an integer between ${min} and ${max}.`);
   }
   return value;
 }
 
 try {
-  const iterations = readIterations(process.argv.slice(2));
-  console.log('BAYE controlled local CPU capacity benchmark');
-  console.log('Profiles run sequentially: 1, 2, and 4 workers. No network or provider calls.');
+  const argv = process.argv.slice(2);
+  const iterations = readInteger(argv, 'iterations', 4000, 1, 20000);
+  const repeats = readInteger(argv, 'repeats', 5, 3, 7);
+  console.log('BAYE controlled repeatable local CPU capacity benchmark');
+  console.log('Profiles run sequentially: 1, 2, and 4 workers; one warm-up and repeated measured runs per profile.');
+  console.log('No network or provider calls.');
   const result = await runParallelComputeCapacityBenchmark({
     iterations,
+    repeats,
     workerCounts: [1, 2, 4]
   });
   console.log(JSON.stringify(result, null, 2));

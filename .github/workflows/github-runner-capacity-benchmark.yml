@@ -1,0 +1,62 @@
+name: BAYE GitHub Runner CPU Capacity Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: "SHA-256 iterations per profile (higher values take longer)"
+        required: true
+        type: choice
+        default: "4000"
+        options:
+          - "4000"
+          - "8000"
+          - "12000"
+          - "20000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baye-github-runner-capacity-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+      - name: Run bounded CPU capacity benchmark
+        env:
+          ITERATIONS: ${{ inputs.iterations }}
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/baye-capacity-report.json"
+          node scripts/run-local-compute-capacity-benchmark.mjs "--iterations=$ITERATIONS" > "$report"
+          cat "$report"
+          {
+            echo "## BAYE GitHub runner CPU benchmark"
+            echo
+            echo "- Runner: GitHub-hosted `ubuntu-latest`"
+            echo "- Iterations per profile: $ITERATIONS"
+            echo "- Profiles: 1, 2, and 4 workers (sequential)"
+            echo "- Scope: this temporary runner only; not BAYE Render hosts or the user's phone"
+            echo
+            echo '### Raw JSON report'
+            echo '~~~json'
+            cat "$report"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: baye-github-runner-cpu-benchmark
+          path: ${{ runner.temp }}/baye-capacity-report.json
+          if-no-files-found: error
+          retention-days: 7

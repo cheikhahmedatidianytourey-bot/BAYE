@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requestAICompletion } from './provider-adapter.js';
+import { AIProviderError, requestAICompletion } from './provider-adapter.js';
 
 const primary = { key: 'primary-test-key', endpoint: 'https://primary.example/v1', model: 'primary-test-model' };
 const names = ['AI_FALLBACK_API_KEY','AI_FALLBACK_API_BASE_URL','AI_FALLBACK_MODEL'];
@@ -52,7 +52,7 @@ test('runtime default environment keeps fallback disabled when incomplete', asyn
       primary,
       messages: [{ role: 'user', content: 'runtime integration test' }],
       fetchImpl: async () => { calls++; return { ok: false, status: 503 }; }
-    }), /All configured AI providers failed/);
+    }), error => error instanceof AIProviderError && error.code === 'AI_PROVIDER_UNAVAILABLE' && error.status === 503);
     assert.equal(calls, 1);
   } finally {
     restoreEnv();

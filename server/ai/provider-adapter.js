@@ -140,7 +140,7 @@ export async function requestAICompletion({
     if (!response.ok) {
       await discardResponse(response);
       const failure = providerHttpError(provider.id, response);
-      attempts.push({ provider: provider.id, status: response.status, code: failure.code });
+      attempts.push({ provider: provider.id, status: response.status, code: failure.code, retryAfterMs: failure.retryAfterMs });
       const hasExplicitFallback = index + 1 < providers.length;
       if (hasExplicitFallback && FALLBACK_ELIGIBLE_STATUSES.has(response.status)) continue;
       failure.attempts = attempts;
@@ -172,6 +172,35 @@ export async function requestAICompletion({
   }
 
   throw new AIProviderError('AI_ALL_PROVIDERS_FAILED', 'All explicitly configured AI providers were unavailable.', { attempts });
+}
+
+export function getAIProviderErrorResponse(error) {
+  const mappings = {
+    AI_PROVIDER_NOT_CONFIGURED: { status: 503, message: 'Le moteur IA n’est pas configuré.' },
+    AI_PROVIDER_AUTH_FAILED: { status: 502, message: 'Le fournisseur IA configuré a refusé l’accès. La configuration doit être vérifiée.' },
+    AI_PROVIDER_REQUEST_REJECTED: { status: 422, message: 'Le fournisseur IA a rejeté cette demande.' },
+    AI_PROVIDER_RATE_LIMITED: { status: 429, message: 'Le fournisseur IA applique une limite temporaire. Réessaie après le délai indiqué.' },
+    AI_PROVIDER_UNAVAILABLE: { status: 503, message: 'Le fournisseur IA est temporairement indisponible.' },
+    AI_PROVIDER_TIMEOUT: { status: 504, message: 'Le délai de réponse du fournisseur IA est dépassé. Le résultat de la demande est inconnu.' },
+    AI_PROVIDER_NETWORK_ERROR: { status: 502, message: 'La connexion au fournisseur IA a échoué. Le résultat de la demande est inconnu.' },
+    AI_PROVIDER_INVALID_RESPONSE: { status: 502, message: 'Le fournisseur IA a retourné une réponse invalide.' },
+    AI_PROVIDER_EMPTY_RESPONSE: { status: 502, message: 'Le fournisseur IA a retourné une réponse vide.' },
+    AI_ALL_PROVIDERS_FAILED: { status: 503, message: 'Les fournisseurs IA explicitement configurés sont indisponibles.' }
+  };
+  const mapped = mappings[error?.code];
+  if (!mapped) return null;
+  const retryAfterSeconds = Number.isFinite(error.retryAfterMs)
+    ? Math.ceil(error.retryAfterMs / 1000)
+    : null;
+  return {
+    status: mapped.status,
+    retryAfterSeconds,
+    body: {
+      code: error.code,
+      error: mapped.message,
+      retry_after_seconds: retryAfterSeconds
+    }
+  };
 }
 
 export function getAIProviderStatus(env = process.env) {

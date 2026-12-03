@@ -12,7 +12,7 @@ import { MemoryEngine } from './memory-engine.js';
 import { runMonitor, startPeriodicMonitor, getMonitorStatus, getMonitorHistory } from './baye-monitor.js';
 import { createAcademyRouter } from './academy/router.js';
 import { buildDomainSystemPrompt, getBayeCapabilityCatalog } from './ai/domain-router.js';
-import { requestAICompletion, getAIProviderStatus } from './ai/provider-adapter.js';
+import { requestAICompletion, getAIProviderStatus, AIProviderError, getAIProviderErrorResponse } from './ai/provider-adapter.js';
 import { generateCloudflareImage, getMediaProviderStatus } from './ai/media-adapter.js';
 import { verifyTextOutput } from './verification-layer.js';
 import { validatePublicImageUrl } from './ai/image-url-validation.js';
@@ -172,6 +172,15 @@ app.get('/api/payment-verification/status', (_req,res)=>res.json({
 
 app.use('/api/academy', createAcademyRouter({ callAI }));
 
+function sendAIProviderError(res, error) {
+  if (!(error instanceof AIProviderError)) return false;
+  const mapped = getAIProviderErrorResponse(error);
+  if (!mapped) return false;
+  if (mapped.retryAfterSeconds !== null) res.setHeader('Retry-After', String(mapped.retryAfterSeconds));
+  res.status(mapped.status).json(mapped.body);
+  return true;
+}
+
 async function callAI({key,endpoint,model,messages,max_tokens=4096,temperature=0.4}){
   return requestAICompletion({
     primary: { key, endpoint, model },
@@ -196,7 +205,7 @@ app.post('/api/projects/generate', generationLimiter, enforceFreeQuota('text'), 
     const result=parseGeneratedProject(generated.piece);
     if(!result.passed)return res.status(502).json({error:'Manifest d’application invalide. Réessaie avec une demande plus précise.',validation:result});
     res.json({...result,model:generated.model||model,provider:generated.providerId||'primary'});
-  }catch(err){console.error('BAYE app builder error',err);res.status(502).json({error:'BAYE Builder n’a pas pu générer le projet.'});}
+  }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE app builder error',err);res.status(502).json({error:'BAYE Builder n’a pas pu générer le projet.'});}
 });
 
 // AppBuilder build test: static preflight by default; opt-in isolated sandbox execution only.
@@ -233,7 +242,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
     const qualityEvaluation=evaluateStudioResponse({prompt:lastUser.content,output:response.piece,context:getBayeFactualContext()});
     res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length},verification:{passed:true,scope:'structural_only'},qualityEvaluation});
-  }catch(err){console.error('BAYE chat error',err);res.status(502).json({error:'BAYE n’a pas pu répondre. Réessaie plus tard.'});}
+  }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE chat error',err);res.status(502).json({error:'BAYE n’a pas pu répondre. Réessaie plus tard.'});}
 });
 
 app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (req,res)=>{
@@ -259,7 +268,7 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
     if(!outputVerification.passed)return res.status(502).json({error:'BAYE a produit une sortie invalide. Réessaie.',verification:outputVerification});
     const qualityEvaluation=evaluateStudioResponse({prompt,output,context:getBayeFactualContext()});
     res.json({result:output,model:actualModel,provider:providerId,core:getCoreInfo(),domain:routed.route,partial:finishReason==='length',verification:{passed:true,scope:'structural_only',checks:outputVerification.checks},qualityEvaluation});
-  } catch(err){console.error('BAYE gateway error',err);res.status(502).json({error:'Le moteur IA rencontre un problème. Réessaie plus tard.'});}
+  } catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE gateway error',err);res.status(502).json({error:'Le moteur IA rencontre un problème. Réessaie plus tard.'});}
 });
 
 // BAYE Agent: two-call cost-conscious workflow (plan + final with built-in quality review).
@@ -288,7 +297,7 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
     if(!outputVerification.passed)return res.status(502).json({error:'BAYE Agent a produit une réponse invalide. Réessaie.',verification:outputVerification});
     const qualityEvaluation=evaluateStudioResponse({prompt,output:finalResponse.piece,context:getBayeFactualContext()});
     res.json({result:finalResponse.piece,plan,model:finalResponse.model||model,provider:finalResponse.providerId||'primary',core:{...getCoreInfo(),agentMode:'prompted-review-plus-structural-verification',steps:2},verification:{passed:true,scope:'structural_only',plan:planVerification,result:outputVerification},qualityEvaluation});
-  }catch(err){console.error('BAYE agent error',err);res.status(502).json({error:'BAYE Agent n’a pas pu terminer. Réessaie plus tard.'});}
+  }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE agent error',err);res.status(502).json({error:'BAYE Agent n’a pas pu terminer. Réessaie plus tard.'});}
 });
 const falModels = {image:'fal-ai/flux/schnell',video:'fal-ai/kling-video/v2.1/standard/text-to-video'};
 app.post('/api/media/generate', mediaLimiter, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{

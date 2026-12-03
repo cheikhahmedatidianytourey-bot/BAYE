@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAIProviderChain, requestAICompletion, getAIProviderStatus, AIProviderError } from './provider-adapter.js';
+import { buildAIProviderChain, requestAICompletion, getAIProviderStatus, AIProviderError, getAIProviderErrorResponse } from './provider-adapter.js';
 
 const primary = { key: 'primary-secret', endpoint: 'https://primary.example/v1', model: 'primary-model' };
 const fallbackEnv = {
@@ -202,4 +202,26 @@ test('fails clearly when no provider is configured', async () => {
     () => requestAICompletion({ primary: null, env: {}, messages }),
     error => error.code === 'AI_PROVIDER_NOT_CONFIGURED'
   );
+});
+
+test('maps provider errors to safe client responses and preserves Retry-After', async () => {
+  await assert.rejects(
+    () => requestAICompletion({
+      primary, env: {}, messages,
+      fetchImpl: async () => response(429, null, { 'retry-after': '3' })
+    }),
+    error => {
+      const mapped = getAIProviderErrorResponse(error);
+      assert.equal(mapped.status, 429);
+      assert.equal(mapped.retryAfterSeconds, 3);
+      assert.equal(mapped.body.code, 'AI_PROVIDER_RATE_LIMITED');
+      assert.equal(mapped.body.retry_after_seconds, 3);
+      assert.equal(JSON.stringify(mapped).includes('primary-secret'), false);
+      return true;
+    }
+  );
+});
+
+test('unknown errors are not converted into provider-specific client responses', () => {
+  assert.equal(getAIProviderErrorResponse(new Error('unrelated')), null);
 });

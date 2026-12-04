@@ -90,12 +90,30 @@ export async function runGiguk({
 
   let raw;
   try {
-    raw = await response.text();
-  } catch {
+    if (response.body?.getReader) {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let size = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_RESPONSE_BYTES) {
+          await reader.cancel();
+          throw new GigukAdapterError('La réponse de GIGUÉK dépasse la taille autorisée.', 'GIGUK_RESPONSE_TOO_LARGE', 502);
+        }
+        chunks.push(Buffer.from(value));
+      }
+      raw = Buffer.concat(chunks, size).toString('utf8');
+    } else {
+      raw = await response.text();
+      if (Buffer.byteLength(raw, 'utf8') > MAX_RESPONSE_BYTES) {
+        throw new GigukAdapterError('La réponse de GIGUÉK dépasse la taille autorisée.', 'GIGUK_RESPONSE_TOO_LARGE', 502);
+      }
+    }
+  } catch (error) {
+    if (error instanceof GigukAdapterError) throw error;
     throw new GigukAdapterError('La réponse de GIGUÉK est illisible.', 'GIGUK_INVALID_RESPONSE', 502);
-  }
-  if (Buffer.byteLength(raw, 'utf8') > MAX_RESPONSE_BYTES) {
-    throw new GigukAdapterError('La réponse de GIGUÉK dépasse la taille autorisée.', 'GIGUK_RESPONSE_TOO_LARGE', 502);
   }
 
   let data;

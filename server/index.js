@@ -309,6 +309,47 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
     if(typeof prompt!=='string'||!prompt.trim())return res.status(400).json({error:'Écris un objectif avant de lancer BAYE Agent.'});
     if(typeof kind!=='string'||kind.length>80)return res.status(400).json({error:'Type de création invalide.'});
     if(prompt.length>4000)return res.status(400).json({error:'Objectif trop long (maximum 4 000 caractères).'});
+    if (process.env.BAYE_GIGUK_ENABLED === 'true') {
+      try {
+        const planResult = await runGiguk({
+          goal: 'Transforme cet objectif en un plan bref de 3 à 5 étapes réalisables en génération de texte uniquement. Ne planifie aucune action externe, aucun achat, aucune publication, aucune modification de compte ni commande système. Objectif : ' + prompt,
+          taskType: 'plan',
+          outputFormat: 'text'
+        });
+        const planVerification = verifyTextOutput(planResult.output, { label: 'giguk_agent_plan', maxLength: 3000 });
+        if (!planVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un plan invalide. Réessaie.' });
+
+        const normalizedKind = kind.toLowerCase();
+        const taskType = /code|programm|développ|software/.test(normalizedKind) ? 'code'
+          : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
+          : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
+          : 'general';
+        const finalResult = await runGiguk({
+          goal: 'Objectif : ' + prompt + '\nPlan préparé :\n' + planResult.output + '\nRéalise ce plan en texte. Vérifie les erreurs, omissions, contradictions et affirmations incertaines. Ne prétends pas avoir réalisé d’action externe ni consulté des sources.',
+          taskType,
+          outputFormat: 'text'
+        });
+        const outputVerification = verifyTextOutput(finalResult.output, { label: 'giguk_agent_result', maxLength: 100000 });
+        if (!outputVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un résultat invalide. Réessaie.' });
+        const qualityEvaluation = evaluateStudioResponse({ prompt, output: finalResult.output, context: getBayeFactualContext() });
+        return res.json({
+          plan: planResult.output,
+          result: finalResult.output,
+          model: finalResult.engine || finalResult.core,
+          provider: 'giguk',
+          core: { name: finalResult.core, version: finalResult.version },
+          verification: { passed: true, scope: 'structural_only', planChecks: planVerification.checks, resultChecks: outputVerification.checks },
+          qualityEvaluation
+        });
+      } catch (err) {
+        const status = Number.isInteger(err?.status) ? err.status : 502;
+        return res.status(status).json({
+          code: typeof err?.code === 'string' ? err.code : 'GIGUK_AGENT_ERROR',
+          error: err?.message || 'GIGUÉK Agent n’a pas pu terminer cette mission.'
+        });
+      }
+    }
+
     const key=process.env.AI_API_KEY;
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';

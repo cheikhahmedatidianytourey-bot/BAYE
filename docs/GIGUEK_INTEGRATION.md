@@ -2,7 +2,7 @@
 
 ## État
 
-L'adaptateur serveur prépare une première intégration limitée au parcours Studio `POST /api/generate`. Il ne raccorde pas encore Agent, Conversation, Academy, Motion ni le générateur de projets. Le routage reste **désactivé par défaut** : tant que `BAYE_GIGUK_ENABLED` n'est pas exactement égal à `true`, BAYE conserve son moteur actuel.
+L'adaptateur serveur prépare une première intégration limitée à deux parcours texte : Studio `POST /api/generate` (un appel) et Agent `POST /api/agent` (plan puis résultat, deux appels). Conversation, Academy, Motion et le générateur de projets ne sont pas encore raccordés. Le routage reste **désactivé par défaut** : tant que `BAYE_GIGUK_ENABLED` n'est pas exactement égal à `true`, BAYE conserve son moteur actuel.
 
 ## Configuration Render (backend BAYE uniquement)
 
@@ -17,7 +17,8 @@ Ne jamais placer `GIGUK_API_KEY` dans le frontend, Vite, un fichier commité, un
 
 ## Comportement
 
-- BAYE garde le contrat de réponse de `/api/generate`.
+- BAYE garde les contrats de réponse de `/api/generate` et `/api/agent`.
+- Le parcours Agent conserve son format `plan` + `result` et son quota Agent ; les deux appels GIGUÉK sont séquentiels et bornés.
 - Le backend BAYE appelle `POST /giguk/run` avec authentification Bearer.
 - Le type de tâche est dérivé du type de création BAYE : code, analyse, plan ou général.
 - Les limites de génération et le quota texte BAYE restent appliqués par la route existante.

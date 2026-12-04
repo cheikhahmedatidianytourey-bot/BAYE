@@ -195,36 +195,6 @@ app.post('/api/projects/generate', generationLimiter, enforceFreeQuota('text'), 
   try{
     const checked=validateAppBuilderPrompt(req.body?.prompt);
     if(!checked.valid)return res.status(400).json({error:checked.reason,limit:checked.limit||null});
-    const routed = buildDomainSystemPrompt(kind, prompt);
-    if (process.env.BAYE_GIGUK_ENABLED === 'true') {
-      try {
-        const normalizedKind = kind.toLowerCase();
-        const taskType = /code|programm|développ|software/.test(normalizedKind) ? 'code'
-          : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
-          : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
-          : 'general';
-        const gigukResult = await runGiguk({ goal: prompt, taskType, outputFormat: 'text' });
-        const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
-        if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
-        const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });
-        return res.json({
-          result: gigukResult.output,
-          model: gigukResult.engine || gigukResult.core,
-          provider: 'giguk',
-          core: { name: gigukResult.core, version: gigukResult.version },
-          domain: routed.route,
-          partial: false,
-          verification: { passed: true, scope: 'structural_only', checks: outputVerification.checks },
-          qualityEvaluation
-        });
-      } catch (err) {
-        const status = Number.isInteger(err?.status) ? err.status : 502;
-        return res.status(status).json({
-          code: typeof err?.code === 'string' ? err.code : 'GIGUK_ERROR',
-          error: err?.message || 'GIGUÉK n’a pas pu traiter cette demande.'
-        });
-      }
-    }
     const key=process.env.AI_API_KEY;
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
@@ -282,6 +252,37 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
     if(typeof prompt!=='string'||!prompt.trim()) return res.status(400).json({error:'Écris une demande avant de générer.'});
     if(typeof kind!=='string'||kind.length>80)return res.status(400).json({error:'Type de création invalide.'});
     if(prompt.length>8000) return res.status(400).json({error:'Demande trop longue (maximum 8 000 caractères).'});
+    const routed = buildDomainSystemPrompt(kind, prompt);
+    if (process.env.BAYE_GIGUK_ENABLED === 'true') {
+      try {
+        const normalizedKind = kind.toLowerCase();
+        const taskType = /code|programm|développ|software/.test(normalizedKind) ? 'code'
+          : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
+          : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
+          : 'general';
+        const gigukResult = await runGiguk({ goal: prompt, taskType, outputFormat: 'text' });
+        const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
+        if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
+        const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });
+        return res.json({
+          result: gigukResult.output,
+          model: gigukResult.engine || gigukResult.core,
+          provider: 'giguk',
+          core: { name: gigukResult.core, version: gigukResult.version },
+          domain: routed.route,
+          partial: false,
+          verification: { passed: true, scope: 'structural_only', checks: outputVerification.checks },
+          qualityEvaluation
+        });
+      } catch (err) {
+        const status = Number.isInteger(err?.status) ? err.status : 502;
+        return res.status(status).json({
+          code: typeof err?.code === 'string' ? err.code : 'GIGUK_ERROR',
+          error: err?.message || 'GIGUÉK n’a pas pu traiter cette demande.'
+        });
+      }
+    }
+
     const key=process.env.AI_API_KEY;
     if(!key) return res.status(503).json({error:'Le moteur IA n’est pas encore configuré. Réessaie plus tard.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';

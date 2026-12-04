@@ -13,6 +13,7 @@ import { runMonitor, startPeriodicMonitor, getMonitorStatus, getMonitorHistory }
 import { createAcademyRouter } from './academy/router.js';
 import { buildDomainSystemPrompt, getBayeCapabilityCatalog } from './ai/domain-router.js';
 import { requestAICompletion, getAIProviderStatus, AIProviderError, getAIProviderErrorResponse } from './ai/provider-adapter.js';
+import { runGiguk } from './giguk-adapter.js';
 import { generateCloudflareImage, getMediaProviderStatus } from './ai/media-adapter.js';
 import { verifyTextOutput } from './verification-layer.js';
 import { validatePublicImageUrl } from './ai/image-url-validation.js';
@@ -251,12 +252,42 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
     if(typeof prompt!=='string'||!prompt.trim()) return res.status(400).json({error:'Écris une demande avant de générer.'});
     if(typeof kind!=='string'||kind.length>80)return res.status(400).json({error:'Type de création invalide.'});
     if(prompt.length>8000) return res.status(400).json({error:'Demande trop longue (maximum 8 000 caractères).'});
+    const routed = buildDomainSystemPrompt(kind, prompt);
+    if (process.env.BAYE_GIGUK_ENABLED === 'true') {
+      try {
+        const normalizedKind = kind.toLowerCase();
+        const taskType = /code|programm|développ|software/.test(normalizedKind) ? 'code'
+          : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
+          : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
+          : 'general';
+        const gigukResult = await runGiguk({ goal: prompt, taskType, outputFormat: 'text' });
+        const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
+        if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
+        const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });
+        return res.json({
+          result: gigukResult.output,
+          model: gigukResult.engine || gigukResult.core,
+          provider: 'giguk',
+          core: { name: gigukResult.core, version: gigukResult.version },
+          domain: routed.route,
+          partial: false,
+          verification: { passed: true, scope: 'structural_only', checks: outputVerification.checks },
+          qualityEvaluation
+        });
+      } catch (err) {
+        const status = Number.isInteger(err?.status) ? err.status : 502;
+        return res.status(status).json({
+          code: typeof err?.code === 'string' ? err.code : 'GIGUK_ERROR',
+          error: err?.message || 'GIGUÉK n’a pas pu traiter cette demande.'
+        });
+      }
+    }
+
     const key=process.env.AI_API_KEY;
     if(!key) return res.status(503).json({error:'Le moteur IA n’est pas encore configuré. Réessaie plus tard.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
     const model=process.env.AI_MODEL||'gpt-4o-mini';
     let output='',finishReason='stop',actualModel=model,providerId='primary';
-    const routed = buildDomainSystemPrompt(kind, prompt);
     const messages=[{role:'system',content:routed.systemPrompt+'\\n\\n'+buildStudioInstruction({kind,prompt,context:{configuredAIProvider:Boolean(process.env.AI_API_KEY),configuredMediaProviders:{image:Boolean(process.env.CLOUDFLARE_ACCOUNT_ID&&process.env.CLOUDFLARE_API_TOKEN),video:Boolean(process.env.FAL_KEY)}}})},{role:'user',content:prompt}];
     for(let part=0;part<3;part++){
       const response=await callAI({key,endpoint,model,messages,max_tokens:8192,temperature:0.7});
@@ -278,6 +309,47 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
     if(typeof prompt!=='string'||!prompt.trim())return res.status(400).json({error:'Écris un objectif avant de lancer BAYE Agent.'});
     if(typeof kind!=='string'||kind.length>80)return res.status(400).json({error:'Type de création invalide.'});
     if(prompt.length>4000)return res.status(400).json({error:'Objectif trop long (maximum 4 000 caractères).'});
+    if (process.env.BAYE_GIGUK_ENABLED === 'true') {
+      try {
+        const planResult = await runGiguk({
+          goal: 'Transforme cet objectif en un plan bref de 3 à 5 étapes réalisables en génération de texte uniquement. Ne planifie aucune action externe, aucun achat, aucune publication, aucune modification de compte ni commande système. Objectif : ' + prompt,
+          taskType: 'plan',
+          outputFormat: 'text'
+        });
+        const planVerification = verifyTextOutput(planResult.output, { label: 'giguk_agent_plan', maxLength: 3000 });
+        if (!planVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un plan invalide. Réessaie.' });
+
+        const normalizedKind = kind.toLowerCase();
+        const taskType = /code|programm|développ|software/.test(normalizedKind) ? 'code'
+          : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
+          : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
+          : 'general';
+        const finalResult = await runGiguk({
+          goal: 'Objectif : ' + prompt + '\nPlan préparé :\n' + planResult.output + '\nRéalise ce plan en texte. Vérifie les erreurs, omissions, contradictions et affirmations incertaines. Ne prétends pas avoir réalisé d’action externe ni consulté des sources.',
+          taskType,
+          outputFormat: 'text'
+        });
+        const outputVerification = verifyTextOutput(finalResult.output, { label: 'giguk_agent_result', maxLength: 100000 });
+        if (!outputVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un résultat invalide. Réessaie.' });
+        const qualityEvaluation = evaluateStudioResponse({ prompt, output: finalResult.output, context: getBayeFactualContext() });
+        return res.json({
+          plan: planResult.output,
+          result: finalResult.output,
+          model: finalResult.engine || finalResult.core,
+          provider: 'giguk',
+          core: { name: finalResult.core, version: finalResult.version },
+          verification: { passed: true, scope: 'structural_only', planChecks: planVerification.checks, resultChecks: outputVerification.checks },
+          qualityEvaluation
+        });
+      } catch (err) {
+        const status = Number.isInteger(err?.status) ? err.status : 502;
+        return res.status(status).json({
+          code: typeof err?.code === 'string' ? err.code : 'GIGUK_AGENT_ERROR',
+          error: err?.message || 'GIGUÉK Agent n’a pas pu terminer cette mission.'
+        });
+      }
+    }
+
     const key=process.env.AI_API_KEY;
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';

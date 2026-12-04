@@ -31,3 +31,15 @@ test('GIGUÉK routing remains opt-in and preserves the current provider path by 
   assert.match(generateRoute, /const key=process\.env\.AI_API_KEY;/);
   assert.match(generateRoute, /callAI\(\{key,endpoint,model,messages,max_tokens:8192/);
 });
+
+test('BAYE Agent uses two bounded GIGUÉK calls only when explicitly enabled', () => {
+  const agentStart = source.indexOf("app.post('/api/agent'");
+  assert.ok(agentStart >= 0);
+  const agentRoute = source.slice(agentStart);
+  assert.match(agentRoute, /BAYE_GIGUK_ENABLED === 'true'/);
+  assert.match(agentRoute, /taskType: 'plan'/);
+  assert.match(agentRoute, /taskType,/);
+  assert.match(agentRoute, /giguk_agent_plan/);
+  assert.match(agentRoute, /giguk_agent_result/);
+  assert.match(agentRoute, /enforceFreeQuota\('agent'\)/);
+});

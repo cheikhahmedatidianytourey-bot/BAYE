@@ -2,7 +2,7 @@
 
 ## État
 
-L'adaptateur serveur est intégré au parcours `POST /api/generate`, mais reste **désactivé par défaut**. Tant que `BAYE_GIGUK_ENABLED` n'est pas exactement égal à `true`, BAYE conserve son moteur actuel.
+L'adaptateur serveur prépare une première intégration limitée au parcours Studio `POST /api/generate`. Il ne raccorde pas encore Agent, Conversation, Academy, Motion ni le générateur de projets. Le routage reste **désactivé par défaut** : tant que `BAYE_GIGUK_ENABLED` n'est pas exactement égal à `true`, BAYE conserve son moteur actuel.
 
 ## Configuration Render (backend BAYE uniquement)
 
@@ -28,7 +28,7 @@ Ne jamais placer `GIGUK_API_KEY` dans le frontend, Vite, un fichier commité, un
 ## Activation progressive
 
 1. Fusionner cette PR après CI et revue.
-2. Stabiliser et déployer les PR GIGUÉK dans l'ordre de dépendance, puis vérifier `/health` et `/ready`.
+2. Fusionner et déployer d'abord GIGUÉK PR #1 (fondation/API), seule nécessaire à `POST /giguk/run`, puis vérifier `/health` et `/ready`. Les PR #2 et #3 ajoutent les missions durables et le worker : elles sont facultatives pour cette première intégration et doivent attendre une validation PostgreSQL dédiée.
 3. Configurer les variables secrètes uniquement dans Render.
 4. Activer le routage sur un créneau de test et vérifier les erreurs, quotas, latences et logs.
 5. Désactiver immédiatement `BAYE_GIGUK_ENABLED` si les contrôles échouent : BAYE revient alors à son moteur actuel.

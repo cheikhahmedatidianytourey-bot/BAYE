@@ -13,6 +13,7 @@ import { runMonitor, startPeriodicMonitor, getMonitorStatus, getMonitorHistory }
 import { createAcademyRouter } from './academy/router.js';
 import { buildDomainSystemPrompt, getBayeCapabilityCatalog } from './ai/domain-router.js';
 import { requestAICompletion, getAIProviderStatus, AIProviderError, getAIProviderErrorResponse } from './ai/provider-adapter.js';
+import { runGiguk } from './giguk-adapter.js';
 import { generateCloudflareImage, getMediaProviderStatus } from './ai/media-adapter.js';
 import { verifyTextOutput } from './verification-layer.js';
 import { validatePublicImageUrl } from './ai/image-url-validation.js';
@@ -194,6 +195,36 @@ app.post('/api/projects/generate', generationLimiter, enforceFreeQuota('text'), 
   try{
     const checked=validateAppBuilderPrompt(req.body?.prompt);
     if(!checked.valid)return res.status(400).json({error:checked.reason,limit:checked.limit||null});
+    const routed = buildDomainSystemPrompt(kind, prompt);
+    if (process.env.BAYE_GIGUK_ENABLED === 'true') {
+      try {
+        const normalizedKind = kind.toLowerCase();
+        const taskType = /code|programm|développ|software/.test(normalizedKind) ? 'code'
+          : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
+          : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
+          : 'general';
+        const gigukResult = await runGiguk({ goal: prompt, taskType, outputFormat: 'text' });
+        const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
+        if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
+        const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });
+        return res.json({
+          result: gigukResult.output,
+          model: gigukResult.engine || gigukResult.core,
+          provider: 'giguk',
+          core: { name: gigukResult.core, version: gigukResult.version },
+          domain: routed.route,
+          partial: false,
+          verification: { passed: true, scope: 'structural_only', checks: outputVerification.checks },
+          qualityEvaluation
+        });
+      } catch (err) {
+        const status = Number.isInteger(err?.status) ? err.status : 502;
+        return res.status(status).json({
+          code: typeof err?.code === 'string' ? err.code : 'GIGUK_ERROR',
+          error: err?.message || 'GIGUÉK n’a pas pu traiter cette demande.'
+        });
+      }
+    }
     const key=process.env.AI_API_KEY;
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
@@ -256,7 +287,6 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
     const model=process.env.AI_MODEL||'gpt-4o-mini';
     let output='',finishReason='stop',actualModel=model,providerId='primary';
-    const routed = buildDomainSystemPrompt(kind, prompt);
     const messages=[{role:'system',content:routed.systemPrompt+'\\n\\n'+buildStudioInstruction({kind,prompt,context:{configuredAIProvider:Boolean(process.env.AI_API_KEY),configuredMediaProviders:{image:Boolean(process.env.CLOUDFLARE_ACCOUNT_ID&&process.env.CLOUDFLARE_API_TOKEN),video:Boolean(process.env.FAL_KEY)}}})},{role:'user',content:prompt}];
     for(let part=0;part<3;part++){
       const response=await callAI({key,endpoint,model,messages,max_tokens:8192,temperature:0.7});

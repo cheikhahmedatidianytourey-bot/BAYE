@@ -131,7 +131,7 @@ app.get('/api/owner/audit', authenticateBayeOwner, requireOwnerAdminStore, async
   try {
     const parseInteger = (value, fallback) => {
       if (value === undefined) return fallback;
-      if (typeof value !== 'string' || !/^\\d+$/.test(value)) return NaN;
+      if (typeof value !== 'string' || !/^\d+$/.test(value)) return NaN;
       return Number(value);
     };
     const page = parseInteger(req.query.page, 1);

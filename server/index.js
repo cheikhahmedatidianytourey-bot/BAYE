@@ -126,6 +126,34 @@ app.get('/api/owner/admin/access', authenticateBayeAdmin, (req,res) => {
   });
 });
 
+
+app.get('/api/owner/audit', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+  try {
+    const parseInteger = (value, fallback) => {
+      if (value === undefined) return fallback;
+      if (typeof value !== 'string' || !/^\\d+$/.test(value)) return NaN;
+      return Number(value);
+    };
+    const page = parseInteger(req.query.page, 1);
+    const pageSize = parseInteger(req.query.pageSize, 25);
+    if (!Number.isSafeInteger(page) || page < 1 || page > 100000
+        || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      return res.status(400).json({ error: 'Pagination audit invalide.' });
+    }
+    const result = await ownerAdminStore.listAudit({
+      page, pageSize,
+      actorId: req.query.actorId ?? null,
+      action: req.query.action ?? null,
+      targetType: req.query.targetType ?? null,
+    });
+    res.setHeader('Cache-Control','no-store');
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof TypeError) return res.status(400).json({ error: error.message });
+    return res.status(503).json({ error: 'Unable to read owner audit log.' });
+  }
+});
+
 app.get('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, async (_req,res) => {
   try {
     return res.json({ admins: await ownerAdminStore.listAdmins() });

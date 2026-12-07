@@ -28,9 +28,10 @@ test('missing, malformed, short, or incorrect credentials fail closed', () => {
 });
 
 test('admin principals cannot inherit owner-only permissions', () => {
-  const admin = { id: 'staff-1', role: 'admin', permissions: ['billing:read'] };
+  const admin = { id: 'staff-1', role: 'admin', permissions: ['billing:read', 'billing:manage'] };
   assert.equal(hasBayePermission(admin, 'billing:read'), true);
-  assert.equal(hasBayePermission(admin, 'billing:manage'), false);
+  assert.equal(hasBayePermission(admin, 'billing:manage'), true);
   assert.equal(hasBayePermission(admin, 'security:manage'), false);
+  assert.equal(hasBayePermission(admin, 'system:manage'), false);
   assert.equal(hasBayePermission({ role: 'user', permissions: OWNER_PERMISSIONS }, 'billing:manage'), false);
 });

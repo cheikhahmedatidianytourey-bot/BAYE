@@ -8,7 +8,7 @@ function normalizeAdminInput({ displayName, email, permissions } = {}) {
     throw new TypeError('Nom administrateur invalide.');
   }
   if (typeof email !== 'string' || email.trim().length > 254
-      || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim())) {
+      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
     throw new TypeError('Adresse e-mail administrateur invalide.');
   }
   if (!Array.isArray(permissions) || permissions.length > ALLOWED.size
@@ -160,7 +160,7 @@ export function createOwnerAdminAuthenticator({ store } = {}) {
     const authorization = typeof req.get === 'function'
       ? req.get('authorization')
       : req.headers?.authorization;
-    const match = typeof authorization === 'string' ? /^Bearer ([^\\s]+)$/.exec(authorization) : null;
+    const match = typeof authorization === 'string' ? /^Bearer ([^\s]+)$/.exec(authorization) : null;
     if (!match) return res.status(401).json({ error: 'Unauthorized' });
     try {
       const principal = await store.authenticateToken(match[1]);

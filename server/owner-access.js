@@ -12,13 +12,31 @@ export const OWNER_PERMISSIONS = Object.freeze([
   'audit:read',
 ]);
 
+const OWNER_ONLY_PERMISSIONS = new Set([
+  'system:manage',
+  'deployments:manage',
+  'security:manage',
+  'admins:manage',
+]);
+
+const ADMIN_ASSIGNABLE_PERMISSIONS = new Set([
+  'billing:read',
+  'billing:manage',
+  'plans:read',
+  'plans:manage',
+  'users:read',
+  'users:support',
+  'providers:read',
+  'audit:read',
+]);
+
 function validHash(value) {
   return typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
 }
 
 export function resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId = 'primary-owner' } = {}) {
   if (!validHash(ownerTokenHash) || typeof authorization !== 'string') return null;
-  const match = /^Bearer ([^\s]+)$/.exec(authorization);
+  const match = /^Bearer ([^\\s]+)$/.exec(authorization);
   if (!match || match[1].length < 32) return null;
 
   const suppliedHash = crypto.createHash('sha256').update(match[1], 'utf8').digest();
@@ -34,11 +52,9 @@ export function resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId =
 
 export function hasBayePermission(principal, permission) {
   if (!principal || typeof permission !== 'string') return false;
-  if (principal.role === 'owner') {
-    return OWNER_PERMISSIONS.includes(permission);
-  }
+  if (principal.role === 'owner') return OWNER_PERMISSIONS.includes(permission);
   return principal.role === 'admin'
+    && ADMIN_ASSIGNABLE_PERMISSIONS.has(permission)
     && Array.isArray(principal.permissions)
-    && principal.permissions.includes(permission)
-    && !OWNER_PERMISSIONS.includes(permission);
+    && principal.permissions.includes(permission);
 }

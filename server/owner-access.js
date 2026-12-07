@@ -19,7 +19,7 @@ function validHash(value) {
 
 export function resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId = 'primary-owner' } = {}) {
   if (!validHash(ownerTokenHash) || typeof authorization !== 'string') return null;
-  const match = /^Bearer ([^\\s]+)$/.exec(authorization);
+  const match = /^Bearer ([^\s]+)$/.exec(authorization);
   if (!match || match[1].length < 32) return null;
   const suppliedHash = crypto.createHash('sha256').update(match[1], 'utf8').digest();
   const expectedHash = Buffer.from(ownerTokenHash, 'hex');

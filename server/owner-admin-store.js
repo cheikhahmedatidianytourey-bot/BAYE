@@ -151,7 +151,64 @@ export function createOwnerAdminStore({ pool } = {}) {
     }
   }
 
-  return Object.freeze({ createAdmin, authenticateToken, listAdmins, revokeAdmin });
+
+  async function listAudit({ page = 1, pageSize = 25, actorId = null, action = null, targetType = null } = {}) {
+    const safePage = Number.isInteger(page) && page >= 1 && page <= 100000 ? page : 1;
+    const safePageSize = Number.isInteger(pageSize) && pageSize >= 1 && pageSize <= 100 ? pageSize : 25;
+    for (const [value, max, label] of [[actorId, 200, 'actorId'], [action, 120, 'action'], [targetType, 80, 'targetType']]) {
+      if (value !== null && (typeof value !== 'string' || value.length < 1 || value.length > max)) {
+        throw new TypeError('Filtre audit invalide: ' + label);
+      }
+    }
+    const clauses = [];
+    const params = [];
+    for (const [column, value] of [['actor_id', actorId], ['action', action], ['target_type', targetType]]) {
+      if (value !== null) { params.push(value); clauses.push(column + ' = 
+}
+
+export function createOwnerAdminAuthenticator({ store } = {}) {
+  if (!store || typeof store.authenticateToken !== 'function') throw new TypeError('Admin store is required.');
+  return async function authenticateBayeAdmin(req, res, next) {
+    const authorization = typeof req.get === 'function'
+      ? req.get('authorization')
+      : req.headers?.authorization;
+    const match = typeof authorization === 'string' ? /^Bearer ([^\s]+)$/.exec(authorization) : null;
+    if (!match) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      const principal = await store.authenticateToken(match[1]);
+      if (!principal) return res.status(401).json({ error: 'Unauthorized' });
+      req.bayePrincipal = principal;
+      return next();
+    } catch {
+      return res.status(503).json({ error: 'Admin authentication is temporarily unavailable.' });
+    }
+  };
+}
+ + params.length); }
+    }
+    const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
+    const count = await pool.query('SELECT COUNT(*)::int AS total FROM baye_owner_audit' + where, params);
+    const total = Number(count.rows[0]?.total || 0);
+    const offset = (safePage - 1) * safePageSize;
+    const queryParams = [...params, safePageSize, offset];
+    const rows = await pool.query(
+      `SELECT id, actor_id, actor_role, action, target_type, target_id, request_id, created_at
+         FROM baye_owner_audit${where}
+        ORDER BY created_at DESC, id DESC
+        LIMIT ${params.length + 1} OFFSET ${params.length + 2}`,
+      queryParams,
+    );
+    return {
+      items: rows.rows.map((row) => ({
+        id: row.id, actorId: row.actor_id, actorRole: row.actor_role,
+        action: row.action, targetType: row.target_type, targetId: row.target_id,
+        requestId: row.request_id, createdAt: row.created_at,
+      })),
+      page: safePage, pageSize: safePageSize, total,
+    };
+  }
+
+  return Object.freeze({ createAdmin, authenticateToken, listAdmins, revokeAdmin, listAudit });
 }
 
 export function createOwnerAdminAuthenticator({ store } = {}) {

@@ -46,7 +46,7 @@ CREATE INDEX IF NOT EXISTS baye_owner_audit_created_idx
 CREATE INDEX IF NOT EXISTS baye_owner_audit_actor_idx
   ON baye_owner_audit(actor_id, created_at DESC);
 
--- Guard against accidental mutation through ordinary application queries.
+-- Reject ordinary row mutations and table truncation.
 CREATE OR REPLACE FUNCTION baye_reject_owner_audit_mutation()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -58,5 +58,10 @@ DROP TRIGGER IF EXISTS baye_owner_audit_no_update ON baye_owner_audit;
 CREATE TRIGGER baye_owner_audit_no_update
   BEFORE UPDATE OR DELETE ON baye_owner_audit
   FOR EACH ROW EXECUTE FUNCTION baye_reject_owner_audit_mutation();
+
+DROP TRIGGER IF EXISTS baye_owner_audit_no_truncate ON baye_owner_audit;
+CREATE TRIGGER baye_owner_audit_no_truncate
+  BEFORE TRUNCATE ON baye_owner_audit
+  FOR EACH STATEMENT EXECUTE FUNCTION baye_reject_owner_audit_mutation();
 
 COMMIT;

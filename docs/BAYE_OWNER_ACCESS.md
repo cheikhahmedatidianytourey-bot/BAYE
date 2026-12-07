@@ -1,4 +1,4 @@
-# BAYE OWNER access
+# BAYE OWNER access and authorization
 
 BAYE OWNER is the protected top-level role. Its credential is independent from monitoring, memory, and task-queue credentials.
 
@@ -17,25 +17,21 @@ BAYE OWNER is the protected top-level role. Its credential is independent from m
    printf '%s' 'PASTE_TOKEN_LOCALLY' | sha256sum
    ```
 
-4. In the BAYE gateway Render service, add the environment variable `BAYE_OWNER_TOKEN_SHA256` with only the 64-character hexadecimal fingerprint. Optionally set `BAYE_OWNER_ID` to a stable non-secret owner identifier.
+4. In the BAYE gateway Render service, add `BAYE_OWNER_TOKEN_SHA256` with only the 64-character hexadecimal fingerprint. Optionally set `BAYE_OWNER_ID` to a stable non-secret owner identifier.
 5. Restart/redeploy the gateway after setting the variable.
 
-The raw owner token is supplied only as an HTTP bearer credential to the protected API. It is never stored in the repository or as a Render environment variable.
+The raw owner token is supplied only as an HTTP bearer credential. It is never stored in the repository or as a Render environment variable.
 
-## Verify access
+## Authentication and authorization
 
-Call `GET /api/owner/access` with:
+- `createOwnerAuthenticator` fails closed with `503` when the owner fingerprint is not configured.
+- An invalid bearer credential receives `401`.
+- A valid credential attaches a server-verified `req.bayePrincipal`.
+- `requireBayePermission(permission)` checks the authenticated principal and returns `403` when the permission is absent.
+- Owner permissions are defined by the server allowlist in `server/owner-access.js`; request bodies and profile fields cannot grant the owner role.
 
-```http
-Authorization: Bearer YOUR_PRIVATE_OWNER_TOKEN
-```
+## Current scope and remaining work
 
-A configured but invalid credential returns `401`. If the owner fingerprint is not configured, the endpoint returns `503`. A successful response confirms the authenticated `owner` principal and its server-defined permissions.
+The owner access endpoint confirms identity and lists the owner's permission set. The authorization middleware is the foundation for protecting future owner-only routes.
 
-## Permission boundary
-
-The owner role is issued only after the server validates the dedicated owner token fingerprint. A request body, profile field, or ordinary user account cannot grant itself the owner role.
-
-Admin permissions are restricted to an explicit allowlist and cannot include system, deployment, security, or administrator-management privileges. Admin identity storage and assignment workflows must be implemented separately before ordinary admin accounts can authenticate.
-
-This endpoint is an authentication foundation, not a complete owner dashboard. Billing, user-management, provider, deployment, and security actions must each be connected to explicit permission checks and audit records before being exposed.
+This is **not yet a complete owner dashboard**. Persistent administrator identities, admin invitation/revocation, billing and plan mutation endpoints, user-management actions, provider/deployment controls, and durable owner audit events must each be implemented with explicit permission checks, database transactions, and tests before being exposed. No payment, account, provider, or deployment action is activated by this foundation.

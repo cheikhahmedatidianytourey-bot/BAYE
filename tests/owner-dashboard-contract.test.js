@@ -20,7 +20,7 @@ test('OWNER credential is not persisted in browser storage', () => {
 });
 
 test('dashboard does not expose unsupported management actions as active', () => {
-  assert.match(dashboard, /Lecture API dédiée à construire/);
+  assert.match(dashboard, /Journal d’audit/);
   assert.match(dashboard, /Aucune action exposée ici/);
   assert.match(dashboard, /En attente des routes sécurisées/);
 });

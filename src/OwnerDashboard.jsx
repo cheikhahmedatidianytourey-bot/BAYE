@@ -169,7 +169,7 @@ export default function OwnerDashboard() {
 
       <div className="ownerSectionHead"><div><p className="eyebrow">GOUVERNANCE / 02</p><h2>Journal d’audit</h2></div><button className="secondary" onClick={() => refreshAudit(audit.page).catch(err => setError(err.message))}>Actualiser ↻</button></div>
       <div className="panel ownerRegistry" aria-live="polite">
-        <p className="eyebrow">ÉVÉNEMENTS SENSIBLES / ${audit.total} ENREGISTRÉS</p>
+        <p className="eyebrow">ÉVÉNEMENTS SENSIBLES / {audit.total} ENREGISTRÉS</p>
         {audit.items.length === 0 ? <p className="ownerEmpty">Aucun événement d’audit enregistré.</p> : audit.items.map(item => <article className="ownerAdmin" key={item.id}>
           <div className="ownerAdminTop"><div><b>{item.action}</b><small>{item.actorRole} · {item.actorId}</small></div><span className="ownerState active">{item.targetType}</span></div>
           <div className="ownerAdminFoot"><small>Cible : {item.targetId} · {item.createdAt ? new Date(item.createdAt).toLocaleString('fr-FR') : 'Date inconnue'}</small></div>

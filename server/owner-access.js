@@ -12,13 +12,6 @@ export const OWNER_PERMISSIONS = Object.freeze([
   'audit:read',
 ]);
 
-const OWNER_ONLY_PERMISSIONS = new Set([
-  'system:manage',
-  'deployments:manage',
-  'security:manage',
-  'admins:manage',
-]);
-
 const ADMIN_ASSIGNABLE_PERMISSIONS = new Set([
   'billing:read',
   'billing:manage',

@@ -46,7 +46,7 @@ test('owner authentication attaches the server-verified owner principal', () => 
 });
 
 test('permission middleware allows only permissions held by the verified principal', () => {
-  const req = {};
+  const req = { get: (name) => name === 'authorization' ? 'Bearer ' + token : undefined };
   const authRes = responseRecorder();
   createOwnerAuthenticator({ ownerTokenHash: tokenHash, ownerId: 'owner-verified' })(req, authRes, () => {});
   const allowed = responseRecorder();

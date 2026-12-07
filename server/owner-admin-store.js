@@ -11,7 +11,7 @@ function normalizeAdminInput({ displayName, email, permissions } = {}) {
       || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
     throw new TypeError('Adresse e-mail administrateur invalide.');
   }
-  if (!Array.isArray(permissions) || permissions.length > ALLOWED.size
+  if (!Array.isArray(permissions) || permissions.length < 1 || permissions.length > ALLOWED.size
       || permissions.some((permission) => typeof permission !== 'string' || !ALLOWED.has(permission))) {
     throw new TypeError('Permissions administrateur non autorisées.');
   }

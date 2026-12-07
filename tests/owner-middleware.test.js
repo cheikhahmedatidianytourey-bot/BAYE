@@ -48,7 +48,7 @@ test('owner authentication attaches the server-verified owner principal', () => 
 test('permission middleware allows only permissions held by the verified principal', () => {
   const req = {};
   const authRes = responseRecorder();
-  createOwnerAuthenticator({ ownerTokenHash, ownerId: 'owner-verified' })(req, authRes, () => {});
+  createOwnerAuthenticator({ ownerTokenHash: tokenHash, ownerId: 'owner-verified' })(req, authRes, () => {});
   const allowed = responseRecorder();
   let advanced = false;
   requireBayePermission('security:manage')(req, allowed, () => { advanced = true; });

@@ -1,5 +1,6 @@
 import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage } from './subscription-policy.js';
-import { OWNER_PERMISSIONS, resolveOwnerPrincipal } from './owner-access.js';
+import { OWNER_PERMISSIONS } from './owner-access.js';
+import { createOwnerAuthenticator } from './owner-middleware.js';
 import express from 'express';
 import crypto from 'node:crypto';
 import cors from 'cors';
@@ -87,21 +88,15 @@ function secureBearerMatch(req,secret){
 }
 
 // BAYE OWNER: the owner credential is separate from monitoring and memory secrets.
-app.get('/api/owner/access', (req,res)=>{
-  const ownerTokenHash=process.env.BAYE_OWNER_TOKEN_SHA256;
-  if(typeof ownerTokenHash!=='string'||!ownerTokenHash.trim()) {
-    return res.status(503).json({error:'Owner access is not configured.'});
-  }
-  const principal=resolveOwnerPrincipal({
-    authorization:req.get('authorization'),
-    ownerTokenHash,
-    ownerId:process.env.BAYE_OWNER_ID
-  });
-  if(!principal)return res.status(401).json({error:'Unauthorized'});
+const authenticateBayeOwner=createOwnerAuthenticator({
+  ownerTokenHash:process.env.BAYE_OWNER_TOKEN_SHA256,
+  ownerId:process.env.BAYE_OWNER_ID
+});
+app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
   res.setHeader('Cache-Control','no-store');
   return res.json({
     authenticated:true,
-    principal:{id:principal.id,role:principal.role},
+    principal:{id:req.bayePrincipal.id,role:req.bayePrincipal.role},
     permissions:OWNER_PERMISSIONS
   });
 });

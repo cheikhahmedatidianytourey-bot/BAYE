@@ -46,7 +46,9 @@ test('owner authentication attaches the server-verified owner principal', () => 
 });
 
 test('permission middleware allows only permissions held by the verified principal', () => {
-  const req = { bayePrincipal: { role: 'owner', permissions: ['billing:manage', 'security:manage', 'admins:manage', 'audit:read', 'system:manage', 'plans:manage', 'users:manage', 'providers:manage', 'deployments:manage'] } };
+  const req = {};
+  const authRes = responseRecorder();
+  createOwnerAuthenticator({ ownerTokenHash, ownerId: 'owner-verified' })(req, authRes, () => {});
   const allowed = responseRecorder();
   let advanced = false;
   requireBayePermission('security:manage')(req, allowed, () => { advanced = true; });
@@ -57,7 +59,7 @@ test('permission middleware allows only permissions held by the verified princip
   assert.equal(denied.statusCode, 403);
 });
 
-test('ordinary users and admins cannot pass owner-only permission checks', () => {
+test('forged principals cannot pass owner-only permission checks without authentication', () => {
   for (const principal of [
     { role: 'user', permissions: ['security:manage'] },
     { role: 'admin', permissions: ['billing:manage'] },

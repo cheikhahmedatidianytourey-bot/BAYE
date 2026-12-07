@@ -1,6 +1,8 @@
 import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage } from './subscription-policy.js';
 import { OWNER_PERMISSIONS } from './owner-access.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
+import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
+import { Pool } from 'pg';
 import express from 'express';
 import crypto from 'node:crypto';
 import cors from 'cors';
@@ -49,7 +51,7 @@ app.use((req,res,next)=>{
 });
 app.use(express.json({limit:'20kb'}));
 const allowedOrigin = process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
-app.use(cors({origin: allowedOrigin, methods:['POST','GET'], allowedHeaders:['Content-Type','Authorization']}));
+app.use(cors({origin: allowedOrigin, methods:['POST','GET','DELETE'], allowedHeaders:['Content-Type','Authorization']}));
 app.use('/api/', (req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
 app.use('/api/', rateLimit({windowMs:60_000, max:30, standardHeaders:true, legacyHeaders:false}));
 const generationLimiter=rateLimit({windowMs:60_000,max:8,standardHeaders:true,legacyHeaders:false,message:{error:'Trop de demandes de génération. Réessaie dans une minute.'}});
@@ -99,6 +101,71 @@ app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
     principal:{id:req.bayePrincipal.id,role:req.bayePrincipal.role},
     permissions:OWNER_PERMISSIONS
   });
+});
+
+// Persistent admin access stays disabled until DATABASE_URL is configured.
+const ownerAdminPool = process.env.DATABASE_URL
+  ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 })
+  : null;
+const ownerAdminStore = ownerAdminPool ? createOwnerAdminStore({ pool: ownerAdminPool }) : null;
+const authenticateBayeAdmin = ownerAdminStore
+  ? createOwnerAdminAuthenticator({ store: ownerAdminStore })
+  : (_req,res) => res.status(503).json({ error: 'Persistent admin storage is not configured.' });
+
+function requireOwnerAdminStore(_req,res,next) {
+  if (!ownerAdminStore) return res.status(503).json({ error: 'Persistent admin storage is not configured.' });
+  return next();
+}
+
+app.get('/api/owner/admin/access', authenticateBayeAdmin, (req,res) => {
+  res.setHeader('Cache-Control','no-store');
+  return res.json({
+    authenticated:true,
+    principal:{id:req.bayePrincipal.id,role:req.bayePrincipal.role},
+    permissions:req.bayePrincipal.permissions
+  });
+});
+
+app.get('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, async (_req,res) => {
+  try {
+    return res.json({ admins: await ownerAdminStore.listAdmins() });
+  } catch {
+    return res.status(503).json({ error: 'Unable to read administrator registry.' });
+  }
+});
+
+app.post('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+  try {
+    const result = await ownerAdminStore.createAdmin({
+      input: req.body,
+      actor: req.bayePrincipal
+    });
+    res.setHeader('Cache-Control','no-store');
+    return res.status(201).json({
+      admin: result.admin,
+      credential: result.credential,
+      credentialNotice: 'Copy this credential now. It will not be displayed again.'
+    });
+  } catch (error) {
+    if (error instanceof TypeError) return res.status(400).json({ error: error.message });
+    if (error?.message === 'ADMIN_ALREADY_EXISTS') return res.status(409).json({ error: 'An administrator with this email already exists.' });
+    return res.status(503).json({ error: 'Unable to create administrator.' });
+  }
+});
+
+app.delete('/api/owner/admins/:id', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+  try {
+    const result = await ownerAdminStore.revokeAdmin({
+      adminId: req.params.id,
+      actor: req.bayePrincipal,
+      reason: req.body?.reason ?? null
+    });
+    if (!result) return res.status(404).json({ error: 'Administrator not found.' });
+    return res.json({ revoked: true, ...result });
+  } catch (error) {
+    if (error instanceof TypeError) return res.status(400).json({ error: error.message });
+    return res.status(503).json({ error: 'Unable to revoke administrator.' });
+  }
 });
 
 // BAYE Memory Engine: all write/search access is protected by a separately configured token.

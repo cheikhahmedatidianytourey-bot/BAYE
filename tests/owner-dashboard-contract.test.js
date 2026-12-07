@@ -30,3 +30,9 @@ test('OWNER dashboard is reachable from the app navigation', () => {
   assert.match(app, /tab==='OWNER'\?<OwnerDashboard\/>/);
   assert.match(navigation, /\['OWNER','♛'\]/);
 });
+
+test('OWNER audit view uses a dedicated paginated server endpoint', () => {
+  assert.match(dashboard, /\/api\/owner\/audit\?page=1&pageSize=25/);
+  assert.match(dashboard, /refreshAudit/);
+  assert.match(dashboard, /Journal d’audit/);
+});

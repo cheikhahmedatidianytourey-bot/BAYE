@@ -35,7 +35,11 @@ jobs:
           node-version-file: package.json
       - name: Install dependencies
         run: npm install
-      - name: Apply isolated test migration
+      - name: Apply isolated account migration
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/027_persistent_usage.sql
+      - name: Apply isolated OWNER migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/029_owner_control_plane.sql
+      - name: Verify OWNER constraints and append-only audit
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/029_owner_control_plane.test.sql
       - name: Run tests
         run: node --test

@@ -36,17 +36,17 @@ export function createOwnerAdminStore({ pool } = {}) {
     try {
       await client.query('BEGIN');
       const inserted = await client.query(
-        \`INSERT INTO baye_owner_admins
+        `INSERT INTO baye_owner_admins
           (display_name, email, credential_hash, permissions, created_by_owner_id)
          VALUES ($1, $2, $3, $4::text[], $5)
-         RETURNING id, display_name, email, permissions, status, created_at\`,
+         RETURNING id, display_name, email, permissions, status, created_at`,
         [clean.displayName, clean.email, credentialHash, clean.permissions, actor.id],
       );
       const row = inserted.rows[0];
       await client.query(
-        \`INSERT INTO baye_owner_audit
+        `INSERT INTO baye_owner_audit
           (actor_id, actor_role, action, target_type, target_id, after_data)
-         VALUES ($1, 'owner', 'owner.admin.created', 'admin', $2, $3::jsonb)\`,
+         VALUES ($1, 'owner', 'owner.admin.created', 'admin', $2, $3::jsonb)`,
         [actor.id, row.id, JSON.stringify(adminAuditSnapshot(row))],
       );
       await client.query('COMMIT');
@@ -62,9 +62,9 @@ export function createOwnerAdminStore({ pool } = {}) {
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) return null;
     const hash = crypto.createHash('sha256').update(token).digest('hex');
     const result = await pool.query(
-      \`UPDATE baye_owner_admins SET last_used_at = NOW()
+      `UPDATE baye_owner_admins SET last_used_at = NOW()
         WHERE credential_hash = $1 AND status = 'active'
-        RETURNING id, permissions, status\`,
+        RETURNING id, permissions, status`,
       [hash],
     );
     return result.rows[0] ? createVerifiedAdminPrincipal(result.rows[0]) : null;
@@ -72,8 +72,8 @@ export function createOwnerAdminStore({ pool } = {}) {
 
   async function listAdmins() {
     const result = await pool.query(
-      \`SELECT id, display_name, email, permissions, status, created_at, updated_at, last_used_at, revoked_at
-         FROM baye_owner_admins ORDER BY created_at DESC LIMIT 200\`,
+      `SELECT id, display_name, email, permissions, status, created_at, updated_at, last_used_at, revoked_at
+         FROM baye_owner_admins ORDER BY created_at DESC LIMIT 200`,
     );
     return result.rows.map((row) => ({
       id: row.id, displayName: row.display_name, email: row.email, permissions: row.permissions,
@@ -99,13 +99,13 @@ export function createOwnerAdminStore({ pool } = {}) {
         return { id: current.id, status: 'revoked', alreadyRevoked: true };
       }
       const updated = await client.query(
-        \`UPDATE baye_owner_admins SET status = 'revoked', revoked_at = NOW(), updated_at = NOW()
-          WHERE id = $1 RETURNING id, display_name, email, permissions, status\`, [adminId],
+        `UPDATE baye_owner_admins SET status = 'revoked', revoked_at = NOW(), updated_at = NOW()
+          WHERE id = $1 RETURNING id, display_name, email, permissions, status`, [adminId],
       );
       await client.query(
-        \`INSERT INTO baye_owner_audit
+        `INSERT INTO baye_owner_audit
           (actor_id, actor_role, action, target_type, target_id, before_data, after_data, reason)
-         VALUES ($1, 'owner', 'owner.admin.revoked', 'admin', $2, $3::jsonb, $4::jsonb, $5)\`,
+         VALUES ($1, 'owner', 'owner.admin.revoked', 'admin', $2, $3::jsonb, $4::jsonb, $5)`,
         [actor.id, adminId, JSON.stringify(adminAuditSnapshot(current)), JSON.stringify(adminAuditSnapshot(updated.rows[0])), reason],
       );
       await client.query('COMMIT');

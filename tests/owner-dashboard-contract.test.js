@@ -20,7 +20,7 @@ test('OWNER credential is not persisted in browser storage', () => {
 });
 
 test('dashboard does not expose unsupported management actions as active', () => {
-  assert.match(dashboard, /Lecture API dédiée à construire/);
+  assert.match(dashboard, /Journal d’audit/);
   assert.match(dashboard, /Aucune action exposée ici/);
   assert.match(dashboard, /En attente des routes sécurisées/);
 });
@@ -29,4 +29,10 @@ test('OWNER dashboard is reachable from the app navigation', () => {
   assert.match(app, /import OwnerDashboard from '\.\/OwnerDashboard\.jsx'/);
   assert.match(app, /tab==='OWNER'\?<OwnerDashboard\/>/);
   assert.match(navigation, /\['OWNER','♛'\]/);
+});
+
+test('OWNER audit view uses a dedicated paginated server endpoint', () => {
+  assert.match(dashboard, /\/api\/owner\/audit\?page=1&pageSize=25/);
+  assert.match(dashboard, /refreshAudit/);
+  assert.match(dashboard, /Journal d’audit/);
 });

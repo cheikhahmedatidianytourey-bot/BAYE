@@ -1,15 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react';
 
-function speakText(text){
-  if(!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function')return false;
-  window.speechSynthesis.cancel();
-  const utterance=new window.SpeechSynthesisUtterance(text);
-  utterance.lang='fr-FR';
-  utterance.rate=1;
-  utterance.pitch=1;
-  window.speechSynthesis.speak(utterance);
-  return true;
-}
+const VOICE_LANGUAGES=[
+  {code:'fr-FR',label:'Français'},
+  {code:'en-US',label:'English'},
+  {code:'wo-SN',label:'Wolof · expérimental'},
+  {code:'ff-SN',label:'Pulaar · expérimental'},
+  {code:'bm-ML',label:'Bambara · expérimental'},
+];
 
 export default function Conversation({api}){
   const [messages,setMessages]=useState([]);
@@ -18,17 +15,51 @@ export default function Conversation({api}){
   const [error,setError]=useState('');
   const [voiceState,setVoiceState]=useState('idle');
   const [speakingIndex,setSpeakingIndex]=useState(-1);
+  const [voiceLanguage,setVoiceLanguage]=useState('fr-FR');
+  const [autoRead,setAutoRead]=useState(false);
   const recognitionRef=useRef(null);
+  const draftBaseRef=useRef('');
   const endRef=useRef(null);
 
   useEffect(()=>{endRef.current?.scrollIntoView({behavior:'smooth',block:'end'});},[messages,busy]);
 
   useEffect(()=>()=>{recognitionRef.current?.stop?.();if('speechSynthesis' in window)window.speechSynthesis.cancel();},[]);
 
+  function stopSpeaking(){
+    if('speechSynthesis' in window)window.speechSynthesis.cancel();
+    setSpeakingIndex(-1);
+  }
+
+  function speakText(value,index=-1){
+    if(!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function'){
+      setError('La lecture vocale n’est pas prise en charge par ce navigateur.');
+      return false;
+    }
+    window.speechSynthesis.cancel();
+    const utterance=new window.SpeechSynthesisUtterance(value);
+    utterance.lang=voiceLanguage;
+    utterance.rate=1;
+    utterance.pitch=1;
+    const voices=window.speechSynthesis.getVoices?.()||[];
+    const languagePrefix=voiceLanguage.split('-')[0].toLowerCase();
+    const matchingVoice=voices.find(voice=>voice.lang?.toLowerCase()===voiceLanguage.toLowerCase())
+      ||voices.find(voice=>voice.lang?.toLowerCase().startsWith(languagePrefix));
+    if(matchingVoice)utterance.voice=matchingVoice;
+    utterance.onend=()=>setSpeakingIndex(-1);
+    utterance.onerror=()=>setSpeakingIndex(-1);
+    setSpeakingIndex(index);
+    window.speechSynthesis.speak(utterance);
+    return true;
+  }
+
   async function send(){
     const content=draft.trim();
     if(!content||busy)return;
-    const next=[...messages,{role:'user',content}].slice(-15);
+    recognitionRef.current?.stop?.();
+    setVoiceState('idle');
+    stopSpeaking();
+    // The API accepts at most 15 messages and requires the history to start with a user turn.
+    const next=[...messages.slice(-14),{role:'user',content}];
     setMessages(next);
     setDraft('');
     setBusy(true);
@@ -38,50 +69,78 @@ export default function Conversation({api}){
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'La réponse de BAYE est indisponible.');
       if(typeof data.result!=='string'||!data.result.trim())throw new Error('BAYE a retourné une réponse vide.');
-      setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null}].slice(-14));
+      setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null}].slice(-16));
+      if(autoRead)speakText(data.result);
     }catch(err){setError(err.message||'Connexion impossible.');}
     finally{setBusy(false);}
   }
 
   function startVoice(){
     const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!Recognition){setError('La saisie vocale n’est pas prise en charge par ce navigateur. Utilise le clavier ou un navigateur compatible.');return;}
+    if(!Recognition){setError('La saisie vocale n’est pas prise en charge par ce navigateur. Tu peux continuer au clavier.');return;}
     setError('');
+    stopSpeaking();
     recognitionRef.current?.stop?.();
+    draftBaseRef.current=draft.trim();
     const recognition=new Recognition();
-    recognition.lang='fr-FR';
+    recognition.lang=voiceLanguage;
     recognition.continuous=false;
-    recognition.interimResults=false;
+    recognition.interimResults=true;
     recognition.onstart=()=>setVoiceState('listening');
     recognition.onresult=event=>{
-      const transcript=event.results?.[0]?.[0]?.transcript;
-      if(transcript)setDraft(current=>(current?current+' ':'')+transcript);
+      let transcript='';
+      for(let i=0;i<event.results.length;i++){
+        const part=event.results[i]?.[0]?.transcript;
+        if(part)transcript+=part+' ';
+      }
+      const combined=[draftBaseRef.current,transcript.trim()].filter(Boolean).join(' ');
+      if(combined)setDraft(combined);
     };
-    recognition.onerror=event=>{setError(event.error==='not-allowed'?'Autorise le microphone dans les paramètres du navigateur.':'La reconnaissance vocale a échoué. Réessaie ou utilise le clavier.');setVoiceState('idle');};
+    recognition.onerror=event=>{
+      const messages={
+        'not-allowed':'Autorise le microphone dans les paramètres du navigateur.',
+        'service-not-allowed':'Le service de reconnaissance vocale est bloqué par le navigateur.',
+        'no-speech':'Aucune parole détectée. Réessaie.',
+        'audio-capture':'Aucun microphone utilisable n’a été détecté.',
+        'network':'Le service de reconnaissance vocale a rencontré une erreur réseau.',
+      };
+      setError(messages[event.error]||'La reconnaissance vocale a échoué. Réessaie ou utilise le clavier.');
+      setVoiceState('idle');
+    };
     recognition.onend=()=>setVoiceState('idle');
     recognitionRef.current=recognition;
-    try{recognition.start();}catch{setVoiceState('idle');setError('Le microphone ne peut pas démarrer. Réessaie.');}
+    try{recognition.start();}
+    catch{setVoiceState('idle');setError('Le microphone ne peut pas démarrer. Vérifie son autorisation.');}
   }
 
-  function stopVoice(){recognitionRef.current?.stop?.();setVoiceState('idle');}
+  function stopVoice(){
+    try{recognitionRef.current?.stop?.();}catch{}
+    setVoiceState('idle');
+  }
+
   function exportConversation(){
     if(!messages.length)return;
     const transcript=messages.map(message=>(message.role==='assistant'?'BAYE':'Vous')+'\n'+message.content).join('\n\n');
-    try{const blob=new Blob([transcript],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='baye-conversation.txt';link.style.display='none';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setError('Export de la discussion indisponible sur cet appareil.');}
+    try{
+      const blob=new Blob([transcript],{type:'text/plain;charset=utf-8'});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url;link.download='baye-conversation.txt';link.style.display='none';
+      document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch{setError('Export de la discussion indisponible sur cet appareil.');}
   }
-  function readAloud(text,index){
-    if(speakingIndex===index){window.speechSynthesis?.cancel?.();setSpeakingIndex(-1);return;}
-    if(!speakText(text)){setError('La lecture vocale n’est pas prise en charge par ce navigateur.');return;}
-    setSpeakingIndex(index);
-    window.speechSynthesis.onend=()=>setSpeakingIndex(-1);
-    window.speechSynthesis.onerror=()=>setSpeakingIndex(-1);
+
+  function readAloud(value,index){
+    if(speakingIndex===index){stopSpeaking();return;}
+    speakText(value,index);
   }
 
   return <section className="conversationWorkspace">
     <header className="conversationHero">
       <div className="conversationOrb" aria-hidden="true"><span> B </span><i/><b/></div>
       <div><p className="eyebrow">BAYE · CONVERSATION INTELLIGENTE</p><h1>Parlons <em>autrement.</em></h1><p>Une discussion continue, avec texte et voix. Pose une question, approfondis une idée ou parle directement à BAYE.</p></div>
-      <div className="conversationHeaderActions">{messages.length>0&&<button className="newConversation" onClick={exportConversation}>Exporter .TXT ↓</button>}<button className="newConversation" onClick={()=>{setMessages([]);setError('');setDraft('');window.speechSynthesis?.cancel?.();}}>Nouvelle discussion ↻</button></div>
+      <div className="conversationHeaderActions">{messages.length>0&&<button className="newConversation" onClick={exportConversation}>Exporter .TXT ↓</button>}<button className="newConversation" onClick={()=>{setMessages([]);setError('');setDraft('');stopSpeaking();stopVoice();}}>Nouvelle discussion ↻</button></div>
     </header>
     <div className="conversationFrame">
       <div className="conversationTop"><span><i/> SESSION ACTIVE</span><small>HISTORIQUE CONSERVÉ DANS CETTE SESSION</small></div>
@@ -90,20 +149,28 @@ export default function Conversation({api}){
         {messages.map((message,index)=><article key={index} className={'chatMessage '+message.role}>
           <div className="chatAvatar">{message.role==='assistant'?'B':'VOUS'}</div>
           <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div><div className="chatContent">{message.content}</div>
-            {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>SCREENING QUALITÉ BAYE · HEURISTIQUE</small><p>Indicateur non factuel, ne certifie pas la véracité.</p>{message.qualityEvaluation.findings?.length>0&&<ul>{message.qualityEvaluation.findings.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}\n            {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
+            {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>SCREENING QUALITÉ BAYE · HEURISTIQUE</small><p>Indicateur non factuel, ne certifie pas la véracité.</p>{message.qualityEvaluation.findings?.length>0&&<ul>{message.qualityEvaluation.findings.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}
+            {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
           </div>
         </article>)}
         {busy&&<div className="chatThinking"><span className="chatAvatar">B</span><div><b>BAYE réfléchit</b><i/><i/><i/></div></div>}
         <div ref={endRef}/>
       </div>
       {error&&<div className="chatError" role="alert">{error}<button onClick={()=>setError('')}>Fermer</button></div>}
+      <div className="voiceSettings">
+        <label htmlFor="bayeVoiceLanguage">Langue de la voix</label>
+        <select id="bayeVoiceLanguage" value={voiceLanguage} onChange={event=>setVoiceLanguage(event.target.value)}>
+          {VOICE_LANGUAGES.map(language=><option key={language.code} value={language.code}>{language.label}</option>)}
+        </select>
+        <label className="autoRead"><input type="checkbox" checked={autoRead} onChange={event=>setAutoRead(event.target.checked)}/> Lire automatiquement les réponses</label>
+      </div>
       <div className="composer">
         <button className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>{voiceState==='listening'?'■':'🎙'}</button>
         <textarea value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écris ton message à BAYE…'} aria-label="Message à BAYE"/>
         <button className="sendButton" onClick={send} disabled={!draft.trim()||busy} aria-label="Envoyer le message">↑</button>
       </div>
-      <div className="composerFoot"><span>{voiceState==='listening'?'MICROPHONE ACTIF · PARLE MAINTENANT':'ENTRÉE POUR ENVOYER · MAJ + ENTRÉE POUR UNE LIGNE'}</span><span>VOIX SYNTHÉTISÉE PAR LE NAVIGATEUR</span></div>
+      <div className="composerFoot"><span>{voiceState==='listening'?'MICROPHONE ACTIF · PARLE MAINTENANT':'ENTRÉE POUR ENVOYER · MAJ + ENTRÉE POUR UNE LIGNE'}</span><span>VOIX DU NAVIGATEUR · QUALITÉ SELON APPAREIL ET LANGUE</span></div>
     </div>
-    <p className="conversationDisclosure">La conversation est conservée uniquement dans l’état de cette page : elle disparaît au rechargement. La saisie vocale utilise la reconnaissance vocale disponible dans le navigateur ; la lecture utilise sa synthèse vocale. La disponibilité et la qualité dépendent de l’appareil et du navigateur.</p>
+    <p className="conversationDisclosure">La saisie vocale et la lecture utilisent les fonctions disponibles dans le navigateur. Les langues expérimentales peuvent ne pas être prises en charge. Cette version n'utilise pas encore de moteur vocal propriétaire ni de diffusion audio en continu.</p>
   </section>;
 }

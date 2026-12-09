@@ -84,3 +84,11 @@ body{background:radial-gradient(ellipse at 78% -10%,#173d62 0,transparent 38%),r
 
 /* G64 mobile navigation refinement */
 @media(max-width:740px){.mobileNav{justify-content:flex-start;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;gap:4px;padding-left:8px;padding-right:8px}.mobileNav::-webkit-scrollbar{display:none}.mobileNav button{flex:0 0 64px;min-width:64px;min-height:48px;padding:4px 2px}.mobileNav button small{font-size:9px;white-space:nowrap}.mobileNav button:focus-visible{outline:2px solid var(--baye-blue);outline-offset:-2px;border-radius:8px}}
+
+/* BAYE VOICE controls */
+.voiceSettings{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 15px 9px;padding:8px 11px;border:1px solid #263f4c;border-radius:10px;background:#0d1922;color:#9ab5c0;font-size:9px}
+.voiceSettings>label:first-child{color:#b7d3dc;font-weight:700}
+.voiceSettings select{max-width:190px;border:1px solid #345564;border-radius:7px;background:#102431;color:#d8edf3;padding:6px 8px;font:9px 'DM Sans',sans-serif}
+.voiceSettings .autoRead{display:flex;align-items:center;gap:6px;margin-left:auto}
+.voiceSettings input{accent-color:#75d9c1}
+@media(max-width:740px){.voiceSettings{margin:0 8px 8px;gap:7px}.voiceSettings .autoRead{margin-left:0;width:100%}.voiceSettings select{flex:1;min-width:130px}}

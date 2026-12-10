@@ -371,54 +371,24 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
     res.json({result:finalResponse.piece,plan,model:finalResponse.model||model,provider:finalResponse.providerId||'primary',core:{...getCoreInfo(),agentMode:'prompted-review-plus-structural-verification',steps:2},verification:{passed:true,scope:'structural_only',plan:planVerification,result:outputVerification},qualityEvaluation});
   }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE agent error',err);res.status(502).json({error:'BAYE Agent n’a pas pu terminer. Réessaie plus tard.'});}
 });
-const falModels = {image:'fal-ai/flux/schnell',video:'fal-ai/kling-video/v2.1/standard/text-to-video'};
-app.post('/api/media/generate', mediaLimiter, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{
+app.post('/api/media/generate', mediaLimiter, enforceFreeQuota('image'), async (req,res)=>{
   try {
-    const {prompt,type='image',image_url}=req.body||{};
+    const {prompt,type='image'}=req.body||{};
+    if(type!=='image')return res.status(410).json({code:'VIDEO_GENERATION_DISABLED',error:'BAYE ne propose pas la génération vidéo.'});
     if(typeof prompt!=='string'||!prompt.trim()) return res.status(400).json({error:'Prompt requis.'});
-    if(prompt.length>2048) return res.status(400).json({error:'Prompt trop long (maximum 2 048 caractères pour le modèle image).'});
-    if(!['image','video'].includes(type)) return res.status(400).json({error:'Type invalide.'});
-    if(type==='image'){
-      const generated=await generateCloudflareImage({prompt:prompt.trim()});
-      return res.json(generated);
-    }
-    const falKey=process.env.FAL_KEY;
-    if(!falKey) return res.status(503).json({code:'VIDEO_PROVIDER_NOT_CONFIGURED',error:'La génération vidéo nécessite la configuration d’un fournisseur vidéo. Aucun coût ne sera déclenché automatiquement.'});
-    if(image_url){
-      if(typeof image_url!=='string'||image_url.length>2048||!(await validatePublicImageUrl(image_url)))return res.status(400).json({error:'L’image doit utiliser une URL HTTPS publique valide, sans port ni adresse locale.'});
-    }
-    const model=falModels.video,payload={prompt:prompt.trim()};if(image_url)payload.image_url=image_url;
-    const upstream=await fetch('https://queue.fal.run/'+model,{method:'POST',headers:{Authorization:'Key '+falKey,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
-    if(!upstream.ok){console.warn('fal video submission rejected',upstream.status);return res.status(502).json({code:'MEDIA_PROVIDER_REJECTED',error:'Le fournisseur vidéo externe a refusé cette demande. BAYE n’a pas pu lancer cette génération.'});}
-    const data=await readJsonLimited(upstream);if(typeof data?.request_id!=='string'||! /^[a-zA-Z0-9_-]{1,200}$/.test(data.request_id))return res.status(502).json({error:'Le fournisseur vidéo a retourné un identifiant invalide.'});res.json({request_id:data.request_id,model,type,status_url:'/api/media/status?type=video&request_id='+encodeURIComponent(data.request_id)});
+    if(prompt.length>2048) return res.status(400).json({error:'Prompt trop long (maximum 2 048 caractères).'});
+    const generated=await generateCloudflareImage({prompt:prompt.trim()});
+    return res.json(generated);
   }catch(err){
     if(err?.code==='MEDIA_NOT_CONFIGURED')return res.status(503).json({code:err.code,error:err.message});
     if(err?.code==='MEDIA_INVALID_PROMPT')return res.status(400).json({code:err.code,error:err.message});
     if(err?.code==='MEDIA_QUOTA_EXHAUSTED')return res.status(429).json({code:err.code,error:err.message});
     if(err?.code==='MEDIA_PROVIDER_REJECTED'||err?.code==='MEDIA_EMPTY_RESULT'){
-      // Provider details contain only Cloudflare error codes/messages, never request headers or secrets.
       console.warn('BAYE Cloudflare image rejection',JSON.stringify({status:err.status||null,code:err.code,providerErrors:err.providerErrors||[]}));
-      return res.status(502).json({
-        code:err.code,
-        error:err.message,
-        provider_status:err.status||null,
-        provider_errors:err.providerErrors||[]
-      });
+      return res.status(502).json({code:err.code,error:err.message,provider_status:err.status||null,provider_errors:err.providerErrors||[]});
     }
     console.error('BAYE media error',err);res.status(500).json({error:'Erreur interne du générateur média.'});
   }
-});
-app.get('/api/media/status', mediaStatusLimiter, async (req,res)=>{
-  try{
-    const falKey=process.env.FAL_KEY;if(!falKey)return res.status(503).json({error:'Service vidéo non configuré.'});
-    const {type,request_id}=req.query;if(type!=='video'||typeof request_id!=='string'||! /^[a-zA-Z0-9_-]{1,200}$/.test(request_id))return res.status(400).json({error:'Paramètres invalides.'});
-    const model=falModels.video;const statusRes=await fetch('https://queue.fal.run/'+model+'/requests/'+request_id+'/status',{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
-    if(!statusRes.ok)return res.status(502).json({error:'Impossible de vérifier la génération.'});
-    const status=await readJsonLimited(statusRes,1024*1024);if(status.status!=='COMPLETED')return res.json({status:status.status});
-    const resultRes=await fetch('https://queue.fal.run/'+model+'/requests/'+request_id,{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
-    if(!resultRes.ok)return res.status(502).json({error:'Résultat indisponible.'});
-    const result=await readJsonLimited(resultRes);res.json({status:'COMPLETED',result});
-  }catch(err){console.error('BAYE media status error',err);res.status(500).json({error:'Erreur interne de vérification.'});}
 });
 // Normalize unexpected errors without exposing stack traces or secrets to clients.
 app.use((err,req,res,next)=>{console.error('Unhandled API error',err?.message||err);if(res.headersSent)return next(err);res.status(500).json({error:'Erreur interne. Réessaie plus tard.'});});

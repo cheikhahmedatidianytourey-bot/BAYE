@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import BayePlusMenu from './components/BayePlusMenu.jsx';
 
 const VOICE_LANGUAGES=[
   {code:'fr-FR',label:'Français'},
@@ -8,7 +9,7 @@ const VOICE_LANGUAGES=[
   {code:'bm-ML',label:'Bambara · expérimental'},
 ];
 
-export default function Conversation({api}){
+export default function Conversation({api,onCreateImage}){
   const [messages,setMessages]=useState([]);
   const [draft,setDraft]=useState('');
   const [busy,setBusy]=useState(false);
@@ -165,6 +166,7 @@ export default function Conversation({api}){
         <label className="autoRead"><input type="checkbox" checked={autoRead} onChange={event=>setAutoRead(event.target.checked)}/> Lire automatiquement les réponses</label>
       </div>
       <div className="composer">
+        <BayePlusMenu onCreateImage={()=>onCreateImage?.(draft.trim())}/>
         <button className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>{voiceState==='listening'?'■':'🎙'}</button>
         <textarea value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écris ton message à BAYE…'} aria-label="Message à BAYE"/>
         <button className="sendButton" onClick={send} disabled={!draft.trim()||busy} aria-label="Envoyer le message">↑</button>

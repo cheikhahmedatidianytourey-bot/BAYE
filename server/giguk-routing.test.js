@@ -43,3 +43,16 @@ test('BAYE Agent uses two bounded GIGUÉK calls only when explicitly enabled', (
   assert.match(agentRoute, /giguk_agent_result/);
   assert.match(agentRoute, /enforceFreeQuota\('agent'\)/);
 });
+
+
+test('BAYE Conversation routes bounded session history through the V044-journaled GIGUEK adapter when enabled', () => {
+  const chatStart = source.indexOf("app.post('/api/chat'");
+  const generateStart = source.indexOf("app.post('/api/generate'");
+  assert.ok(chatStart >= 0 && generateStart > chatStart);
+  const chatRoute = source.slice(chatStart, generateStart);
+  assert.match(chatRoute, /BAYE_GIGUK_ENABLED === 'true'/);
+  assert.match(chatRoute, /checked\.messages\.map/);
+  assert.match(chatRoute, /module: 'conversation'/);
+  assert.match(chatRoute, /gigukResult\.journal/);
+  assert.ok(chatRoute.indexOf("BAYE_GIGUK_ENABLED") < chatRoute.indexOf("const key=process.env.AI_API_KEY;"));
+});

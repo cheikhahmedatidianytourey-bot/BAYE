@@ -229,6 +229,38 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
   try{
     const checked=validateChatMessages(req.body?.messages);
     if(!checked.valid)return res.status(400).json({error:checked.reason});
+    if (process.env.BAYE_GIGUK_ENABLED === 'true') {
+      try {
+        const conversationGoal = [
+          'Tu es BAYE Conversation. Réponds au dernier message utilisateur en tenant compte de l’historique fourni. Réponds dans la langue de l’utilisateur. N’invente aucune mémoire ni action externe.',
+          ...checked.messages.map(message => (message.role === 'user' ? 'UTILISATEUR' : 'BAYE') + ': ' + message.content)
+        ].join('\\n\\n');
+        const gigukResult = await runGiguk({
+          goal: conversationGoal,
+          taskType: 'general',
+          outputFormat: 'text',
+          module: 'conversation'
+        });
+        const verification = verifyTextOutput(gigukResult.output, { label: 'giguk_chat_response', maxLength: 50000 });
+        if (!verification.passed) return res.status(502).json({ error: 'GIGUÉK Conversation a produit une réponse invalide. Réessaie.' });
+        const qualityEvaluation = evaluateStudioResponse({ prompt: lastUser.content, output: gigukResult.output, context: getBayeFactualContext() });
+        return res.json({
+          result: gigukResult.output,
+          model: gigukResult.engine || gigukResult.core,
+          provider: 'giguk',
+          conversation: { scope: 'current-session', messagesAccepted: checked.messages.length },
+          journal: gigukResult.journal,
+          verification: { passed: true, scope: 'structural_only', checks: verification.checks },
+          qualityEvaluation
+        });
+      } catch (err) {
+        const status = Number.isInteger(err?.status) ? err.status : 502;
+        return res.status(status).json({
+          code: typeof err?.code === 'string' ? err.code : 'GIGUK_CONVERSATION_ERROR',
+          error: err?.message || 'GIGUÉK Conversation n’a pas pu répondre.'
+        });
+      }
+    }
     const key=process.env.AI_API_KEY;
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';

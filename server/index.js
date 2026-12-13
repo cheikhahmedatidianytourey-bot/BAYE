@@ -260,7 +260,7 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
           : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
           : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
           : 'general';
-        const gigukResult = await runGiguk({ goal: prompt, taskType, outputFormat: 'text' });
+        const gigukResult = await runGiguk({ goal: prompt, taskType, outputFormat: 'text', module: 'studio' });
         const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
         if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
         const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });
@@ -314,7 +314,8 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
         const planResult = await runGiguk({
           goal: 'Transforme cet objectif en un plan bref de 3 à 5 étapes réalisables en génération de texte uniquement. Ne planifie aucune action externe, aucun achat, aucune publication, aucune modification de compte ni commande système. Objectif : ' + prompt,
           taskType: 'plan',
-          outputFormat: 'text'
+          outputFormat: 'text',
+          module: 'agent'
         });
         const planVerification = verifyTextOutput(planResult.output, { label: 'giguk_agent_plan', maxLength: 3000 });
         if (!planVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un plan invalide. Réessaie.' });
@@ -327,7 +328,8 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
         const finalResult = await runGiguk({
           goal: 'Objectif : ' + prompt + '\nPlan préparé :\n' + planResult.output + '\nRéalise ce plan en texte. Vérifie les erreurs, omissions, contradictions et affirmations incertaines. Ne prétends pas avoir réalisé d’action externe ni consulté des sources.',
           taskType,
-          outputFormat: 'text'
+          outputFormat: 'text',
+          module: 'agent'
         });
         const outputVerification = verifyTextOutput(finalResult.output, { label: 'giguk_agent_result', maxLength: 100000 });
         if (!outputVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un résultat invalide. Réessaie.' });

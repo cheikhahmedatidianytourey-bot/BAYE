@@ -52,7 +52,7 @@ export async function runGiguk({
   env = process.env,
   fetchImpl = fetch
 }) {
-  if (typeof goal !== 'string' || !goal.trim() || goal.length > 8000) {
+  if (typeof goal !== 'string' || !goal.trim() || goal.length > 20000) {
     throw new GigukAdapterError('La demande envoyée à GIGUÉK est invalide.', 'GIGUK_INVALID_REQUEST', 400);
   }
   if (!['studio', 'agent', 'conversation', 'academy', 'builder', 'core'].includes(module) ||

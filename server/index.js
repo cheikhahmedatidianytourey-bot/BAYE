@@ -309,7 +309,7 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
           : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
           : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
           : 'general';
-        const gigukResult = await runGiguk({ goal: routed.systemPrompt + '\\n\\nDEMANDE UTILISATEUR :\\n' + prompt, taskType, outputFormat: 'text', module: 'studio' });
+        const gigukResult = await runGiguk({ goal: routed.systemPrompt + '\n\nDEMANDE UTILISATEUR :\n' + prompt, taskType, outputFormat: 'text', module: 'studio' });
         const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
         if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
         const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });

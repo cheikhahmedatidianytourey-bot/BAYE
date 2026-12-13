@@ -11,7 +11,7 @@ import { evaluateStudioResponse } from '../studio-quality-evaluation.js';
 export function boundAcademyContext(value, maximum, label) {
   const text = typeof value === 'string' ? value : '';
   if (text.length <= maximum) return text;
-  return text.slice(0, maximum) + '\\n[Extrait tronqué pour respecter la limite de contexte GIGUÉK : ' + label + '.]';
+  return text.slice(0, maximum) + '\n[Extrait tronqué pour respecter la limite de contexte GIGUÉK : ' + label + '.]';
 }
 
 export function createAcademyCompletion({ callAI, callGiguk, env = process.env }) {
@@ -150,7 +150,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu es un mathématicien exploratoire. Propose une ou plusieurs pistes précises, mais marque chaque idée non démontrée comme conjecturale. Ne prétends jamais avoir prouvé un résultat ouvert.' },
-          { role: 'user', content: 'Problème :\\n' + input.problem + '\\nAnalyse préalable :\\n' + boundAcademyContext(analysis.piece, 2500, 'analyse préalable') }
+          { role: 'user', content: 'Problème :\n' + input.problem + '\nAnalyse préalable :\n' + boundAcademyContext(analysis.piece, 2500, 'analyse préalable') }
         ],
         max_tokens: 4500,
         temperature: 0.25

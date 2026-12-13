@@ -234,7 +234,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
         const conversationGoal = [
           'Tu es BAYE Conversation. Réponds au dernier message utilisateur en tenant compte de l’historique fourni. Réponds dans la langue de l’utilisateur. N’invente aucune mémoire ni action externe.',
           ...checked.messages.map(message => (message.role === 'user' ? 'UTILISATEUR' : 'BAYE') + ': ' + message.content)
-        ].join('\\n\\n');
+        ].join('\n\n');
         const gigukResult = await runGiguk({
           goal: conversationGoal,
           taskType: 'general',

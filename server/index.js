@@ -171,7 +171,7 @@ app.get('/api/payment-verification/status', (_req,res)=>res.json({
 }));
 
 
-app.use('/api/academy', createAcademyRouter({ callAI }));
+app.use('/api/academy', createAcademyRouter({ callAI, callGiguk: runGiguk }));
 
 function sendAIProviderError(res, error) {
   if (!(error instanceof AIProviderError)) return false;
@@ -195,18 +195,35 @@ app.post('/api/projects/generate', generationLimiter, enforceFreeQuota('text'), 
   try{
     const checked=validateAppBuilderPrompt(req.body?.prompt);
     if(!checked.valid)return res.status(400).json({error:checked.reason,limit:checked.limit||null});
-    const key=process.env.AI_API_KEY;
-    if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
-    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
-    const model=process.env.AI_MODEL||'gpt-4o-mini';
-    const generated=await callAI({key,endpoint,model,messages:[
-      {role:'system',content:buildAppBuilderInstruction()},
-      {role:'user',content:checked.prompt}
-    ],max_tokens:7000,temperature:0.25});
+    let generated;
+    let model='GIGUÉK V044';
+    if(process.env.BAYE_GIGUK_ENABLED==='true'){
+      const gigukResult=await runGiguk({
+        goal:buildAppBuilderInstruction()+'\n\nDEMANDE UTILISATEUR :\n'+checked.prompt,
+        taskType:'code',
+        outputFormat:'json',
+        module:'builder'
+      });
+      generated={piece:gigukResult.output,model:gigukResult.engine||gigukResult.core||model,providerId:'giguk',journal:gigukResult.journal};
+    }else{
+      const key=process.env.AI_API_KEY;
+      if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
+      const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
+      model=process.env.AI_MODEL||'gpt-4o-mini';
+      generated=await callAI({key,endpoint,model,messages:[
+        {role:'system',content:buildAppBuilderInstruction()},
+        {role:'user',content:checked.prompt}
+      ],max_tokens:7000,temperature:0.25});
+    }
     const result=parseGeneratedProject(generated.piece);
     if(!result.passed)return res.status(502).json({error:'Manifest d’application invalide. Réessaie avec une demande plus précise.',validation:result});
-    res.json({...result,model:generated.model||model,provider:generated.providerId||'primary'});
-  }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE app builder error',err);res.status(502).json({error:'BAYE Builder n’a pas pu générer le projet.'});}
+    res.json({...result,model:generated.model||model,provider:generated.providerId||'primary',...(generated.journal?{journal:generated.journal}:{})});
+  }catch(err){
+    if(sendAIProviderError(res,err))return;
+    if(typeof err?.code==='string'&&err.code.startsWith('GIGUK_'))return res.status(Number.isInteger(err.status)?err.status:502).json({code:err.code,error:err.message||'GIGUÉK Builder n’a pas pu générer le projet.'});
+    console.error('BAYE app builder error',err);
+    res.status(502).json({error:'BAYE Builder n’a pas pu générer le projet.'});
+  }
 });
 
 // AppBuilder build test: static preflight by default; opt-in isolated sandbox execution only.

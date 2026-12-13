@@ -6,7 +6,37 @@ import { validateResearchRequest, buildResearchPlan, buildResearchCritique, buil
 import { verifyGoldbachExample } from './math-checks.js';
 import { evaluateStudioResponse } from '../studio-quality-evaluation.js';
 
-export function createAcademyRouter({ callAI }) {
+
+export function createAcademyCompletion({ callAI, callGiguk, env = process.env }) {
+  return async (request) => {
+    if (env.BAYE_GIGUK_ENABLED !== 'true') return callAI(request);
+    if (typeof callGiguk !== 'function') {
+      const error = new Error('Le moteur GIGUÉK de BAYE Academy n’est pas disponible.');
+      error.code = 'GIGUK_NOT_CONFIGURED'; error.status = 503; throw error;
+    }
+    const messages = Array.isArray(request.messages) ? request.messages : [];
+    const goal = messages.map((message) =>
+      (message.role === 'system' ? 'INSTRUCTIONS' : message.role === 'assistant' ? 'BAYE' : 'APPRENANT') + ': ' + message.content
+    ).join('\n\n');
+    if (!goal.trim() || goal.length > 20000) {
+      const error = new Error('La demande Academy dépasse la limite de contexte GIGUÉK.');
+      error.code = 'GIGUK_INVALID_REQUEST'; error.status = 413; throw error;
+    }
+    const result = await callGiguk({ goal, taskType: 'analysis', outputFormat: 'text', module: 'academy' });
+    return { piece: result.output, model: result.engine || result.core || 'GIGUÉK', providerId: 'giguk', journal: result.journal };
+  };
+}
+
+function sendAcademyError(res, error, fallbackMessage) {
+  if (typeof error?.code === 'string' && error.code.startsWith('GIGUK_')) {
+    return res.status(Number.isInteger(error.status) ? error.status : 502).json({ code: error.code, error: error.message || fallbackMessage });
+  }
+  console.error('BAYE Academy error', error);
+  return res.status(502).json({ error: fallbackMessage });
+}
+
+export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
+  const complete = createAcademyCompletion({ callAI, callGiguk, env });
   const router = express.Router();
   const academyLimiter = rateLimit({ windowMs: 60_000, max: 8, standardHeaders: true, legacyHeaders: false });
 
@@ -16,13 +46,13 @@ export function createAcademyRouter({ callAI }) {
     const validation = validateAcademyRequest(req.body);
     if (!validation.ok) return res.status(400).json({ error: validation.error });
     const input = validation.value;
-    const key = process.env.AI_API_KEY;
-    if (!key) return res.status(503).json({ error: 'Le moteur IA de BAYE Academy n’est pas configuré.' });
-    const endpoint = (process.env.AI_API_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '') + '/chat/completions';
-    const model = process.env.AI_MODEL || 'gpt-4o-mini';
+    const key = env.AI_API_KEY;
+    if (env.BAYE_GIGUK_ENABLED !== 'true' && !key) return res.status(503).json({ error: 'Le moteur IA de BAYE Academy n’est pas configuré.' });
+    const endpoint = (env.AI_API_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '') + '/chat/completions';
+    const model = env.AI_MODEL || 'gpt-4o-mini';
 
     try {
-      const first = await callAI({
+      const first = await complete({
         key, endpoint, model,
         messages: [
           { role: 'system', content: buildAcademyInstruction(input) },
@@ -32,7 +62,7 @@ export function createAcademyRouter({ callAI }) {
         temperature: input.mode === 'research' ? 0.2 : 0.25
       });
       const deterministicCheck = verifyGoldbachExample(input.prompt);
-      const reviewed = await callAI({
+      const reviewed = await complete({
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu effectues une seconde lecture critique. Ce n’est pas une vérification indépendante ni une preuve formelle. Corrige les erreurs sans inventer de preuves.' },
@@ -53,7 +83,9 @@ export function createAcademyRouter({ callAI }) {
         program: input.program,
         mode: input.mode,
         language: input.language,
-        model,
+        model: reviewed.model || first.model || model,
+        provider: first.providerId || 'primary',
+        journal: [first.journal, reviewed.journal].filter(Boolean),
         review: { method: 'same_model_second_pass', independent: false, label: 'Auto-évaluation IA non indépendante' },
         deterministicChecks: deterministicCheck ? [deterministicCheck] : [],
         limitations: [
@@ -64,8 +96,7 @@ export function createAcademyRouter({ callAI }) {
         ]
       });
     } catch (error) {
-      console.error('BAYE Academy error', error);
-      return res.status(502).json({ error: 'BAYE Academy n’a pas pu terminer la réponse. Réessaie plus tard.' });
+      return sendAcademyError(res, error, 'BAYE Academy n’a pas pu terminer la réponse. Réessaie plus tard.');
     }
   });
 
@@ -93,13 +124,13 @@ export function createAcademyRouter({ callAI }) {
     const validation = validateResearchRequest(req.body);
     if (!validation.ok) return res.status(400).json({ error: validation.error });
     const input = validation.value;
-    const key = process.env.AI_API_KEY;
-    if (!key) return res.status(503).json({ error: 'Le moteur IA de recherche BAYE n’est pas configuré.' });
-    const endpoint = (process.env.AI_API_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '') + '/chat/completions';
-    const model = process.env.AI_MODEL || 'gpt-4o-mini';
+    const key = env.AI_API_KEY;
+    if (env.BAYE_GIGUK_ENABLED !== 'true' && !key) return res.status(503).json({ error: 'Le moteur IA de recherche BAYE n’est pas configuré.' });
+    const endpoint = (env.AI_API_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '') + '/chat/completions';
+    const model = env.AI_MODEL || 'gpt-4o-mini';
 
     try {
-      const analysis = await callAI({
+      const analysis = await complete({
         key, endpoint, model,
         messages: [
           { role: 'system', content: buildResearchPlan(input) },
@@ -108,7 +139,7 @@ export function createAcademyRouter({ callAI }) {
         max_tokens: 3500,
         temperature: 0.15
       });
-      const candidate = await callAI({
+      const candidate = await complete({
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu es un mathématicien exploratoire. Propose une ou plusieurs pistes précises, mais marque chaque idée non démontrée comme conjecturale. Ne prétends jamais avoir prouvé un résultat ouvert.' },
@@ -117,7 +148,7 @@ export function createAcademyRouter({ callAI }) {
         max_tokens: 4500,
         temperature: 0.25
       });
-      const critique = await callAI({
+      const critique = await complete({
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu es un auditeur mathématique contradicteur. Cherche les failles et contre-exemples, pas la confirmation.' },
@@ -126,7 +157,7 @@ export function createAcademyRouter({ callAI }) {
         max_tokens: 3500,
         temperature: 0.1
       });
-      const synthesis = await callAI({
+      const synthesis = await complete({
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu rédiges un rapport de recherche mathématique prudent. Aucune piste ne doit être présentée comme preuve sans vérification formelle.' },
@@ -139,7 +170,9 @@ export function createAcademyRouter({ callAI }) {
         report: synthesis.piece,
         researchLab: 'BAYE Mathematical Discovery Lab v1',
         workflow: ['problem_analysis', 'candidate_generation', 'adversarial_critique', 'research_synthesis'],
-        model,
+        model: synthesis.model || model,
+        provider: synthesis.providerId || 'primary',
+        journal: [analysis.journal, candidate.journal, critique.journal, synthesis.journal].filter(Boolean),
         verification: {
           method: 'same_model_multi_stage_adversarial_review',
           independentModelConsensus: false,
@@ -150,8 +183,7 @@ export function createAcademyRouter({ callAI }) {
         status: 'exploratory_not_a_proof'
       });
     } catch (error) {
-      console.error('BAYE research lab error', error);
-      return res.status(502).json({ error: 'Le laboratoire BAYE n’a pas pu terminer cette exploration. Réessaie plus tard.' });
+      return sendAcademyError(res, error, 'Le laboratoire BAYE n’a pas pu terminer cette exploration. Réessaie plus tard.');
     }
   });
 

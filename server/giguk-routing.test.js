@@ -73,20 +73,20 @@ test('GIGUÉK Conversation defines the final user message before quality evaluat
   const assignment = chatRoute.indexOf("const lastUser=checked.messages.at(-1);");
   const gigukBranch = chatRoute.indexOf("if (process.env.BAYE_GIGUK_ENABLED === 'true')");
   assert.ok(assignment >= 0 && assignment < gigukBranch);
-  assert.match(chatRoute.slice(gigukBranch), /evaluateStudioResponse\\(\\{ prompt: lastUser\\.content/);
+  assert.ok(chatRoute.slice(gigukBranch).includes('evaluateStudioResponse({ prompt: lastUser.content'));
 });
 
 test('GIGUÉK Studio receives the domain instruction as well as the user prompt', () => {
   const generateStart = source.indexOf("app.post('/api/generate'");
   const agentStart = source.indexOf("app.post('/api/agent'");
   const generateRoute = source.slice(generateStart, agentStart);
-  assert.match(generateRoute, /goal: routed\\.systemPrompt/);
+  assert.ok(generateRoute.includes('goal: routed.systemPrompt'));
 });
 
 test('Academy solve and research stages bound prior-stage context for the 20k adapter limit', () => {
   const academy = readFileSync(new URL('./academy/router.js', import.meta.url), 'utf8');
-  assert.match(academy, /boundAcademyContext\\(first\\.piece, 5000/);
-  assert.match(academy, /boundAcademyContext\\(analysis\\.piece, 2500/);
-  assert.match(academy, /boundAcademyContext\\(candidate\\.piece, 2500/);
-  assert.match(academy, /boundAcademyContext\\(input\\.problem, 8000/);
+  assert.ok(academy.includes('boundAcademyContext(first.piece, 5000'));
+  assert.ok(academy.includes('boundAcademyContext(analysis.piece, 2500'));
+  assert.ok(academy.includes('boundAcademyContext(candidate.piece, 2500'));
+  assert.ok(academy.includes('boundAcademyContext(input.problem, 8000'));
 });

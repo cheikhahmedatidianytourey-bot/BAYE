@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import crypto from 'node:crypto';
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 90000;
@@ -47,13 +48,15 @@ export async function runGiguk({
   taskType = 'general',
   outputFormat = 'text',
   constraints = [],
+  module = 'core',
   env = process.env,
   fetchImpl = fetch
 }) {
   if (typeof goal !== 'string' || !goal.trim() || goal.length > 8000) {
     throw new GigukAdapterError('La demande envoyée à GIGUÉK est invalide.', 'GIGUK_INVALID_REQUEST', 400);
   }
-  if (!['general', 'code', 'analysis', 'plan'].includes(taskType) ||
+  if (!['studio', 'agent', 'conversation', 'academy', 'builder', 'core'].includes(module) ||
+      !['general', 'code', 'analysis', 'plan'].includes(taskType) ||
       !['text', 'json'].includes(outputFormat) ||
       !Array.isArray(constraints) || constraints.length > 20 ||
       constraints.some((item) => typeof item !== 'string' || item.length > 500)) {
@@ -131,12 +134,49 @@ export async function runGiguk({
   if (data?.ok !== true || typeof data.output !== 'string' || !data.output.trim() || data.output.length > 100000) {
     throw new GigukAdapterError('GIGUÉK a retourné un résultat invalide ou vide.', 'GIGUK_INVALID_RESULT', 502);
   }
+  const eventId = crypto.randomUUID();
+  const journalEndpoint = new URL('/giguk/journal', config.endpoint).toString();
+  const journalBody = {
+    event_id: eventId,
+    module,
+    status: 'completed',
+    input_sha256: crypto.createHash('sha256').update(goal.trim(), 'utf8').digest('hex'),
+    output_sha256: crypto.createHash('sha256').update(data.output, 'utf8').digest('hex')
+  };
+  let journalResponse;
+  try {
+    journalResponse = await fetchImpl(journalEndpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + config.apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify(journalBody),
+      signal: AbortSignal.timeout(config.timeout)
+    });
+  } catch {
+    throw new GigukAdapterError('GIGUÉK n’a pas pu confirmer la journalisation durable V044.', 'GIGUK_JOURNAL_UNAVAILABLE', 503);
+  }
+  let journalPayload;
+  try { journalPayload = await journalResponse.json(); }
+  catch { throw new GigukAdapterError('La confirmation V044 est illisible.', 'GIGUK_JOURNAL_INVALID_RESPONSE', 502); }
+  if (!journalResponse.ok || journalPayload?.ok !== true ||
+      !['committed', 'already_committed'].includes(journalPayload?.journal?.status)) {
+    throw new GigukAdapterError('La journalisation durable V044 n’est pas confirmée.', 'GIGUK_JOURNAL_NOT_CONFIRMED', 503);
+  }
+
   return {
     output: data.output,
     core: typeof data.core === 'string' ? data.core : 'GIGUÉK',
     version: typeof data.version === 'string' ? data.version : null,
     engine: typeof data.engine === 'string' ? data.engine : null,
     taskType,
-    fromCache: data.fromCache === true
+    fromCache: data.fromCache === true,
+    journal: {
+      status: journalPayload.journal.status,
+      lotId: journalPayload.journal.lot_id,
+      partition: journalPayload.journal.partition
+    }
   };
 }

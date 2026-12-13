@@ -246,6 +246,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
   try{
     const checked=validateChatMessages(req.body?.messages);
     if(!checked.valid)return res.status(400).json({error:checked.reason});
+    const lastUser=checked.messages.at(-1);
     if (process.env.BAYE_GIGUK_ENABLED === 'true') {
       try {
         const conversationGoal = [
@@ -282,7 +283,6 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
     const model=process.env.AI_MODEL||'gpt-4o-mini';
-    const lastUser=checked.messages.filter(message=>message.role==='user').at(-1);
     const instruction=buildStudioInstruction({kind:'Conversation',prompt:lastUser.content,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true}});
     const response=await callAI({key,endpoint,model,messages:[
       {role:'system',content:buildBayeCorePrompt('Conversation')+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
@@ -309,7 +309,7 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
           : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
           : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
           : 'general';
-        const gigukResult = await runGiguk({ goal: prompt, taskType, outputFormat: 'text', module: 'studio' });
+        const gigukResult = await runGiguk({ goal: routed.systemPrompt + '\\n\\nDEMANDE UTILISATEUR :\\n' + prompt, taskType, outputFormat: 'text', module: 'studio' });
         const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
         if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
         const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });

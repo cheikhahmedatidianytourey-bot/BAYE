@@ -69,3 +69,12 @@ test('Academy rejects an oversized combined context before calling GIGUÉK', asy
     (error) => error.code === 'GIGUK_INVALID_REQUEST' && error.status === 413);
   assert.equal(called, false);
 });
+
+test('Academy context helper clips oversized prior-stage text with an explicit marker', async () => {
+  const { boundAcademyContext } = await import('./router.js');
+  const bounded = boundAcademyContext('X'.repeat(12000), 2500, 'analyse préalable');
+  assert.ok(bounded.length < 2600);
+  assert.ok(bounded.startsWith('X'.repeat(2500)));
+  assert.match(bounded, /tronqué pour respecter la limite de contexte GIGUÉK/);
+  assert.equal(boundAcademyContext('court', 2500, 'test'), 'court');
+});

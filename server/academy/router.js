@@ -7,6 +7,13 @@ import { verifyGoldbachExample } from './math-checks.js';
 import { evaluateStudioResponse } from '../studio-quality-evaluation.js';
 
 
+
+export function boundAcademyContext(value, maximum, label) {
+  const text = typeof value === 'string' ? value : '';
+  if (text.length <= maximum) return text;
+  return text.slice(0, maximum) + '\\n[Extrait tronqué pour respecter la limite de contexte GIGUÉK : ' + label + '.]';
+}
+
 export function createAcademyCompletion({ callAI, callGiguk, env = process.env }) {
   return async (request) => {
     if (env.BAYE_GIGUK_ENABLED !== 'true') return callAI(request);
@@ -66,7 +73,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu effectues une seconde lecture critique. Ce n’est pas une vérification indépendante ni une preuve formelle. Corrige les erreurs sans inventer de preuves.' },
-          { role: 'user', content: buildAcademyReviewInstruction(input, first.piece, deterministicCheck) }
+          { role: 'user', content: buildAcademyReviewInstruction(input, boundAcademyContext(first.piece, 5000, 'première réponse'), deterministicCheck) }
         ],
         max_tokens: 6500,
         temperature: 0.1
@@ -112,7 +119,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
     available: true,
     deterministicChecks: ['bounded_goldbach_instance_up_to_100000'],
     workflow: ['problem_analysis', 'candidate_generation', 'adversarial_critique', 'research_synthesis'],
-    foundationModel: 'configured external provider',
+    foundationModel: env.BAYE_GIGUK_ENABLED === 'true' ? 'GIGUÉK CORE — moteur IA configuré séparément' : 'configured external provider',
     independentModelConsensus: false,
     formalProofVerification: false,
     symbolicComputation: false,
@@ -143,7 +150,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu es un mathématicien exploratoire. Propose une ou plusieurs pistes précises, mais marque chaque idée non démontrée comme conjecturale. Ne prétends jamais avoir prouvé un résultat ouvert.' },
-          { role: 'user', content: 'Problème :\\n' + input.problem + '\\nAnalyse préalable :\\n' + analysis.piece }
+          { role: 'user', content: 'Problème :\\n' + input.problem + '\\nAnalyse préalable :\\n' + boundAcademyContext(analysis.piece, 2500, 'analyse préalable') }
         ],
         max_tokens: 4500,
         temperature: 0.25
@@ -152,7 +159,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu es un auditeur mathématique contradicteur. Cherche les failles et contre-exemples, pas la confirmation.' },
-          { role: 'user', content: buildResearchCritique(input, analysis.piece, candidate.piece) }
+          { role: 'user', content: buildResearchCritique(input, boundAcademyContext(analysis.piece, 2000, 'analyse préalable'), boundAcademyContext(candidate.piece, 2500, 'piste candidate')) }
         ],
         max_tokens: 3500,
         temperature: 0.1
@@ -161,7 +168,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu rédiges un rapport de recherche mathématique prudent. Aucune piste ne doit être présentée comme preuve sans vérification formelle.' },
-          { role: 'user', content: buildResearchSynthesis(input, analysis.piece, candidate.piece, critique.piece) }
+          { role: 'user', content: buildResearchSynthesis({ ...input, problem: boundAcademyContext(input.problem, 8000, 'problème initial') }, boundAcademyContext(analysis.piece, 2000, 'analyse préalable'), boundAcademyContext(candidate.piece, 2500, 'piste candidate'), boundAcademyContext(critique.piece, 2500, 'audit contradictoire')) }
         ],
         max_tokens: 5500,
         temperature: 0.1

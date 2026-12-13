@@ -65,3 +65,28 @@ test('BAYE Academy uses the V044-journaled adapter for each solve and research s
   assert.match(academy, /journal: \[first\.journal, reviewed\.journal\]/);
   assert.match(academy, /journal: \[analysis\.journal, candidate\.journal, critique\.journal, synthesis\.journal\]/);
 });
+
+test('GIGUÉK Conversation defines the final user message before quality evaluation', () => {
+  const chatStart = source.indexOf("app.post('/api/chat'");
+  const generateStart = source.indexOf("app.post('/api/generate'");
+  const chatRoute = source.slice(chatStart, generateStart);
+  const assignment = chatRoute.indexOf("const lastUser=checked.messages.at(-1);");
+  const gigukBranch = chatRoute.indexOf("if (process.env.BAYE_GIGUK_ENABLED === 'true')");
+  assert.ok(assignment >= 0 && assignment < gigukBranch);
+  assert.match(chatRoute.slice(gigukBranch), /evaluateStudioResponse\\(\\{ prompt: lastUser\\.content/);
+});
+
+test('GIGUÉK Studio receives the domain instruction as well as the user prompt', () => {
+  const generateStart = source.indexOf("app.post('/api/generate'");
+  const agentStart = source.indexOf("app.post('/api/agent'");
+  const generateRoute = source.slice(generateStart, agentStart);
+  assert.match(generateRoute, /goal: routed\\.systemPrompt/);
+});
+
+test('Academy solve and research stages bound prior-stage context for the 20k adapter limit', () => {
+  const academy = readFileSync(new URL('./academy/router.js', import.meta.url), 'utf8');
+  assert.match(academy, /boundAcademyContext\\(first\\.piece, 5000/);
+  assert.match(academy, /boundAcademyContext\\(analysis\\.piece, 2500/);
+  assert.match(academy, /boundAcademyContext\\(candidate\\.piece, 2500/);
+  assert.match(academy, /boundAcademyContext\\(input\\.problem, 8000/);
+});

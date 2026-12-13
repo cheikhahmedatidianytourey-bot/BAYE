@@ -85,8 +85,9 @@ test('GIGUÉK Studio receives the domain instruction as well as the user prompt'
 
 test('Academy solve and research stages bound prior-stage context for the 20k adapter limit', () => {
   const academy = readFileSync(new URL('./academy/router.js', import.meta.url), 'utf8');
-  assert.ok(academy.includes('boundAcademyContext(first.piece, 5000'));
-  assert.ok(academy.includes('boundAcademyContext(analysis.piece, 2500'));
-  assert.ok(academy.includes('boundAcademyContext(candidate.piece, 2500'));
-  assert.ok(academy.includes('boundAcademyContext(input.problem, 8000'));
+  assert.ok(academy.includes('boundedContext(first.piece, 5000'));
+  assert.ok(academy.includes("env.BAYE_GIGUK_ENABLED === 'true' ? boundAcademyContext"));
+  assert.ok(academy.includes('boundedContext(analysis.piece, 2500'));
+  assert.ok(academy.includes('boundedContext(candidate.piece, 2500'));
+  assert.ok(academy.includes('boundedContext(input.problem, 8000'));
 });

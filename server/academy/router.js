@@ -44,6 +44,7 @@ function sendAcademyError(res, error, fallbackMessage) {
 
 export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
   const complete = createAcademyCompletion({ callAI, callGiguk, env });
+  const boundedContext = (value, maximum, label) => env.BAYE_GIGUK_ENABLED === 'true' ? boundAcademyContext(value, maximum, label) : value;
   const router = express.Router();
   const academyLimiter = rateLimit({ windowMs: 60_000, max: 8, standardHeaders: true, legacyHeaders: false });
 
@@ -73,7 +74,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu effectues une seconde lecture critique. Ce n’est pas une vérification indépendante ni une preuve formelle. Corrige les erreurs sans inventer de preuves.' },
-          { role: 'user', content: buildAcademyReviewInstruction(input, boundAcademyContext(first.piece, 5000, 'première réponse'), deterministicCheck) }
+          { role: 'user', content: buildAcademyReviewInstruction(input, boundedContext(first.piece, 5000, 'première réponse'), deterministicCheck) }
         ],
         max_tokens: 6500,
         temperature: 0.1
@@ -150,7 +151,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu es un mathématicien exploratoire. Propose une ou plusieurs pistes précises, mais marque chaque idée non démontrée comme conjecturale. Ne prétends jamais avoir prouvé un résultat ouvert.' },
-          { role: 'user', content: 'Problème :\n' + input.problem + '\nAnalyse préalable :\n' + boundAcademyContext(analysis.piece, 2500, 'analyse préalable') }
+          { role: 'user', content: 'Problème :\n' + input.problem + '\nAnalyse préalable :\n' + boundedContext(analysis.piece, 2500, 'analyse préalable') }
         ],
         max_tokens: 4500,
         temperature: 0.25
@@ -159,7 +160,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu es un auditeur mathématique contradicteur. Cherche les failles et contre-exemples, pas la confirmation.' },
-          { role: 'user', content: buildResearchCritique(input, boundAcademyContext(analysis.piece, 2000, 'analyse préalable'), boundAcademyContext(candidate.piece, 2500, 'piste candidate')) }
+          { role: 'user', content: buildResearchCritique(input, boundedContext(analysis.piece, 2000, 'analyse préalable'), boundedContext(candidate.piece, 2500, 'piste candidate')) }
         ],
         max_tokens: 3500,
         temperature: 0.1
@@ -168,7 +169,7 @@ export function createAcademyRouter({ callAI, callGiguk, env = process.env }) {
         key, endpoint, model,
         messages: [
           { role: 'system', content: 'Tu rédiges un rapport de recherche mathématique prudent. Aucune piste ne doit être présentée comme preuve sans vérification formelle.' },
-          { role: 'user', content: buildResearchSynthesis({ ...input, problem: boundAcademyContext(input.problem, 8000, 'problème initial') }, boundAcademyContext(analysis.piece, 2000, 'analyse préalable'), boundAcademyContext(candidate.piece, 2500, 'piste candidate'), boundAcademyContext(critique.piece, 2500, 'audit contradictoire')) }
+          { role: 'user', content: buildResearchSynthesis({ ...input, problem: boundedContext(input.problem, 8000, 'problème initial') }, boundedContext(analysis.piece, 2000, 'analyse préalable'), boundedContext(candidate.piece, 2500, 'piste candidate'), boundedContext(critique.piece, 2500, 'audit contradictoire')) }
         ],
         max_tokens: 5500,
         temperature: 0.1

@@ -33,6 +33,8 @@ import { inspectExecutionGate, getExecutionGateStatus } from './ai/controlled-ex
 import { buildReleaseReadinessReport } from './ai/release-readiness.js';
 import { validateManualTestEvidence } from './ai/manual-test-evidence.js';
 import { createParallelComputeSchedulerRouter } from './ai/parallel-compute-scheduler-api.js';
+import { validateQuantumCircuit } from './quantum/circuit-contract.js';
+import { getQuantumRuntimeStatus } from './quantum/runtime-status.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -57,6 +59,8 @@ app.use('/api/parallel-compute', createParallelComputeSchedulerRouter());
 function requireTaskQueueToken(req,res,next){const token=process.env.BAYE_TASK_QUEUE_TOKEN;if(typeof token!=='string'||token.length<32)return res.status(503).json({error:'Task queue API is disabled until a secure access token is configured.'});if(!secureBearerMatch(req,token))return res.status(401).json({error:'Unauthorized'});next();}
 app.get('/', (_req,res)=>res.type('text').send('BAYE AI CORE — Gateway online. Use /health for system status.'));
 app.get('/health', (_req,res)=>res.json({status:'ok',service:'BAYE AI gateway',core:getCoreInfo(),independentCore:getIndependentCoreStatus()}));
+app.get('/api/quantum/status',(_req,res)=>res.json({...getQuantumRuntimeStatus(),circuitValidationAvailable:true}));
+app.post('/api/quantum/circuits/validate',generationLimiter,(req,res)=>{const result=validateQuantumCircuit(req.body);if(!result.valid)return res.status(422).json(result);res.json({...result,executionPerformed:false,providerSubmissionPerformed:false});});
 app.get('/api/compute-worker/status',(_req,res)=>res.json(getComputeWorkerStatus()));
 app.post('/api/compute-worker/resources/inspect',generationLimiter,(req,res)=>{const result=inspectComputeResources(req.body);if(result.status==='rejected')return res.status(400).json(result);res.json(result);});
 app.post('/api/compute-worker/dispatch/plan',generationLimiter,(req,res)=>{const result=planComputeDispatch(req.body);if(result.status==='rejected')return res.status(400).json(result);res.json(result);});
@@ -99,7 +103,7 @@ app.post('/api/memory',async(req,res)=>{try{res.status(201).json(await memoryEng
 app.delete('/api/memory/:id',async(req,res)=>{try{const removed=await memoryEngine.remove(req.params.id);res.json({removed});}catch(err){res.status(400).json({error:err.message});}});
 app.delete('/api/memory',async(req,res)=>{try{await memoryEngine.clear();res.json({cleared:true});}catch(_){res.status(500).json({error:'Unable to clear memory.'});}});
 
-app.get('/api/capabilities', (_req,res)=>res.json({ ...getBayeCapabilityCatalog(), providers: getAIProviderStatus(), media: getMediaProviderStatus() }));
+app.get('/api/capabilities', (_req,res)=>res.json({ ...getBayeCapabilityCatalog(), providers: getAIProviderStatus(), media: getMediaProviderStatus(), quantum: {...getQuantumRuntimeStatus(), circuitValidationAvailable:true} }));
 
 
 // BAYE autonomous monitoring: restricted endpoint; secret must be configured in Render.

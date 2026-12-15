@@ -31,4 +31,5 @@ jobs:
       - name: Run read-only production parallel compute checks
         env:
           BAYE_GATEWAY_URL: ${{ github.event.inputs.gateway_url }}
+          BAYE_TASK_QUEUE_TOKEN: ${{ secrets.BAYE_TASK_QUEUE_TOKEN }}
         run: node scripts/production-parallel-compute-smoke.mjs

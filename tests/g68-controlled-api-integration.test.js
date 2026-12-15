@@ -174,7 +174,7 @@ test('G68 execution gate requires authentication and rejects unsafe inputs', asy
     taskType: 'dataset-validation',
     reference: 'g68:unauthorized',
     manifest: { version: 1 }
-  }, token));
+  }));
   assert.equal(unauthorized.status, 401);
 
   const valid = await fetch(endpoint, json('POST', {

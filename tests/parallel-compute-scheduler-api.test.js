@@ -21,13 +21,17 @@ async function withServer(handler, run) {
   }
 }
 
-test('parallel compute status is public and reports bounded local-only scope', async () => {
+test('parallel compute status requires authentication and reports bounded local-only scope', async () => {
   const scheduler = createParallelTaskScheduler({ executor: async () => ({
     status: 'completed', result: { outputsMatch: true }
   }) });
   const router = createParallelComputeSchedulerRouter({ scheduler, getToken: () => TOKEN });
   await withServer(router, async base => {
-    const response = await fetch(base + '/api/parallel-compute/status');
+    const denied = await fetch(base + '/api/parallel-compute/status');
+    assert.equal(denied.status, 401);
+    const response = await fetch(base + '/api/parallel-compute/status', {
+      headers: { authorization: 'Bearer ' + TOKEN }
+    });
     assert.equal(response.status, 200);
     const status = await response.json();
     assert.equal(status.maxWorkerSlots, 4);
@@ -88,7 +92,7 @@ test('disabled token configuration returns 503 and invalid task input returns 40
     });
     assert.equal(response.status, 503);
     const status = await fetch(base + '/api/parallel-compute/status');
-    assert.equal((await status.json()).apiSubmissionEnabled, false);
+    assert.equal(status.status, 503);
   });
 
   const enabledRouter = createParallelComputeSchedulerRouter({ scheduler, getToken: () => TOKEN });

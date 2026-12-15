@@ -29,6 +29,19 @@ test('parallel compute diagnostics fail closed without a valid bearer token', as
     const deniedResources = await fetch(base + '/resources');
     assert.equal(deniedResources.status, 401);
 
+    const invalidResources = await fetch(base + '/resources', {
+      headers: { Authorization: 'Bearer invalid-token' }
+    });
+    assert.equal(invalidResources.status, 401);
+
+    const allowedResources = await fetch(base + '/resources', {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    assert.equal(allowedResources.status, 200);
+    const resourcesPayload = await allowedResources.json();
+    assert.equal(typeof resourcesPayload, 'object');
+    assert.notEqual(resourcesPayload, null);
+
     const allowedStatus = await fetch(base + '/status', {
       headers: { Authorization: 'Bearer ' + token }
     });

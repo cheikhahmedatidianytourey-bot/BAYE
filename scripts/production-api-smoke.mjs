@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 
-const baseUrl = (process.env.BAYE_GATEWAY_URL || 'https://baye-ai-gateway.onrender.com').replace(/\/$/, '');
+const officialGatewayOrigin = 'https://baye-ai-gateway.onrender.com';
+const gatewayUrl = new URL(process.env.BAYE_GATEWAY_URL || officialGatewayOrigin);
+if (gatewayUrl.origin !== officialGatewayOrigin || gatewayUrl.pathname !== '/'
+  || gatewayUrl.search || gatewayUrl.hash || gatewayUrl.username || gatewayUrl.password) {
+  throw new Error('Production smoke checks may only send credentials to the official BAYE Gateway origin.');
+}
+const baseUrl = officialGatewayOrigin;
 const taskQueueToken = process.env.BAYE_TASK_QUEUE_TOKEN;
 const hasTaskQueueToken = typeof taskQueueToken === 'string' && taskQueueToken.length >= 32;
 const timeoutMs = 10000;

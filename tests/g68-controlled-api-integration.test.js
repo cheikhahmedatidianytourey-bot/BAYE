@@ -234,6 +234,6 @@ test('G68 execution gate requires authentication and rejects unsafe inputs', asy
   }, token));
   assert.equal(depthLimit.status, 422);
 
-  const invalidShape = await fetch(endpoint, json('POST', []));
+  const invalidShape = await fetch(endpoint, json('POST', [], token));
   assert.equal(invalidShape.status, 400);
 });

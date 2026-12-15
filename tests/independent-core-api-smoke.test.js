@@ -16,7 +16,12 @@ async function freePort() {
   return port;
 }
 
-test('independent Core API exposes deterministic planning and allowlisted tools only', async t => {
+test('independent Core API requires authentication for planning and allowlisted tools', async t => {
+  const token = 'test-only-independent-core-token-'.padEnd(40, 'x');
+  const apiFetch = (url, options = {}) => fetch(url, {
+    ...options,
+    headers: { ...(options.headers || {}), authorization: 'Bearer ' + token }
+  });
   const port = await freePort();
   const env = {
     ...process.env,
@@ -24,7 +29,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
     DATABASE_URL: '',
     BAYE_DATABASE_URL: '',
     BAYE_DATASET_DATABASE_URL: '',
-    BAYE_TASK_QUEUE_TOKEN: ''
+    BAYE_TASK_QUEUE_TOKEN: token
   };
   const child = spawn(process.execPath, ['server/index.js'], { env, stdio: 'ignore' });
   t.after(() => {
@@ -51,7 +56,10 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   }
   assert.equal(ready, true, 'Gateway did not become healthy: ' + String(lastError));
 
-  const statusResponse = await fetch(base + '/api/independent-core/status');
+  const unauthorized = await apiFetch(base + '/api/independent-core/status');
+  assert.equal(unauthorized.status, 401);
+
+  const statusResponse = await apiFetch(base + '/api/independent-core/status');
   assert.equal(statusResponse.status, 200);
   const status = await statusResponse.json();
   assert.equal(status.providerIndependent, true);
@@ -59,13 +67,13 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   assert.equal(status.executionEnabled, true);
   assert.equal(status.modules.find(module => module.id === 'planner')?.state, 'active');
 
-  const catalogResponse = await fetch(base + '/api/independent-core/tools');
+  const catalogResponse = await apiFetch(base + '/api/independent-core/tools');
   assert.equal(catalogResponse.status, 200);
   const catalog = await catalogResponse.json();
   assert.deepEqual(catalog.tools.map(tool => tool.id).sort(), ['calculator', 'text_stats']);
   assert.match(catalog.scope, /no external side effects/);
 
-  const calculatorResponse = await fetch(base + '/api/independent-core/tools/execute', {
+  const calculatorResponse = await apiFetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ tool: 'calculator', input: { expression: '(12 + 8) / 4' } })
@@ -76,7 +84,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   assert.equal(calculator.result.verified, true);
   assert.equal(calculator.verification.passed, true);
 
-  const statsResponse = await fetch(base + '/api/independent-core/tools/execute', {
+  const statsResponse = await apiFetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ tool: 'text_stats', input: { text: 'BAYE core\nAPI tests' } })
@@ -86,7 +94,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   assert.equal(stats.result.words, 4);
   assert.equal(stats.result.lines, 2);
 
-  const rejectedTool = await fetch(base + '/api/independent-core/tools/execute', {
+  const rejectedTool = await apiFetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ tool: 'shell', input: { command: 'echo unsafe' } })
@@ -94,7 +102,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   assert.equal(rejectedTool.status, 400);
   assert.match((await rejectedTool.json()).error, /non autorisé/);
 
-  const planResponse = await fetch(base + '/api/independent-core/plan', {
+  const planResponse = await apiFetch(base + '/api/independent-core/plan', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ mission: 'Auditer et tester le code API de BAYE' })
@@ -107,7 +115,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   assert.equal(plan.verificationRequired, true);
   assert.match(plan.disclaimer, /ne réalise pas les étapes externes/);
 
-  const invalidPlan = await fetch(base + '/api/independent-core/plan', {
+  const invalidPlan = await apiFetch(base + '/api/independent-core/plan', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ mission: '   ' })

@@ -20,6 +20,7 @@ async function request(path, options = {}, authenticated = true) {
     const response = await fetch(baseUrl + path, {
       ...options,
       signal: controller.signal,
+      redirect: 'error',
       headers
     });
     const text = await response.text();
@@ -32,7 +33,7 @@ async function request(path, options = {}, authenticated = true) {
   }
 }
 
-const health = await request('/health');
+const health = await request('/health', {}, false);
 assert.equal(health.status, 200, '/health must return HTTP 200');
 assert.equal(health.body?.status, 'ok');
 assert.equal(health.body?.service, 'BAYE AI gateway');

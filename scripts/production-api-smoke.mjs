@@ -13,15 +13,16 @@ const timeoutMs = 10000;
 const retries = 24;
 const retryDelayMs = 15000;
 
-async function request(path, options = {}) {
+async function request(path, options = {}, authenticated = true) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const headers = { accept: 'application/json', ...(options.headers || {}) };
-    if (hasTaskQueueToken) headers.authorization = 'Bearer ' + taskQueueToken;
+    if (authenticated && hasTaskQueueToken) headers.authorization = 'Bearer ' + taskQueueToken;
     const response = await fetch(baseUrl + path, {
       ...options,
       signal: controller.signal,
+      redirect: 'error',
       headers
     });
     const text = await response.text();
@@ -38,7 +39,7 @@ async function waitForGateway() {
   let lastError;
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      const result = await request('/health');
+      const result = await request('/health', {}, false);
       if (result.status === 200 && result.body?.status === 'ok') return result.body;
       lastError = new Error('/health returned HTTP ' + result.status);
     } catch (error) {

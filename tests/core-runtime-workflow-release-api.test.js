@@ -58,7 +58,11 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs re
   }
   assert.equal(ready, true, 'Gateway did not become healthy: ' + String(lastError));
 
-  const unauthorized = await fetch(base + '/api/independent-core/runtime');
+  const unauthorized = await fetch(base + '/api/independent-core/runtime', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ input: 'Unauthenticated request must be rejected' })
+  });
   assert.equal(unauthorized.status, 401);
 
   const runtimeResponse = await apiFetch(base + '/api/independent-core/runtime', {

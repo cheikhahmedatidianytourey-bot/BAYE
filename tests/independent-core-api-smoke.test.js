@@ -56,7 +56,7 @@ test('independent Core API requires authentication for planning and allowlisted 
   }
   assert.equal(ready, true, 'Gateway did not become healthy: ' + String(lastError));
 
-  const unauthorized = await apiFetch(base + '/api/independent-core/status');
+  const unauthorized = await fetch(base + '/api/independent-core/status');
   assert.equal(unauthorized.status, 401);
 
   const statusResponse = await apiFetch(base + '/api/independent-core/status');

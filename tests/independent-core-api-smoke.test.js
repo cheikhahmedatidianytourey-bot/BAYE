@@ -98,7 +98,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
 
   const statsResponse = await fetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + taskQueueToken },
     body: JSON.stringify({ tool: 'text_stats', input: { text: 'BAYE core\nAPI tests' } })
   });
   assert.equal(statsResponse.status, 200);
@@ -108,7 +108,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
 
   const rejectedTool = await fetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + taskQueueToken },
     body: JSON.stringify({ tool: 'shell', input: { command: 'echo unsafe' } })
   });
   assert.equal(rejectedTool.status, 400);
@@ -116,7 +116,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
 
   const planResponse = await fetch(base + '/api/independent-core/plan', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + taskQueueToken },
     body: JSON.stringify({ mission: 'Auditer et tester le code API de BAYE' })
   });
   assert.equal(planResponse.status, 200);
@@ -129,7 +129,7 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
 
   const invalidPlan = await fetch(base + '/api/independent-core/plan', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + taskQueueToken },
     body: JSON.stringify({ mission: '   ' })
   });
   assert.equal(invalidPlan.status, 400);

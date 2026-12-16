@@ -18,13 +18,14 @@ async function freePort() {
 
 test('independent Core API exposes deterministic planning and allowlisted tools only', async t => {
   const port = await freePort();
+  const taskQueueToken = 'test-only-baye-task-queue-token-32-bytes-minimum';
   const env = {
     ...process.env,
     PORT: String(port),
     DATABASE_URL: '',
     BAYE_DATABASE_URL: '',
     BAYE_DATASET_DATABASE_URL: '',
-    BAYE_TASK_QUEUE_TOKEN: ''
+    BAYE_TASK_QUEUE_TOKEN: taskQueueToken
   };
   const child = spawn(process.execPath, ['server/index.js'], { env, stdio: 'ignore' });
   t.after(() => {
@@ -65,16 +66,29 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   assert.deepEqual(catalog.tools.map(tool => tool.id).sort(), ['calculator', 'text_stats']);
   assert.match(catalog.scope, /no external side effects/);
 
+  const unauthorizedTool = await fetch(base + '/api/independent-core/tools/execute', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tool: 'calculator', input: { expression: '1+1' } })
+  });
+  assert.equal(unauthorizedTool.status, 401);
+  const invalidTokenTool = await fetch(base + '/api/independent-core/tools/execute', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer invalid-token' },
+    body: JSON.stringify({ tool: 'calculator', input: { expression: '1+1' } })
+  });
+  assert.equal(invalidTokenTool.status, 401);
+
   const calculatorResponse = await fetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + taskQueueToken },
     body: JSON.stringify({ tool: 'calculator', input: { expression: '(12 + 8) / 4' } })
   });
   assert.equal(calculatorResponse.status, 200);
   const calculator = await calculatorResponse.json();
   assert.equal(calculator.result.result, 5);
-  assert.equal(calculator.result.verified, true);
-  assert.equal(calculator.verification.passed, true);
+  assert.equal(calculator.result.verification.status, 'passed');
+  assert.equal(calculator.result.verification.truthEstablished, false);
+  assert.equal(calculator.verification.status, 'passed');
+  assert.equal(calculator.verification.truthEstablished, false);
 
   const statsResponse = await fetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',

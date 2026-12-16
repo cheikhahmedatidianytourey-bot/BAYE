@@ -35,6 +35,25 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   });
 
   const base = 'http://127.0.0.1:' + port;
+  const authHeaders = { 'content-type': 'application/json', authorization: 'Bearer ' + taskQueueToken };
+
+  const protectedRoutes = [
+    ['GET', '/api/compute-worker/status'],
+    ['POST', '/api/compute-worker/resources/inspect'],
+    ['POST', '/api/compute-worker/dispatch/plan'],
+    ['GET', '/api/controlled-task-queue/status'],
+    ['GET', '/api/execution-gate/status'],
+    ['POST', '/api/execution-gate/inspect'],
+    ['GET', '/api/release-readiness'],
+    ['POST', '/api/manual-test-evidence/validate']
+  ];
+  for (const [method, path] of protectedRoutes) {
+    const response = await fetch(base + path, {
+      method,
+      ...(method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: '{}' } : {})
+    });
+    assert.equal(response.status, 401, method + ' ' + path + ' must require the task queue token');
+  }
   let ready = false;
   let lastError = null;
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -103,7 +122,12 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   assert.equal(workflow.truthEstablished, false);
   assert.equal(workflow.externalActions, false);
 
-  const computeStatusResponse = await fetch(base + '/api/compute-worker/status');
+  const queueStatusResponse = await fetch(base + '/api/controlled-task-queue/status', { headers: authHeaders });
+  assert.equal(queueStatusResponse.status, 200);
+  const gateStatusResponse = await fetch(base + '/api/execution-gate/status', { headers: authHeaders });
+  assert.equal(gateStatusResponse.status, 200);
+
+  const computeStatusResponse = await fetch(base + '/api/compute-worker/status', { headers: authHeaders });
   assert.equal(computeStatusResponse.status, 200);
   const computeStatus = await computeStatusResponse.json();
   assert.equal(computeStatus.workerDispatchEnabled, false);
@@ -112,7 +136,7 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
 
   const resourcesResponse = await fetch(base + '/api/compute-worker/resources/inspect', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({ resources: [
       { id: 'cpu-local-1', kind: 'cpu', mode: 'local', capacity: 8, declaredAvailable: true }
     ] })
@@ -125,7 +149,7 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
 
   const dispatchResponse = await fetch(base + '/api/compute-worker/dispatch/plan', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({
       resources: [{ id: 'cpu-local-1', kind: 'cpu', mode: 'local', capacity: 8, declaredAvailable: true }],
       requiredKind: 'cpu',
@@ -143,7 +167,7 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
 
   const gateResponse = await fetch(base + '/api/execution-gate/inspect', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({
       taskType: 'dataset-validation',
       reference: 'dataset:test-1',
@@ -159,7 +183,7 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
 
   const blockedGate = await fetch(base + '/api/execution-gate/inspect', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({
       taskType: 'shell',
       reference: 'unsafe:test',
@@ -168,7 +192,7 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   });
   assert.equal(blockedGate.status, 422);
 
-  const readinessResponse = await fetch(base + '/api/release-readiness');
+  const readinessResponse = await fetch(base + '/api/release-readiness', { headers: authHeaders });
   assert.equal(readinessResponse.status, 200);
   const readiness = await readinessResponse.json();
   assert.equal(readiness.releaseDeclared, false);
@@ -179,7 +203,7 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
 
   const evidenceResponse = await fetch(base + '/api/manual-test-evidence/validate', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({
       featureId: 'core-api',
       testCase: 'Validate deterministic runtime contract',
@@ -199,7 +223,7 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
 
   const invalidEvidence = await fetch(base + '/api/manual-test-evidence/validate', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({
       featureId: 'core-api',
       testCase: 'A failed test without defect notes',

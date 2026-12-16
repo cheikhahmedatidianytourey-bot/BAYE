@@ -41,4 +41,8 @@ test('gateway starts and exposes G62-G66 routes with safe defaults',async t=>{
  assert.equal(evidenceResult.certified,false);
  const queue=await fetch(base+'/api/controlled-task-queue/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({taskType:'dataset-validation',reference:'public-probe'})});
  assert.equal(queue.status,503,'Shared task queue must stay closed without its dedicated token');
+ const video=await fetch(base+'/api/media/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'video',prompt:'must not generate'})});
+ assert.equal(video.status,410,'BAYE must reject video generation explicitly');
+ assert.equal((await video.json()).code,'VIDEO_GENERATION_DISABLED');
+
 });

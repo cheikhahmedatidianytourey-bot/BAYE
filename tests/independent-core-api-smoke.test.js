@@ -77,6 +77,12 @@ test('independent Core API exposes deterministic planning and allowlisted tools 
   });
   assert.equal(invalidTokenTool.status, 401);
 
+  const unauthorizedPlan = await fetch(base + '/api/independent-core/plan', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mission: 'unauthorized probe' })
+  });
+  assert.equal(unauthorizedPlan.status, 401);
+
   const calculatorResponse = await fetch(base + '/api/independent-core/tools/execute', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + taskQueueToken },

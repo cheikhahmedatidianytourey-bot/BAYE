@@ -18,13 +18,14 @@ async function freePort() {
 
 test('Core runtime, safe workflow, compute planning and release evidence APIs fail closed', async t => {
   const port = await freePort();
+  const taskQueueToken = 'test-only-baye-task-queue-token-32-bytes-minimum';
   const env = {
     ...process.env,
     PORT: String(port),
     DATABASE_URL: '',
     BAYE_DATABASE_URL: '',
     BAYE_DATASET_DATABASE_URL: '',
-    BAYE_TASK_QUEUE_TOKEN: '',
+    BAYE_TASK_QUEUE_TOKEN: taskQueueToken,
     BAYE_MEMORY_TOKEN: '',
     BAYE_MONITOR_SECRET: ''
   };
@@ -53,9 +54,15 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   }
   assert.equal(ready, true, 'Gateway did not become healthy: ' + String(lastError));
 
+  const runtimeUnauthorized = await fetch(base + '/api/independent-core/runtime', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ input: 'unauthorized probe' })
+  });
+  assert.equal(runtimeUnauthorized.status, 401);
+
   const runtimeResponse = await fetch(base + '/api/independent-core/runtime', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + taskQueueToken },
     body: JSON.stringify({ input: 'Audit the BAYE API code and tests' })
   });
   assert.equal(runtimeResponse.status, 200);
@@ -73,6 +80,12 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   assert.deepEqual(limits.tools.sort(), ['calculator', 'text_stats']);
   assert.equal(limits.externalActions, false);
 
+  const workflowUnauthorized = await fetch(base + '/api/independent-core/workflow', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ steps: [{ tool: 'calculator', input: { expression: '1+1' } }] })
+  });
+  assert.equal(workflowUnauthorized.status, 401);
+
   const workflowResponse = await fetch(base + '/api/independent-core/workflow', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -86,7 +99,8 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
   assert.equal(workflow.status, 'completed');
   assert.equal(workflow.steps.length, 2);
   assert.equal(workflow.steps[0].output.result, 5);
-  assert.equal(workflow.verification.passed, true);
+  assert.equal(workflow.integrity.status, 'passed');
+  assert.equal(workflow.truthEstablished, false);
   assert.equal(workflow.externalActions, false);
 
   const computeStatusResponse = await fetch(base + '/api/compute-worker/status');

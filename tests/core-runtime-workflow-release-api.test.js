@@ -47,13 +47,6 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
     ['GET', '/api/release-readiness'],
     ['POST', '/api/manual-test-evidence/validate']
   ];
-  for (const [method, path] of protectedRoutes) {
-    const response = await fetch(base + path, {
-      method,
-      ...(method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: '{}' } : {})
-    });
-    assert.equal(response.status, 401, method + ' ' + path + ' must require the task queue token');
-  }
   let ready = false;
   let lastError = null;
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -72,6 +65,14 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs fa
     await delay(100);
   }
   assert.equal(ready, true, 'Gateway did not become healthy: ' + String(lastError));
+
+  for (const [method, path] of protectedRoutes) {
+    const response = await fetch(base + path, {
+      method,
+      ...(method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: '{}' } : {})
+    });
+    assert.equal(response.status, 401, method + ' ' + path + ' must require the task queue token');
+  }
 
   const runtimeUnauthorized = await fetch(base + '/api/independent-core/runtime', {
     method: 'POST', headers: { 'content-type': 'application/json' },

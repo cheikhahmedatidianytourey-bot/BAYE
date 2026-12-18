@@ -58,6 +58,27 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs re
   }
   assert.equal(ready, true, 'Gateway did not become healthy: ' + String(lastError));
 
+  const protectedRoutes = [
+    ['GET', '/api/compute-worker/status'],
+    ['POST', '/api/compute-worker/resources/inspect'],
+    ['POST', '/api/compute-worker/dispatch/plan'],
+    ['GET', '/api/controlled-task-queue/status'],
+    ['GET', '/api/execution-gate/status'],
+    ['POST', '/api/execution-gate/inspect'],
+    ['GET', '/api/release-readiness'],
+    ['POST', '/api/manual-test-evidence/validate']
+  ];
+
+  for (const [method, path] of protectedRoutes) {
+    const response = await fetch(base + path, {
+      method,
+      ...(method === 'POST'
+        ? { headers: { 'content-type': 'application/json' }, body: '{}' }
+        : {})
+    });
+    assert.equal(response.status, 401, method + ' ' + path + ' must require the task queue token');
+  }
+
   const unauthorized = await fetch(base + '/api/independent-core/runtime', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

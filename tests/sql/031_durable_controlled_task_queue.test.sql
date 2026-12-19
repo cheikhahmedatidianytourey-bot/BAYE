@@ -4,19 +4,19 @@ BEGIN;
 DO $$
 DECLARE
   account_id UUID;
-  task_id UUID := '8b6c3b16-6c8f-4a37-8c8f-4b9d7f3c2a11';
+  v_task_id UUID := '8b6c3b16-6c8f-4a37-8c8f-4b9d7f3c2a11';
   rejected BOOLEAN := FALSE;
 BEGIN
   INSERT INTO baye_accounts(token_hash, plan_id)
   VALUES (repeat('a',64), 'free') RETURNING id INTO account_id;
 
   INSERT INTO baye_controlled_tasks(id,task_type,reference,stage,created_at,updated_at,event_count)
-  VALUES (task_id,'dataset-validation','sql-test:1','queued',NOW(),NOW(),1);
+  VALUES (v_task_id,'dataset-validation','sql-test:1','queued',NOW(),NOW(),1);
 
   INSERT INTO baye_controlled_task_events(task_id,sequence,nonce,stage,note,occurred_at,previous_hmac,event_hmac)
   VALUES (task_id,1,'sql_nonce_test_0001','queued','',NOW(),repeat('0',64),repeat('b',64));
 
-  IF NOT EXISTS (SELECT 1 FROM baye_controlled_task_events WHERE task_id=task_id AND sequence=1) THEN
+  IF NOT EXISTS (SELECT 1 FROM baye_controlled_task_events WHERE task_id=v_task_id AND sequence=1) THEN
     RAISE EXCEPTION 'durable task event was not stored';
   END IF;
 

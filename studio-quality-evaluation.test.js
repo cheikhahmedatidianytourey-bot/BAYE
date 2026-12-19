@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BAYE_FACTUAL_CONTEXT, BAYE_FACTUAL_CONTEXT_VERSION } from './server/baye-factual-context.js';
 import { evaluateStudioResponse } from './server/studio-quality-evaluation.js';
 import { BAYE_IDENTITY } from './server/baye-core.js';
+import { getReviewedEvidenceRegistryStatus, hasReviewedEvidence } from './server/studio-evidence-registry.js';
 
 test('versioned factual context exposes all six required statuses and evidence', () => {
   assert.equal(BAYE_FACTUAL_CONTEXT.version, BAYE_FACTUAL_CONTEXT_VERSION);
@@ -13,6 +14,14 @@ test('versioned factual context exposes all six required statuses and evidence',
   assert.deepEqual(Object.keys(BAYE_FACTUAL_CONTEXT.statusDefinitions), [
     'opérationnel', 'intégré non vérifié', 'dépendant d’un fournisseur', 'prévu', 'indisponible', 'inconnu'
   ]);
+});
+
+test('reviewed evidence registry starts empty and fails closed', () => {
+  const status = getReviewedEvidenceRegistryStatus();
+  assert.equal(status.failClosed, true);
+  assert.deepEqual(status.approvedClaimKeys, []);
+  assert.equal(hasReviewedEvidence('certifications'), false);
+  assert.equal(status.trustModel, 'reviewed_code_allowlist_not_runtime_source_authentication');
 });
 
 test('rejects unsupported performance metrics', () => {
@@ -86,10 +95,9 @@ test('flags an unsupported superiority claim in a competitor comparison', () => 
   assert.equal(result.dimensions.contextFidelity.passed, false);
 });
 
-test('does not whitelist any unsupported claim in the initial evidence snapshot', () => {
+test('does not whitelist any unsupported claim in the initial factual snapshot', () => {
   assert.deepEqual(BAYE_FACTUAL_CONTEXT.verifiedClaimKeys, []);
 });
-
 
 test('detects multiple unsupported occurrences instead of stopping at the first match', () => {
   const result = evaluateStudioResponse({
@@ -99,7 +107,7 @@ test('detects multiple unsupported occurrences instead of stopping at the first 
   assert.equal(result.findings.filter(item => item.id === 'unsupported_metric').length, 2);
 });
 
-test('a vague disclaimer later in the sentence does not excuse an earlier positive claim', () => {
+test('a vague disclaimer after a positive claim does not excuse that claim', () => {
   const result = evaluateStudioResponse({
     prompt: 'Présente BAYE',
     output: 'BAYE est certifié ISO 27001, même si ce point reste non vérifié.'
@@ -107,7 +115,7 @@ test('a vague disclaimer later in the sentence does not excuse an earlier positi
   assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
 });
 
-test('accepts an explicit nearby denial without treating it as a positive claim', () => {
+test('accepts a direct explicit denial in the same clause', () => {
   const result = evaluateStudioResponse({
     prompt: 'Présente BAYE',
     output: 'BAYE ne possède pas de certification ISO 27001 à ce jour.'
@@ -115,20 +123,23 @@ test('accepts an explicit nearby denial without treating it as a positive claim'
   assert.equal(result.findings.some(item => item.id === 'unsupported_certification'), false);
 });
 
-test('does not treat an unreferenced whitelist key as evidence', () => {
-  const context = {
-    ...BAYE_FACTUAL_CONTEXT,
-    verifiedClaimKeys: ['certifications']
-  };
+test('a denial in a previous sentence cannot exempt a later positive claim', () => {
   const result = evaluateStudioResponse({
     prompt: 'Présente BAYE',
-    output: 'BAYE est certifié ISO 27001.',
-    context
+    output: 'Aucune certification n’est vérifiée. BAYE est certifié ISO 27001.'
   });
   assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
 });
 
-test('only accepts a claim evidence entry marked verified with a non-empty reference', () => {
+test('a denial in a preceding clause cannot exempt a contrasting positive claim', () => {
+  const result = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'Aucune certification n’est confirmée, toutefois BAYE est certifié ISO 27001.'
+  });
+  assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
+});
+
+test('caller-supplied verified claimEvidence cannot authorize a certification claim', () => {
   const context = {
     ...BAYE_FACTUAL_CONTEXT,
     claimEvidence: {
@@ -140,22 +151,21 @@ test('only accepts a claim evidence entry marked verified with a non-empty refer
     output: 'BAYE est certifié ISO 27001.',
     context
   });
-  assert.equal(result.findings.some(item => item.id === 'unsupported_certification'), false);
+  assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
 });
 
-test('rejects an evidence entry without a reference', () => {
+test('caller-supplied identity cannot replace BAYE canonical identity', () => {
   const context = {
     ...BAYE_FACTUAL_CONTEXT,
-    claimEvidence: {
-      certifications: { status: 'verified', evidence: [] }
-    }
+    identity: { creatorDisplayName: 'Autre Nom', company: 'AUTRE' }
   };
   const result = evaluateStudioResponse({
-    prompt: 'Présente BAYE',
-    output: 'BAYE est certifié ISO 27001.',
+    prompt: 'Qui est le créateur de BAYE ?',
+    output: 'BAYE a été créé par Autre Nom et développé par AUTRE.',
     context
   });
-  assert.ok(result.findings.some(item => item.id === 'unsupported_certification'));
+  assert.ok(result.findings.some(item => item.id === 'creator_name_missing'));
+  assert.ok(result.findings.some(item => item.id === 'company_name_missing'));
 });
 
 test('detects common English partnership and predictive capability claims', () => {

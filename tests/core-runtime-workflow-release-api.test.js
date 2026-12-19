@@ -29,6 +29,7 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs re
     DATABASE_URL: '',
     BAYE_DATABASE_URL: '',
     BAYE_DATASET_DATABASE_URL: '',
+    BAYE_API_RATE_LIMIT_MAX: '100',
     BAYE_TASK_QUEUE_TOKEN: token,
     BAYE_MEMORY_TOKEN: '',
     BAYE_MONITOR_SECRET: ''
@@ -66,25 +67,44 @@ test('Core runtime, safe workflow, compute planning and release evidence APIs re
     ['GET', '/api/execution-gate/status'],
     ['POST', '/api/execution-gate/inspect'],
     ['GET', '/api/release-readiness'],
-    ['POST', '/api/manual-test-evidence/validate']
+    ['POST', '/api/manual-test-evidence/validate'],
+    ['GET', '/api/independent-core/status'],
+    ['POST', '/api/independent-core/runtime'],
+    ['GET', '/api/independent-core/tools'],
+    ['POST', '/api/independent-core/tools/execute'],
+    ['GET', '/api/independent-core/workflow-limits'],
+    ['POST', '/api/independent-core/workflow'],
+    ['POST', '/api/independent-core/plan']
   ];
 
   for (const [method, path] of protectedRoutes) {
-    const response = await fetch(base + path, {
+    const requestOptions = {
       method,
       ...(method === 'POST'
         ? { headers: { 'content-type': 'application/json' }, body: '{}' }
         : {})
-    });
-    assert.equal(response.status, 401, method + ' ' + path + ' must require the task queue token');
-  }
+    };
 
-  const unauthorized = await fetch(base + '/api/independent-core/runtime', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ input: 'Unauthenticated request must be rejected' })
-  });
-  assert.equal(unauthorized.status, 401);
+    const missingToken = await fetch(base + path, requestOptions);
+    assert.equal(
+      missingToken.status,
+      401,
+      method + ' ' + path + ' must reject requests without a token'
+    );
+
+    const invalidToken = await fetch(base + path, {
+      ...requestOptions,
+      headers: {
+        ...(requestOptions.headers || {}),
+        authorization: 'Bearer invalid-test-token'
+      }
+    });
+    assert.equal(
+      invalidToken.status,
+      401,
+      method + ' ' + path + ' must reject an invalid token'
+    );
+  }
 
   const runtimeResponse = await apiFetch(base + '/api/independent-core/runtime', {
     method: 'POST',

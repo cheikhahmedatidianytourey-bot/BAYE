@@ -4,6 +4,7 @@ BEGIN;
 DO $$
 DECLARE
   account_id UUID;
+  account_id2 UUID;
   rejected BOOLEAN;
   plan_count INTEGER;
 BEGIN
@@ -27,10 +28,14 @@ BEGIN
   INSERT INTO baye_billing_profiles(account_id, billing_country, preferred_currency)
   VALUES (account_id, 'SN', 'XOF');
 
+  INSERT INTO baye_accounts(token_hash, plan_id)
+  VALUES (repeat('d', 64), 'free')
+  RETURNING id INTO account_id2;
+
   rejected := FALSE;
   BEGIN
     INSERT INTO baye_billing_profiles(account_id, billing_country, preferred_currency)
-    VALUES (gen_random_uuid(), 'sn', 'xof');
+    VALUES (account_id2, 'sn', 'xof');
   EXCEPTION WHEN check_violation THEN
     rejected := TRUE;
   END;

@@ -120,7 +120,7 @@ export function createAccountQuotaStore({ pool } = {}) {
   }
 
   async function releaseQuota(account, type, period = PERIOD()) {
-    if (!account?.id || !TYPES.has(type) || !/^\\d{4}-\\d{2}-01$/.test(period)) return false;
+    if (!account?.id || !TYPES.has(type) || !/^\d{4}-\d{2}-01$/.test(period)) return false;
     const result = await pool.query(
       `UPDATE baye_usage_ledger
        SET used = GREATEST(used - 1, 0), updated_at = NOW()

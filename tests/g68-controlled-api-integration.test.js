@@ -99,7 +99,7 @@ test('G68 queue API fails closed when no queue token is configured', async t => 
   assert.equal(listResponse.status, 503);
 });
 
-test('G68 queue API enforces bearer access and safe lifecycle transitions', async t => {
+test('G68 queue API enforces bearer access and fails closed without durable storage configuration', async t => {
   const token = 'g68-test-only-queue-token-'.padEnd(40, 'x');
   const base = await startGateway(t, token);
   const url = base + '/api/controlled-task-queue/tasks';
@@ -116,53 +116,19 @@ test('G68 queue API enforces bearer access and safe lifecycle transitions', asyn
   }, 'wrong-token'));
   assert.equal(invalidAuth.status, 401);
 
-  const create = await fetch(url, json('POST', {
+  const authenticated = await fetch(url, json('POST', {
     taskType: 'dataset-validation',
-    reference: 'g68:controlled-lifecycle'
+    reference: 'g68:durable-config-required'
   }, token));
-  assert.equal(create.status, 201);
-  const created = await create.json();
-  assert.equal(created.status, 'queued');
-  assert.equal(created.task.stage, 'queued');
-  assert.equal(created.executionEnabled, false);
-  assert.equal(created.task.payloadExecution, false);
-  assert.equal(Object.hasOwn(created.task, 'payload'), false);
-  const id = created.task.id;
+  assert.equal(authenticated.status, 503);
+  assert.match((await authenticated.json()).error, /PostgreSQL.*migration 031.*secret HMAC/);
 
-  const listUnauthorized = await fetch(url);
-  assert.equal(listUnauthorized.status, 401);
-  const list = await fetch(url, { headers: { authorization: 'Bearer ' + token } });
-  assert.equal(list.status, 200);
-  assert.ok((await list.json()).items.some(task => task.id === id));
-
-  const read = await fetch(url + '/' + id, { headers: { authorization: 'Bearer ' + token } });
-  assert.equal(read.status, 200);
-  assert.equal((await read.json()).task.id, id);
-
-  const pending = await fetch(url + '/' + id + '/stage', json('POST', { stage: 'review-pending' }, token));
-  assert.equal(pending.status, 200);
-  const pendingBody = await pending.json();
-  assert.equal(pendingBody.task.stage, 'review-pending');
-  assert.equal(pendingBody.executionEnabled, false);
-  assert.equal(pendingBody.payloadExecution, false);
-
-  const missingBlockReason = await fetch(url + '/' + id + '/stage', json('POST', { stage: 'blocked' }, token));
-  assert.equal(missingBlockReason.status, 400);
-
-  const blocked = await fetch(url + '/' + id + '/stage', json('POST', {
-    stage: 'blocked',
-    note: 'G68 security review required'
-  }, token));
-  assert.equal(blocked.status, 200);
-  assert.equal((await blocked.json()).task.stage, 'blocked');
-
-  const reopen = await fetch(url + '/' + id + '/stage', json('POST', { stage: 'queued' }, token));
-  assert.equal(reopen.status, 422);
-
-  const missingTask = await fetch(url + '/missing-task-id', {
+  const status = await fetch(base + '/api/controlled-task-queue/status', {
     headers: { authorization: 'Bearer ' + token }
   });
-  assert.equal(missingTask.status, 404);
+  assert.equal(status.status, 503);
+  const list = await fetch(url, { headers: { authorization: 'Bearer ' + token } });
+  assert.equal(list.status, 503);
 });
 
 test('G68 execution gate requires authentication and rejects unsafe inputs', async t => {

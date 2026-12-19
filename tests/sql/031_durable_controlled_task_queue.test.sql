@@ -3,13 +3,9 @@
 BEGIN;
 DO $$
 DECLARE
-  account_id UUID;
   v_task_id UUID := '8b6c3b16-6c8f-4a37-8c8f-4b9d7f3c2a11';
   rejected BOOLEAN := FALSE;
 BEGIN
-  INSERT INTO baye_accounts(token_hash, plan_id)
-  VALUES (repeat('a',64), 'free') RETURNING id INTO account_id;
-
   INSERT INTO baye_controlled_tasks(id,task_type,reference,stage,created_at,updated_at,event_count)
   VALUES (v_task_id,'dataset-validation','sql-test:1','queued',NOW(),NOW(),1);
 
@@ -22,7 +18,7 @@ BEGIN
 
   BEGIN
     INSERT INTO baye_controlled_task_events(task_id,sequence,nonce,stage,note,occurred_at,previous_hmac,event_hmac)
-    VALUES (task_id,2,'sql_nonce_test_0001','review-pending','',NOW(),repeat('b',64),repeat('c',64));
+    VALUES (v_task_id,2,'sql_nonce_test_0001','review-pending','',NOW(),repeat('b',64),repeat('c',64));
   EXCEPTION WHEN unique_violation THEN
     rejected := TRUE;
   END;

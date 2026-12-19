@@ -293,6 +293,14 @@ function enforceFreeQuota(type){return async(req,res,next)=>{
     try {
       const result=await accountQuotaStore.consumeQuota(req.bayeAccount,quotaType,plan.quotas);
       if(!result.allowed)return res.status(429).json({error:result.reason==='feature_not_included'?'Cette fonctionnalité n’est pas incluse dans votre offre.':'Quota mensuel atteint.',quota:result});
+      let refunded=false;
+      const refund=()=>{
+        if(refunded)return;
+        refunded=true;
+        accountQuotaStore.releaseQuota(req.bayeAccount,quotaType)
+          .catch(error=>console.error('BAYE account quota refund failed',error?.message||error));
+      };
+      res.once('finish',()=>{if(res.statusCode<200||res.statusCode>=300)refund();});
       req.quota=result;
       return next();
     } catch { return res.status(503).json({error:'Contrôle du quota indisponible.'}); }

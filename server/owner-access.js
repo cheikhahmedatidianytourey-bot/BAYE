@@ -12,6 +12,8 @@ export const OWNER_PERMISSIONS = Object.freeze([
   'audit:read',
 ]);
 
+const VERIFIED_PRINCIPALS = new WeakSet();
+
 const ADMIN_ASSIGNABLE_PERMISSIONS = new Set([
   'billing:read',
   'billing:manage',
@@ -36,15 +38,17 @@ export function resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId =
   const expectedHash = Buffer.from(ownerTokenHash, 'hex');
   if (!crypto.timingSafeEqual(suppliedHash, expectedHash)) return null;
 
-  return Object.freeze({
+  const principal = Object.freeze({
     id: typeof ownerId === 'string' && ownerId.trim() ? ownerId : 'primary-owner',
     role: 'owner',
     permissions: OWNER_PERMISSIONS,
   });
+  VERIFIED_PRINCIPALS.add(principal);
+  return principal;
 }
 
 export function hasBayePermission(principal, permission) {
-  if (!principal || typeof permission !== 'string') return false;
+  if (!principal || typeof permission !== 'string' || !VERIFIED_PRINCIPALS.has(principal)) return false;
   if (principal.role === 'owner') return OWNER_PERMISSIONS.includes(permission);
   return principal.role === 'admin'
     && ADMIN_ASSIGNABLE_PERMISSIONS.has(permission)

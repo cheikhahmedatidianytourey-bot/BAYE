@@ -8,7 +8,7 @@ const PERIOD = () => new Date().toISOString().slice(0, 7) + '-01';
 function normalizeEmail(value) {
   if (typeof value !== 'string') throw Object.assign(new Error('Adresse e-mail invalide.'), { status: 400 });
   const email = value.trim().toLowerCase();
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)) {
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw Object.assign(new Error('Adresse e-mail invalide.'), { status: 400 });
   }
   return email;

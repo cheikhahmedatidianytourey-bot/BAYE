@@ -31,6 +31,7 @@ export default function OwnerDashboard() {
   const [token, setToken] = useState('');
   const [owner, setOwner] = useState(null);
   const [admins, setAdmins] = useState([]);
+  const [audit, setAudit] = useState({ items: [], page: 1, pageSize: 25, total: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -44,7 +45,8 @@ export default function OwnerDashboard() {
     try {
       const access = await api('/api/owner/access', token.trim());
       const registry = await api('/api/owner/admins', token.trim());
-      setOwner(access); setAdmins(registry.admins || []);
+      const auditLog = await api('/api/owner/audit?page=1&pageSize=25', token.trim());
+      setOwner(access); setAdmins(registry.admins || []); setAudit(auditLog);
     } catch (err) {
       setOwner(null); setAdmins([]);
       setError(err.message || 'Authentification impossible.');
@@ -52,13 +54,18 @@ export default function OwnerDashboard() {
   }
 
   function disconnect() {
-    setToken(''); setOwner(null); setAdmins([]); setNewCredential('');
+    setToken(''); setOwner(null); setAdmins([]); setAudit({ items: [], page: 1, pageSize: 25, total: 0 }); setNewCredential('');
     setError(''); setNotice('');
   }
 
   async function refreshAdmins() {
     const result = await api('/api/owner/admins', token.trim());
     setAdmins(result.admins || []);
+  }
+
+  async function refreshAudit(page = 1) {
+    const result = await api('/api/owner/audit?page=' + page + '&pageSize=25', token.trim());
+    setAudit(result);
   }
 
   async function createAdmin(event) {
@@ -160,14 +167,24 @@ export default function OwnerDashboard() {
         </div>
       </div>
 
-      <div className="ownerSectionHead"><div><p className="eyebrow">PÉRIMÈTRE / 02</p><h2>Autres contrôles</h2></div></div>
+      <div className="ownerSectionHead"><div><p className="eyebrow">GOUVERNANCE / 02</p><h2>Journal d’audit</h2></div><button className="secondary" onClick={() => refreshAudit(audit.page).catch(err => setError(err.message))}>Actualiser ↻</button></div>
+      <div className="panel ownerRegistry" aria-live="polite">
+        <p className="eyebrow">ÉVÉNEMENTS SENSIBLES / {audit.total} ENREGISTRÉS</p>
+        {audit.items.length === 0 ? <p className="ownerEmpty">Aucun événement d’audit enregistré.</p> : audit.items.map(item => <article className="ownerAdmin" key={item.id}>
+          <div className="ownerAdminTop"><div><b>{item.action}</b><small>{item.actorRole} · {item.actorId}</small></div><span className="ownerState active">{item.targetType}</span></div>
+          <div className="ownerAdminFoot"><small>Cible : {item.targetId} · {item.createdAt ? new Date(item.createdAt).toLocaleString('fr-FR') : 'Date inconnue'}</small></div>
+        </article>)}
+        <div className="ownerAdminFoot"><small>Page {audit.page} · {audit.total} événements</small><div><button className="secondary" disabled={audit.page <= 1} onClick={() => refreshAudit(audit.page - 1).catch(err => setError(err.message))}>Précédent</button> <button className="secondary" disabled={audit.page * audit.pageSize >= audit.total} onClick={() => refreshAudit(audit.page + 1).catch(err => setError(err.message))}>Suivant</button></div></div>
+      </div>
+
+      <div className="ownerSectionHead"><div><p className="eyebrow">PÉRIMÈTRE / 03</p><h2>Autres contrôles</h2></div></div>
       <div className="ownerFutureGrid">
         {[
           ['Utilisateurs','Consultation et assistance','En attente des routes sécurisées'],
           ['Facturation','Plans, prix et transactions','Fondation Billing Core — intégration à poursuivre'],
           ['Fournisseurs IA','Configuration et suivi des services','Aucune action exposée ici'],
           ['Déploiements','Contrôle des versions et mises en production','Aucune action exposée ici'],
-          ['Journal d’audit','Historique des actions sensibles','Lecture API dédiée à construire'],
+          
         ].map(([title,description,status]) => <article className="panel ownerFuture" key={title}><b>{title}</b><p>{description}</p><small>{status}</small></article>)}
       </div>
     </>}

@@ -1,0 +1,179 @@
+import React, { useState } from 'react';
+
+const API = 'https://baye-ai-gateway.onrender.com';
+const PERMISSIONS = [
+  ['billing:read', 'Consulter la facturation'],
+  ['billing:manage', 'Gérer la facturation'],
+  ['plans:read', 'Consulter les offres'],
+  ['plans:manage', 'Gérer les offres'],
+  ['users:read', 'Consulter les utilisateurs'],
+  ['users:support', 'Assistance utilisateurs'],
+  ['providers:read', 'Consulter les fournisseurs'],
+  ['audit:read', 'Consulter les audits'],
+];
+
+async function api(path, token, options = {}) {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: {
+      Authorization: 'Bearer ' + token,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {}),
+    },
+    cache: 'no-store',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Erreur HTTP ' + response.status);
+  return data;
+}
+
+export default function OwnerDashboard() {
+  const [token, setToken] = useState('');
+  const [owner, setOwner] = useState(null);
+  const [admins, setAdmins] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [newCredential, setNewCredential] = useState('');
+  const [form, setForm] = useState({ displayName: '', email: '', permissions: ['users:read'] });
+
+  async function connect(event) {
+    event.preventDefault();
+    if (!token.trim() || loading) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      const access = await api('/api/owner/access', token.trim());
+      const registry = await api('/api/owner/admins', token.trim());
+      setOwner(access); setAdmins(registry.admins || []);
+    } catch (err) {
+      setOwner(null); setAdmins([]);
+      setError(err.message || 'Authentification impossible.');
+    } finally { setLoading(false); }
+  }
+
+  function disconnect() {
+    setToken(''); setOwner(null); setAdmins([]); setNewCredential('');
+    setError(''); setNotice('');
+  }
+
+  async function refreshAdmins() {
+    const result = await api('/api/owner/admins', token.trim());
+    setAdmins(result.admins || []);
+  }
+
+  async function createAdmin(event) {
+    event.preventDefault();
+    if (loading) return;
+    setLoading(true); setError(''); setNotice(''); setNewCredential('');
+    try {
+      const result = await api('/api/owner/admins', token.trim(), {
+        method: 'POST', body: JSON.stringify(form),
+      });
+      setAdmins(current => [result.admin, ...current.filter(item => item.id !== result.admin.id)]);
+      setNewCredential(result.credential);
+      setForm({ displayName: '', email: '', permissions: ['users:read'] });
+      setNotice('Administrateur créé. Copiez son jeton maintenant : il ne sera plus affiché.');
+    } catch (err) { setError(err.message || 'Création impossible.'); }
+    finally { setLoading(false); }
+  }
+
+  async function revokeAdmin(admin) {
+    if (loading || admin.status === 'revoked') return;
+    if (!window.confirm('Révoquer immédiatement l’accès de ' + admin.displayName + ' ?')) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      await api('/api/owner/admins/' + encodeURIComponent(admin.id), token.trim(), {
+        method: 'DELETE', body: JSON.stringify({ reason: 'Révocation depuis BAYE OWNER' }),
+      });
+      await refreshAdmins();
+      setNotice('Accès administrateur révoqué.');
+    } catch (err) { setError(err.message || 'Révocation impossible.'); }
+    finally { setLoading(false); }
+  }
+
+  function togglePermission(permission) {
+    setForm(current => ({
+      ...current,
+      permissions: current.permissions.includes(permission)
+        ? current.permissions.filter(value => value !== permission)
+        : [...current.permissions, permission],
+    }));
+  }
+
+  async function copyCredential() {
+    try {
+      await navigator.clipboard.writeText(newCredential);
+      setNotice('Jeton copié. Transmettez-le à son destinataire par un canal sûr.');
+    } catch { setError('Copie automatique indisponible. Sélectionnez le jeton et copiez-le manuellement.'); }
+  }
+
+  return <section className="ownerWorkspace">
+    <div className="ownerHero">
+      <div><p className="eyebrow">BAYE / CONTRÔLE DE PROPRIÉTÉ</p>
+        <h1>OWNER <em>CONTROL</em></h1>
+        <p>Un espace réservé au propriétaire. Les actions sensibles restent authentifiées et contrôlées par le serveur.</p>
+      </div><div className="ownerSeal" aria-hidden="true">B<span>OWNER</span></div>
+    </div>
+
+    {!owner ? <form className="panel ownerLogin" onSubmit={connect}>
+      <p className="eyebrow">AUTHENTIFICATION PROPRIÉTAIRE</p>
+      <h2>Accès sécurisé</h2>
+      <p>Utilisez le jeton OWNER configuré côté serveur. Il reste uniquement en mémoire pendant cette session et n’est pas enregistré dans le navigateur.</p>
+      <label htmlFor="owner-token">Jeton OWNER</label>
+      <input id="owner-token" type="password" autoComplete="off" value={token}
+        onChange={event => setToken(event.target.value)} placeholder="Coller le jeton propriétaire" required />
+      <button className="primary wide" type="submit" disabled={loading || !token.trim()}>{loading ? 'Vérification…' : 'Authentifier le propriétaire ↗'}</button>
+      <small className="ownerHint">Le serveur doit disposer de BAYE_OWNER_TOKEN_SHA256 et de DATABASE_URL. Aucun secret ne doit être placé dans le code frontend.</small>
+    </form> : <>
+      <div className="ownerToolbar">
+        <div><span className="ownerOnline"/> <b>Session OWNER authentifiée</b><small>{owner.principal?.id || 'Propriétaire'}</small></div>
+        <button className="secondary" onClick={disconnect}>Fermer la session</button>
+      </div>
+      <div className="ownerStats">
+        <article className="panel"><small>ADMINISTRATEURS</small><strong>{admins.length}</strong><span>Registre PostgreSQL</span></article>
+        <article className="panel"><small>ACCÈS ACTIFS</small><strong>{admins.filter(a => a.status === 'active').length}</strong><span>Jetons actuellement actifs</span></article>
+        <article className="panel"><small>ACCÈS RÉVOQUÉS</small><strong>{admins.filter(a => a.status === 'revoked').length}</strong><span>Conservés dans le registre</span></article>
+      </div>
+
+      <div className="ownerSectionHead"><div><p className="eyebrow">GOUVERNANCE / 01</p><h2>Administrateurs</h2></div><button className="secondary" onClick={() => refreshAdmins().catch(err => setError(err.message))}>Actualiser ↻</button></div>
+      <div className="ownerColumns">
+        <form className="panel ownerCreate" onSubmit={createAdmin}>
+          <p className="eyebrow">NOUVEL ACCÈS</p><h3>Créer un administrateur</h3>
+          <label htmlFor="admin-name">Nom affiché</label>
+          <input id="admin-name" value={form.displayName} maxLength={120} onChange={e => setForm({...form, displayName:e.target.value})} required />
+          <label htmlFor="admin-email">Adresse e-mail</label>
+          <input id="admin-email" type="email" value={form.email} maxLength={254} onChange={e => setForm({...form, email:e.target.value})} required />
+          <fieldset className="ownerPermissions"><legend>Permissions accordées</legend>
+            {PERMISSIONS.map(([value,label]) => <label key={value}><input type="checkbox" checked={form.permissions.includes(value)} onChange={() => togglePermission(value)} /> <span>{label}</span></label>)}
+          </fieldset>
+          <button className="primary wide" type="submit" disabled={loading || !form.permissions.length}>{loading ? 'Traitement…' : 'Créer et générer un jeton ↗'}</button>
+          <small className="ownerHint">Le jeton est généré aléatoirement et affiché une seule fois. Les permissions OWNER ne sont jamais attribuables aux administrateurs.</small>
+        </form>
+        <div className="panel ownerRegistry"><p className="eyebrow">REGISTRE PERSISTANT</p><h3>Accès enregistrés</h3>
+          {admins.length === 0 ? <p className="ownerEmpty">Aucun administrateur enregistré.</p> : admins.map(admin => <article className="ownerAdmin" key={admin.id}>
+            <div className="ownerAdminTop"><div><b>{admin.displayName}</b><small>{admin.email}</small></div><span className={'ownerState ' + (admin.status === 'active' ? 'active' : 'revoked')}>{admin.status === 'active' ? 'ACTIF' : 'RÉVOQUÉ'}</span></div>
+            <div className="ownerTags">{(admin.permissions || []).map(permission => <span key={permission}>{permission}</span>)}</div>
+            <div className="ownerAdminFoot"><small>Dernière activité : {admin.lastUsedAt ? new Date(admin.lastUsedAt).toLocaleString('fr-FR') : 'Jamais'}</small>
+              {admin.status === 'active' && <button className="ownerRevoke" onClick={() => revokeAdmin(admin)} disabled={loading}>Révoquer l’accès</button>}
+            </div>
+          </article>)}
+        </div>
+      </div>
+
+      <div className="ownerSectionHead"><div><p className="eyebrow">PÉRIMÈTRE / 02</p><h2>Autres contrôles</h2></div></div>
+      <div className="ownerFutureGrid">
+        {[
+          ['Utilisateurs','Consultation et assistance','En attente des routes sécurisées'],
+          ['Facturation','Plans, prix et transactions','Fondation Billing Core — intégration à poursuivre'],
+          ['Fournisseurs IA','Configuration et suivi des services','Aucune action exposée ici'],
+          ['Déploiements','Contrôle des versions et mises en production','Aucune action exposée ici'],
+          ['Journal d’audit','Historique des actions sensibles','Lecture API dédiée à construire'],
+        ].map(([title,description,status]) => <article className="panel ownerFuture" key={title}><b>{title}</b><p>{description}</p><small>{status}</small></article>)}
+      </div>
+    </>}
+
+    {error && <div className="error ownerFeedback" role="alert">{error}</div>}
+    {notice && <div className="info ownerFeedback" role="status">{notice}</div>}
+    {newCredential && <div className="panel ownerCredential"><p className="eyebrow">JETON ADMINISTRATEUR / AFFICHÉ UNE SEULE FOIS</p><p>Copiez ce jeton et transmettez-le au destinataire par un canal sûr. Fermer ou actualiser cette page fera perdre cet affichage.</p><textarea readOnly rows="3" value={newCredential} aria-label="Jeton administrateur généré" /><button className="secondary" onClick={copyCredential}>Copier le jeton ↗</button></div>}
+  </section>;
+}

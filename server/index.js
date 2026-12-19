@@ -51,7 +51,13 @@ app.use(express.json({limit:'20kb'}));
 const allowedOrigin = process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
 app.use(cors({origin: allowedOrigin, methods:['POST','GET'], allowedHeaders:['Content-Type','Authorization']}));
 app.use('/api/', (req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
-app.use('/api/', rateLimit({windowMs:60_000, max:30, standardHeaders:true, legacyHeaders:false}));
+const configuredApiRateLimit = Number(process.env.BAYE_API_RATE_LIMIT_MAX);
+const apiRateLimitMax = Number.isSafeInteger(configuredApiRateLimit)
+  && configuredApiRateLimit >= 30
+  && configuredApiRateLimit <= 300
+  ? configuredApiRateLimit
+  : 30;
+app.use('/api/', rateLimit({windowMs:60_000, max:apiRateLimitMax, standardHeaders:true, legacyHeaders:false}));
 const generationLimiter=rateLimit({windowMs:60_000,max:8,standardHeaders:true,legacyHeaders:false,message:{error:'Trop de demandes de génération. Réessaie dans une minute.'}});
 const mediaLimiter=rateLimit({windowMs:60_000,max:5,standardHeaders:true,legacyHeaders:false,message:{error:'Trop de demandes média. Réessaie dans une minute.'}});
 const mediaStatusLimiter=rateLimit({windowMs:60_000,max:30,standardHeaders:true,legacyHeaders:false,message:{error:'Trop de vérifications média. Réessaie dans une minute.'}});
@@ -61,26 +67,26 @@ app.get('/', (_req,res)=>res.type('text').send('BAYE AI CORE — Gateway online.
 app.get('/health', (_req,res)=>res.json({status:'ok',service:'BAYE AI gateway',core:getCoreInfo(),independentCore:getIndependentCoreStatus()}));
 app.get('/api/quantum/status',(_req,res)=>res.json({...getQuantumRuntimeStatus(),circuitValidationAvailable:true}));
 app.post('/api/quantum/circuits/validate',generationLimiter,(req,res)=>{const result=validateQuantumCircuit(req.body);if(!result.valid)return res.status(422).json(result);res.json({...result,executionPerformed:false,providerSubmissionPerformed:false});});
-app.get('/api/compute-worker/status',(_req,res)=>res.json(getComputeWorkerStatus()));
-app.post('/api/compute-worker/resources/inspect',generationLimiter,(req,res)=>{const result=inspectComputeResources(req.body);if(result.status==='rejected')return res.status(400).json(result);res.json(result);});
-app.post('/api/compute-worker/dispatch/plan',generationLimiter,(req,res)=>{const result=planComputeDispatch(req.body);if(result.status==='rejected')return res.status(400).json(result);res.json(result);});
-app.get('/api/controlled-task-queue/status',(_req,res)=>res.json(getControlledTaskQueueStatus()));
+app.get('/api/compute-worker/status',requireTaskQueueToken,(_req,res)=>res.json(getComputeWorkerStatus()));
+app.post('/api/compute-worker/resources/inspect',requireTaskQueueToken,(req,res)=>{const result=inspectComputeResources(req.body);if(result.status==='rejected')return res.status(400).json(result);res.json(result);});
+app.post('/api/compute-worker/dispatch/plan',requireTaskQueueToken,(req,res)=>{const result=planComputeDispatch(req.body);if(result.status==='rejected')return res.status(400).json(result);res.json(result);});
+app.get('/api/controlled-task-queue/status',requireTaskQueueToken,(_req,res)=>res.json(getControlledTaskQueueStatus()));
 app.post('/api/controlled-task-queue/tasks',requireTaskQueueToken,generationLimiter,(req,res)=>{const result=enqueueControlledTask(req.body);if(result.status==='rejected')return res.status(400).json(result);if(result.status==='capacity')return res.status(503).json(result);res.status(201).json(result);});
 app.get('/api/controlled-task-queue/tasks',requireTaskQueueToken,generationLimiter,(_req,res)=>res.json({items:listControlledTasks()}));
 app.get('/api/controlled-task-queue/tasks/:id',requireTaskQueueToken,generationLimiter,(req,res)=>{const task=getControlledTask(req.params.id);if(!task)return res.status(404).json({error:'Task not found.'});res.json({task});});
 app.post('/api/controlled-task-queue/tasks/:id/stage',requireTaskQueueToken,generationLimiter,(req,res)=>{const result=updateControlledTaskStage({...req.body,id:req.params.id});if(result.status==='not-found')return res.status(404).json(result);if(result.status==='rejected')return res.status(400).json(result);if(result.status==='capacity')return res.status(503).json(result);if(result.status==='blocked')return res.status(422).json(result);res.json(result);});
-app.get('/api/execution-gate/status',(_req,res)=>res.json(getExecutionGateStatus()));
-app.post('/api/execution-gate/inspect',generationLimiter,(req,res)=>{const result=inspectExecutionGate(req.body);if(result.status==='rejected')return res.status(400).json(result);if(result.status==='blocked')return res.status(422).json(result);res.json(result);});
-app.get('/api/release-readiness',(_req,res)=>res.json(buildReleaseReadinessReport({core:getCoreInfo(),independentCore:getIndependentCoreStatus(),provider:getAIProviderStatus(),media:getMediaProviderStatus(),monitor:getMonitorStatus(),workflow:getWorkflowLimits(),tools:getSafeToolCatalog(),executionGate:getExecutionGateStatus()})));
-app.post('/api/manual-test-evidence/validate',generationLimiter,(req,res)=>{const result=validateManualTestEvidence(req.body);const response={...result,stored:false,certified:false,releaseReady:false,scope:'validation only; evidence is not stored and does not certify the feature'};if(!result.valid)return res.status(400).json(response);res.json(response);});
+app.get('/api/execution-gate/status',requireTaskQueueToken,(_req,res)=>res.json(getExecutionGateStatus()));
+app.post('/api/execution-gate/inspect',requireTaskQueueToken,(req,res)=>{const result=inspectExecutionGate(req.body);if(result.status==='rejected')return res.status(400).json(result);if(result.status==='blocked')return res.status(422).json(result);res.json(result);});
+app.get('/api/release-readiness',requireTaskQueueToken,(_req,res)=>res.json(buildReleaseReadinessReport({core:getCoreInfo(),independentCore:getIndependentCoreStatus(),provider:getAIProviderStatus(),media:getMediaProviderStatus(),monitor:getMonitorStatus(),workflow:getWorkflowLimits(),tools:getSafeToolCatalog(),executionGate:getExecutionGateStatus()})));
+app.post('/api/manual-test-evidence/validate',requireTaskQueueToken,(req,res)=>{const result=validateManualTestEvidence(req.body);const response={...result,stored:false,certified:false,releaseReady:false,scope:'validation only; evidence is not stored and does not certify the feature'};if(!result.valid)return res.status(400).json(response);res.json(response);});
 app.get('/api/operational-audit',(req,res)=>{const secret=process.env.BAYE_MONITOR_SECRET;if(typeof secret!=='string'||secret.length<32)return res.status(503).json({error:'Audit access secret is not securely configured'});if(!secureBearerMatch(req,secret))return res.status(401).json({error:'Unauthorized'});res.json(buildOperationalAudit());});
-app.get('/api/independent-core/status',(_req,res)=>res.json(getIndependentCoreStatus()));
-app.post('/api/independent-core/runtime',generationLimiter,(req,res)=>{try{res.json(runOwnedRuntime(req.body?.input));}catch(err){res.status(400).json({error:err.message||'Entrée invalide.'});}});
-app.get('/api/independent-core/tools',(_req,res)=>res.json({tools:getSafeToolCatalog(),scope:'allowlisted deterministic local tools; no external side effects'}));
-app.post('/api/independent-core/tools/execute',generationLimiter,(req,res)=>{try{const tool=req.body?.tool;if(typeof tool!=='string')return res.status(400).json({error:'Outil requis.'});const result=executeSafeTool(tool,req.body?.input||{});res.json({result,verification:{passed:true,scope:'deterministic tool checks'}});}catch(err){res.status(400).json({error:err.message||'Entrée invalide.'});}});
-app.get('/api/independent-core/workflow-limits',(_req,res)=>res.json(getWorkflowLimits()));
-app.post('/api/independent-core/workflow',generationLimiter,(req,res)=>{try{res.json(runSafeWorkflow(req.body?.steps));}catch(err){res.status(400).json({error:err.message||'Workflow invalide.'});}});
-app.post('/api/independent-core/plan',generationLimiter,(req,res)=>{try{const mission=req.body?.mission;if(typeof mission!=='string'||mission.trim().length===0)return res.status(400).json({error:'Mission requise.'});if(mission.length>4000)return res.status(400).json({error:'Mission trop longue (maximum 4 000 caractères).'});res.json(buildMissionPlan(mission));}catch(_err){res.status(400).json({error:'Mission invalide.'});}})
+app.get('/api/independent-core/status',requireTaskQueueToken,(_req,res)=>res.json(getIndependentCoreStatus()));
+app.post('/api/independent-core/runtime',requireTaskQueueToken,generationLimiter,(req,res)=>{try{res.json(runOwnedRuntime(req.body?.input));}catch(err){res.status(400).json({error:err.message||'Entrée invalide.'});}});
+app.get('/api/independent-core/tools',requireTaskQueueToken,(_req,res)=>res.json({tools:getSafeToolCatalog(),scope:'allowlisted deterministic local tools; no external side effects'}));
+app.post('/api/independent-core/tools/execute',requireTaskQueueToken,generationLimiter,(req,res)=>{try{const tool=req.body?.tool;if(typeof tool!=='string')return res.status(400).json({error:'Outil requis.'});const result=executeSafeTool(tool,req.body?.input||{});res.json({result,verification:{passed:true,scope:'deterministic tool checks'}});}catch(err){res.status(400).json({error:err.message||'Entrée invalide.'});}});
+app.get('/api/independent-core/workflow-limits',requireTaskQueueToken,(_req,res)=>res.json(getWorkflowLimits()));
+app.post('/api/independent-core/workflow',requireTaskQueueToken,generationLimiter,(req,res)=>{try{res.json(runSafeWorkflow(req.body?.steps));}catch(err){res.status(400).json({error:err.message||'Workflow invalide.'});}});
+app.post('/api/independent-core/plan',requireTaskQueueToken,generationLimiter,(req,res)=>{try{const mission=req.body?.mission;if(typeof mission!=='string'||mission.trim().length===0)return res.status(400).json({error:'Mission requise.'});if(mission.length>4000)return res.status(400).json({error:'Mission trop longue (maximum 4 000 caractères).'});res.json(buildMissionPlan(mission));}catch(_err){res.status(400).json({error:'Mission invalide.'});}})
 
 function secureBearerMatch(req,secret){
   if(typeof secret!=='string'||secret.length<32)return false;

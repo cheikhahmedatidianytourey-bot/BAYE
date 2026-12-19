@@ -86,11 +86,7 @@ test('G68 queue metadata validation rejects non-allowlisted types and oversized 
 test('G68 queue API fails closed when no queue token is configured', async t => {
   const base = await startGateway(t);
   const statusResponse = await fetch(base + '/api/controlled-task-queue/status');
-  assert.equal(statusResponse.status, 200);
-  const status = await statusResponse.json();
-  assert.equal(status.executionEnabled, false);
-  assert.equal(status.payloadExecution, false);
-  assert.equal(status.workerDispatchEnabled, false);
+  assert.equal(statusResponse.status, 503);
 
   const createResponse = await fetch(base + '/api/controlled-task-queue/tasks', json('POST', {
     taskType: 'dataset-validation',
@@ -169,15 +165,23 @@ test('G68 queue API enforces bearer access and safe lifecycle transitions', asyn
   assert.equal(missingTask.status, 404);
 });
 
-test('G68 execution gate rejects unsafe inputs and never enables execution', async t => {
-  const base = await startGateway(t);
+test('G68 execution gate requires authentication and rejects unsafe inputs', async t => {
+  const token = 'g68-test-only-execution-token-'.padEnd(40, 'x');
+  const base = await startGateway(t, token);
   const endpoint = base + '/api/execution-gate/inspect';
+
+  const unauthorized = await fetch(endpoint, json('POST', {
+    taskType: 'dataset-validation',
+    reference: 'g68:unauthorized',
+    manifest: { version: 1 }
+  }));
+  assert.equal(unauthorized.status, 401);
 
   const valid = await fetch(endpoint, json('POST', {
     taskType: 'dataset-validation',
     reference: 'g68:canonical-a',
     manifest: { z: 1, a: { second: true, first: 'ok' } }
-  }));
+  }, token));
   assert.equal(valid.status, 200);
   const validBody = await valid.json();
   assert.equal(validBody.status, 'policy-inspected');
@@ -192,7 +196,7 @@ test('G68 execution gate rejects unsafe inputs and never enables execution', asy
     taskType: 'dataset-validation',
     reference: 'g68:canonical-b',
     manifest: { a: { first: 'ok', second: true }, z: 1 }
-  }));
+  }, token));
   assert.equal(reordered.status, 200);
   const reorderedBody = await reordered.json();
   assert.equal(reorderedBody.receipt.manifestDigest, validBody.receipt.manifestDigest);
@@ -201,20 +205,20 @@ test('G68 execution gate rejects unsafe inputs and never enables execution', asy
     taskType: 'shell',
     reference: 'g68:unsafe',
     manifest: { command: 'echo unsafe' }
-  }));
+  }, token));
   assert.equal(unsafeType.status, 422);
 
   const missingManifest = await fetch(endpoint, json('POST', {
     taskType: 'dataset-validation',
     reference: 'g68:missing-manifest'
-  }));
+  }, token));
   assert.equal(missingManifest.status, 422);
 
   const oversizedManifest = await fetch(endpoint, json('POST', {
     taskType: 'dataset-validation',
     reference: 'g68:oversized',
     manifest: { content: 'x'.repeat(9000) }
-  }));
+  }, token));
   assert.equal(oversizedManifest.status, 422);
 
   const deeplyNested = {};
@@ -227,9 +231,9 @@ test('G68 execution gate rejects unsafe inputs and never enables execution', asy
     taskType: 'dataset-validation',
     reference: 'g68:depth-limit',
     manifest: deeplyNested
-  }));
+  }, token));
   assert.equal(depthLimit.status, 422);
 
-  const invalidShape = await fetch(endpoint, json('POST', []));
+  const invalidShape = await fetch(endpoint, json('POST', [], token));
   assert.equal(invalidShape.status, 400);
 });

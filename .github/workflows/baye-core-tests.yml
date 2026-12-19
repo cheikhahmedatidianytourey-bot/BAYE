@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feature/g61-evidence-grounded-quality]
   workflow_dispatch:
 
 jobs:

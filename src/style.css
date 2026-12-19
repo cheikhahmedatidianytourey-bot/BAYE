@@ -92,3 +92,14 @@ body{background:radial-gradient(ellipse at 78% -10%,#173d62 0,transparent 38%),r
 .voiceSettings .autoRead{display:flex;align-items:center;gap:6px;margin-left:auto}
 .voiceSettings input{accent-color:#75d9c1}
 @media(max-width:740px){.voiceSettings{margin:0 8px 8px;gap:7px}.voiceSettings .autoRead{margin-left:0;width:100%}.voiceSettings select{flex:1;min-width:130px}}
+
+
+/* BAYE Plus — menu de création dans Conversation */
+.bayePlus{position:relative;flex:0 0 36px;align-self:flex-end}
+.bayePlusTrigger{width:36px;height:36px;border:1px solid #3c7587;border-radius:12px;background:#142f40;color:#a8efff;display:grid;place-items:center;font-size:20px}
+.bayePlusMenu{position:absolute;z-index:30;left:0;bottom:46px;width:min(290px,calc(100vw - 40px));padding:12px;border:1px solid #3c7587;border-radius:15px;background:#102334;box-shadow:0 16px 42px #0009;color:#eaf7fb}
+.bayePlusHeading{display:flex;align-items:center;justify-content:space-between;padding:4px 5px 10px;border-bottom:1px solid #385a68}
+.bayePlusHeading>span{font-weight:800;letter-spacing:.8px}.bayePlusHeading b{color:#8cddff}.bayePlusHeading small{font-size:8px;letter-spacing:1px;color:#8daab8}
+.bayePlusMenu>button,.bayePlusSoon{display:flex;align-items:center;gap:10px;width:100%;padding:10px 6px;border:0;border-radius:9px;background:transparent;color:inherit;text-align:left}
+.bayePlusMenu>button{cursor:pointer}.bayePlusMenu>button:hover{background:#1b3b50}.bayePlusIcon,.bayePlusSoon>span:first-child{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#1d455d;color:#a8efff}
+.bayePlusMenu button span:nth-child(2),.bayePlusSoon>span:nth-child(2){display:grid;gap:3px;flex:1}.bayePlusMenu b,.bayePlusSoon b{font-size:11px}.bayePlusMenu small,.bayePlusSoon small{font-size:9px;color:#9bb1bf}.bayePlusMenu i{font-style:normal;color:#8cddff}.bayePlusMenu>p{margin:6px 5px 2px;color:#829ba9;font-size:8px;line-height:1.5}

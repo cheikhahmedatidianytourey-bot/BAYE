@@ -1,7 +1,7 @@
 name: BAYE CI
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/g61-evidence-grounded-quality]
   push:
     branches: [baye-global-intelligence-core]
 permissions:

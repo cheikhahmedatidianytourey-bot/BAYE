@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - baye-v6-phase-f-multi-tenant-isolation
+      - feature/g61-evidence-grounded-quality
 
 jobs:
   verify:

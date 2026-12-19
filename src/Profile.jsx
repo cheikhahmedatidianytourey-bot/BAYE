@@ -18,10 +18,10 @@ export default function Profile({api}){
   const response=await fetch(api+'/api/accounts/me',{headers:{Authorization:'Bearer '+token}});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Session invalide.');
-  setAccount(data.account);
   const usageResponse=await fetch(api+'/api/subscription-usage',{headers:{Authorization:'Bearer '+token}});
   const usageData=await usageResponse.json().catch(()=>({}));
   if(!usageResponse.ok)throw new Error(usageData.error||'Lecture des quotas indisponible.');
+  setAccount(data.account);
   setUsage(usageData);
  },[api]);
 
@@ -57,6 +57,7 @@ export default function Profile({api}){
   const token=window.sessionStorage.getItem(TOKEN_KEY);
   setBusy(true);setError('');
   try{if(token)await fetch(api+'/api/accounts/logout',{method:'POST',headers:{Authorization:'Bearer '+token}})}
+  catch{setNotice('Session locale fermée. La révocation serveur n’a pas pu être confirmée.')}
   finally{window.sessionStorage.removeItem(TOKEN_KEY);setAccount(null);setUsage(null);setBusy(false);setNotice('Vous êtes déconnecté.')}
  }
 

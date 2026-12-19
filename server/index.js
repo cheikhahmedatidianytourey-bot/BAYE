@@ -1,4 +1,5 @@
-import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage } from './subscription-policy.js';
+import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSCRIPTION_PLANS } from './subscription-policy.js';
+import { createAccountQuotaStore } from './account-quota-store.js';
 import { OWNER_PERMISSIONS } from './owner-access.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
@@ -118,6 +119,26 @@ const ownerAdminPool = process.env.DATABASE_URL
   ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 })
   : null;
 const ownerAdminStore = ownerAdminPool ? createOwnerAdminStore({ pool: ownerAdminPool }) : null;
+const accountQuotaStore = ownerAdminPool ? createAccountQuotaStore({ pool: ownerAdminPool }) : null;
+function accountBearer(req) {
+  const value = req.get('authorization') || '';
+  const match = /^Bearer ([^\\s]+)$/.exec(value);
+  return match ? match[1] : null;
+}
+async function authenticateAccount(req, res, next) {
+  if (!accountQuotaStore) return res.status(503).json({ error: 'Les comptes BAYE ne sont pas configurés.' });
+  const token = accountBearer(req);
+  if (!token) return res.status(401).json({ error: 'Connexion requise.' });
+  try {
+    const account = await accountQuotaStore.authenticate(token);
+    if (!account) return res.status(401).json({ error: 'Session invalide ou expirée.' });
+    req.bayeAccount = account;
+    req.bayeAccountToken = token;
+    return next();
+  } catch {
+    return res.status(503).json({ error: 'Authentification momentanément indisponible.' });
+  }
+}
 const authenticateBayeAdmin = ownerAdminStore
   ? createOwnerAdminAuthenticator({ store: ownerAdminStore })
   : (_req,res) => res.status(503).json({ error: 'Persistent admin storage is not configured.' });
@@ -243,9 +264,48 @@ app.get('/api/monitor/check', async (req,res)=>{
   catch(_err){ res.status(500).json({error:'Monitoring check failed'}); }
 });
 
-app.get('/api/subscription-plans', (_req,res)=>res.json({plans:publicPlanCatalog(),billing:'disabled',enforcement:'free-tier-limited',note:'Free quotas are temporarily keyed to the server IP and held in memory; this is not durable account-based billing.'}));
-app.get('/api/subscription-usage',(req,res)=>res.json(quotaUsage(req.ip)));
-function enforceFreeQuota(type){return (req,res,next)=>{const quotaType=typeof type==='function'?type(req):type;const identity=req.ip;const result=consumeFreeQuota(identity,quotaType);if(!result.allowed)return res.status(429).json({error:result.reason==='feature_not_included'?'Cette fonctionnalité est réservée aux abonnements payants.':'Quota gratuit atteint. Abonnez-vous pour continuer.',quota:result});let refunded=false;const refund=()=>{if(!refunded){refunded=true;refundFreeQuota(identity,quotaType);}};res.once('finish',()=>{if(res.statusCode<200||res.statusCode>=300)refund();});/* Keep the reservation if the client disconnects: upstream work may already have incurred cost. */req.quota=result;next();};}
+app.get('/api/subscription-plans', (_req,res)=>res.json({plans:publicPlanCatalog(),billing:'disabled',accountQuotas:accountQuotaStore?'available':'database_not_configured',note:'Paid checkout remains disabled until verified payment providers are configured.'}));
+app.post('/api/accounts/register', async (req,res)=>{
+  if(!accountQuotaStore)return res.status(503).json({error:'Les comptes BAYE ne sont pas configurés.'});
+  try { const account=await accountQuotaStore.register(req.body?.email,req.body?.password); return res.status(201).json({account:{id:account.id,email:account.email,plan:account.plan_id,createdAt:account.created_at}}); }
+  catch(error){ return res.status(error.status||500).json({error:error.status?error.message:'Création du compte impossible.'}); }
+});
+app.post('/api/accounts/login', async (req,res)=>{
+  if(!accountQuotaStore)return res.status(503).json({error:'Les comptes BAYE ne sont pas configurés.'});
+  try { return res.json(await accountQuotaStore.login(req.body?.email,req.body?.password)); }
+  catch(error){ return res.status(error.status||500).json({error:error.status?error.message:'Connexion impossible.'}); }
+});
+app.get('/api/accounts/me', authenticateAccount, (req,res)=>res.json({account:{id:req.bayeAccount.id,email:req.bayeAccount.email,plan:req.bayeAccount.plan_id}}));
+app.post('/api/accounts/logout', authenticateAccount, async (req,res)=>{
+  try { await accountQuotaStore.logout(req.bayeAccountToken); return res.json({loggedOut:true}); }
+  catch { return res.status(503).json({error:'Déconnexion impossible.'}); }
+});
+app.get('/api/subscription-usage', async (req,res)=>{
+  const token=accountBearer(req);
+  if(token)return authenticateAccount(req,res,async()=>{try{return res.json(await accountQuotaStore.usage(req.bayeAccount,SUBSCRIPTION_PLANS[req.bayeAccount.plan_id]?.quotas||SUBSCRIPTION_PLANS.free.quotas));}catch{return res.status(503).json({error:'Usage indisponible.'});}});
+  return res.json(quotaUsage(req.ip));
+});
+function enforceFreeQuota(type){return async(req,res,next)=>{
+  const quotaType=typeof type==='function'?type(req):type;
+  const token=accountBearer(req);
+  if(token)return authenticateAccount(req,res,async()=>{
+    const plan=SUBSCRIPTION_PLANS[req.bayeAccount.plan_id]||SUBSCRIPTION_PLANS.free;
+    try {
+      const result=await accountQuotaStore.consumeQuota(req.bayeAccount,quotaType,plan.quotas);
+      if(!result.allowed)return res.status(429).json({error:result.reason==='feature_not_included'?'Cette fonctionnalité n’est pas incluse dans votre offre.':'Quota mensuel atteint.',quota:result});
+      req.quota=result;
+      return next();
+    } catch { return res.status(503).json({error:'Contrôle du quota indisponible.'}); }
+  });
+  const identity=req.ip;
+  const result=consumeFreeQuota(identity,quotaType);
+  if(!result.allowed)return res.status(429).json({error:result.reason==='feature_not_included'?'Cette fonctionnalité est réservée aux abonnements payants.':'Quota gratuit atteint. Abonnez-vous pour continuer.',quota:result});
+  let refunded=false;
+  const refund=()=>{if(!refunded){refunded=true;refundFreeQuota(identity,quotaType);}};
+  res.once('finish',()=>{if(res.statusCode<200||res.statusCode>=300)refund();});
+  req.quota=result;
+  return next();
+};}
 
 // BAYE Payments: safe public catalog only; checkout and verification stay disabled until a provider is configured.
 app.get('/api/payment-methods', (_req,res)=>res.json({

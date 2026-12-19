@@ -34,7 +34,7 @@ export function createParallelComputeSchedulerRouter({
     next();
   }
 
-  router.get('/resources', (_req, res) => {
+  router.get('/resources', requireToken, (_req, res) => {
     try {
       return res.json(inspectLocalComputeResources());
     } catch (_error) {
@@ -42,7 +42,7 @@ export function createParallelComputeSchedulerRouter({
     }
   });
 
-  router.get('/status', (_req, res) => {
+  router.get('/status', requireToken, (_req, res) => {
     const token = getToken();
     return res.json({
       ...scheduler.status(),

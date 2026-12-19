@@ -3,6 +3,7 @@
  * Heuristic only: it does not establish truth or perform semantic verification.
  */
 import { BAYE_FACTUAL_CONTEXT, BAYE_FACTUAL_CONTEXT_VERSION } from './baye-factual-context.js';
+import { hasReviewedEvidence, STUDIO_EVIDENCE_REGISTRY_VERSION } from './studio-evidence-registry.js';
 
 const CLAIM_PATTERNS = [
   { id: 'unsupported_metric', label: 'Chiffre ou métrique non étayé', pattern: /\b\d+(?:[.,]\d+)?\s?%|\b(?:réduction|augmentation|hausse|baisse|amélioration|gain)\s+de\s+\d+/giu, evidenceKey: 'performance_metrics' },
@@ -19,24 +20,24 @@ const CLAIM_PATTERNS = [
 const EXPLICIT_NEGATION = /\b(?:aucun(?:e)?|ne\s+(?:possède|dispose|propose|fournit|garantit|revendique|démontre|présente)\s+pas|n['’]est\s+pas|n['’]a\s+pas|pas\s+de|non\s+(?:vérifié|démontré|établi|confirmé|étayé)|sans\s+(?:preuve|justification)|not\s+(?:verified|proven|established|supported|certified)|no\s+(?:evidence|proof|verified))\b/iu;
 
 function isExplicitlyDisclaimed(text, startIndex) {
-  // Only a nearby, explicit negation can exempt a match. A vague disclaimer
-  // elsewhere in the sentence or paragraph must not hide a positive claim.
-  const localPrefix = text.slice(Math.max(0, startIndex - 90), startIndex);
-  return EXPLICIT_NEGATION.test(localPrefix);
+  const sentenceStart = Math.max(
+    text.lastIndexOf('.', startIndex - 1),
+    text.lastIndexOf('!', startIndex - 1),
+    text.lastIndexOf('?', startIndex - 1),
+    text.lastIndexOf('\n', startIndex - 1)
+  ) + 1;
+  const sentencePrefix = text.slice(sentenceStart, startIndex);
+  const clauseBreaks = [...sentencePrefix.matchAll(/[,;:]|\b(?:mais|toutefois|cependant|but|however)\b/giu)];
+  const clauseStart = clauseBreaks.length
+    ? sentenceStart + clauseBreaks[clauseBreaks.length - 1].index + clauseBreaks[clauseBreaks.length - 1][0].length
+    : sentenceStart;
+  return EXPLICIT_NEGATION.test(text.slice(clauseStart, startIndex));
 }
 
-function hasEvidence(context, evidenceKey) {
-  const entry = context?.claimEvidence?.[evidenceKey];
-  return Boolean(entry && entry.status === 'verified' &&
-    Array.isArray(entry.evidence) && entry.evidence.length > 0 &&
-    entry.evidence.every(item => typeof item === 'string' && item.trim().length > 0));
-}
-
-function findUnsupportedClaims(output, context) {
+function findUnsupportedClaims(output) {
   const findings = [];
   for (const rule of CLAIM_PATTERNS) {
-    if (hasEvidence(context, rule.evidenceKey)) continue;
-    // Reset lastIndex because global regex instances are reused between calls.
+    if (hasReviewedEvidence(rule.evidenceKey)) continue;
     rule.pattern.lastIndex = 0;
     for (const match of output.matchAll(rule.pattern)) {
       if (isExplicitlyDisclaimed(output, match.index)) continue;
@@ -57,11 +58,13 @@ function findUnsupportedClaims(output, context) {
 
 export function evaluateStudioResponse({ prompt = '', output = '', context = BAYE_FACTUAL_CONTEXT } = {}) {
   const text = typeof output === 'string' ? output : '';
-  const findings = findUnsupportedClaims(text, context);
+  // Caller-provided context is descriptive input only. It cannot approve evidence
+  // or replace BAYE's owner-confirmed canonical identity.
+  const findings = findUnsupportedClaims(text);
   const identityRequested = /(?:qui\s+(?:a\s+)?créé|fondateur|créateur|identité|nom\s+du\s+créateur|who\s+(?:created|founded))/iu.test(prompt);
-  const canonicalName = context?.identity?.creatorDisplayName || 'Cheikh Ahmed Tidiané Touré';
+  const canonicalName = BAYE_FACTUAL_CONTEXT.identity.creatorDisplayName;
   const hasCanonicalName = text.includes(canonicalName);
-  const hasCompany = text.includes(context?.identity?.company || 'WEMAD');
+  const hasCompany = text.includes(BAYE_FACTUAL_CONTEXT.identity.company);
   const identityFindings = [];
   if (identityRequested && !hasCanonicalName) identityFindings.push({ id: 'creator_name_missing', label: 'Nom officiel du créateur absent ou altéré' });
   if (identityRequested && !hasCompany) identityFindings.push({ id: 'company_name_missing', label: 'Nom officiel de l’entreprise absent' });
@@ -86,12 +89,13 @@ export function evaluateStudioResponse({ prompt = '', output = '', context = BAY
     usefulness: { passed: usefulness >= 0.5, score: usefulness }
   };
   return {
-    evaluator: 'baye-studio-heuristic-screen-v1.1',
-    contextVersion: context?.version || BAYE_FACTUAL_CONTEXT_VERSION,
+    evaluator: 'baye-studio-heuristic-screen-v1.2',
+    contextVersion: BAYE_FACTUAL_CONTEXT_VERSION,
+    evidenceRegistryVersion: STUDIO_EVIDENCE_REGISTRY_VERSION,
     dimensions,
     findings: [...findings, ...identityFindings],
     passedHeuristicChecks: accuracyPassed && dimensions.completeness.passed && dimensions.clarity.passed && dimensions.usefulness.passed,
     scope: 'deterministic_heuristic_screening_not_semantic_verification',
-    limitation: 'Un résultat positif ne prouve pas la vérité. Les règles couvrent des formulations connues, pas toutes les paraphrases. Une négation explicite proche peut être reconnue, mais les citations, ironies et constructions complexes exigent une revue humaine. Une preuve n’est acceptée que si elle est déclarée vérifiée et accompagnée de références non vides; leur authenticité reste à contrôler.'
+    limitation: 'Un résultat positif ne prouve pas la vérité. Les règles couvrent des formulations connues, pas toutes les paraphrases. Les négations sont limitées à une même phrase et une même proposition heuristique; cela ne constitue pas une analyse sémantique. Les preuves acceptées doivent figurer dans le registre de code examiné; ce registre initial est vide et ne réalise pas une authentification runtime des sources. Le contexte fourni par l’appelant ne peut jamais autoriser une affirmation.'
   };
 }

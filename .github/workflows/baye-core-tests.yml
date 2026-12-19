@@ -49,5 +49,9 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/030_account_sessions.sql
       - name: Verify account sessions and unique email constraints
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/030_account_sessions.test.sql
+      - name: Apply durable controlled task queue migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/031_durable_controlled_task_queue.sql
+      - name: Verify durable task queue constraints and nonce uniqueness
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/031_durable_controlled_task_queue.test.sql
       - name: Run tests
         run: node --test

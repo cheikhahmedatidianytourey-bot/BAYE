@@ -45,5 +45,9 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/029_owner_control_plane.sql
       - name: Verify OWNER constraints and append-only audit
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/029_owner_control_plane.test.sql
+      - name: Apply isolated account sessions migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/030_account_sessions.sql
+      - name: Verify account sessions and unique email constraints
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/030_account_sessions.test.sql
       - name: Run tests
         run: node --test

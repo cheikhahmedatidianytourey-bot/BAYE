@@ -19,7 +19,26 @@ function canonicalEvent({ taskId, sequence, nonce, stage, note, occurredAt, prev
 function signEvent(secret, event) {
   return crypto.createHmac('sha256', secret).update(canonicalEvent(event), 'utf8').digest('hex');
 }
-function mapTask(row, events = []) {
+function verifyEvents(secret, taskId, events) {
+  let previousHmac = GENESIS;
+  let valid = true;
+  for (let index = 0; index < events.length; index += 1) {
+    const source = events[index];
+    const occurredAt = new Date(source.occurred_at).toISOString();
+    const event = {
+      taskId, sequence: Number(source.sequence), nonce: source.nonce, stage: source.stage,
+      note: source.note, occurredAt, previousHmac: source.previous_hmac,
+    };
+    const expected = signEvent(secret, event);
+    const stored = typeof source.event_hmac === 'string' ? source.event_hmac : '';
+    const matches = /^[a-f0-9]{64}$/.test(stored)
+      && crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(stored, 'hex'));
+    if (Number(source.sequence) !== index + 1 || source.previous_hmac !== previousHmac || !matches) valid = false;
+    previousHmac = stored;
+  }
+  return { verified: valid && events.length > 0, eventCount: events.length, algorithm: 'HMAC-SHA256' };
+}
+function mapTask(row, events = [], secret) {
   if (!row) return null;
   return {
     id: row.id, taskType: row.task_type, reference: row.reference, stage: row.stage,
@@ -29,6 +48,7 @@ function mapTask(row, events = []) {
       at: new Date(event.occurred_at).toISOString(), nonce: event.nonce,
       previousHmac: event.previous_hmac, hmac: event.event_hmac,
     })),
+    integrity: verifyEvents(secret, row.id, events),
     executionEnabled: false, payloadExecution: false,
   };
 }
@@ -86,7 +106,7 @@ export function createDurableControlledTaskQueue({ pool, hmacSecret, clock = () 
         'INSERT INTO baye_controlled_task_events(task_id, sequence, nonce, stage, note, occurred_at, previous_hmac, event_hmac) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
         [id, 1, input.nonce, 'queued', '', now, GENESIS, hmac],
       );
-      return { status: 'queued', task: mapTask({ id, task_type: input.taskType, reference: input.reference.trim(), stage: 'queued', created_at: now, updated_at: now }, [{ sequence: 1, nonce: input.nonce, stage: 'queued', note: '', occurred_at: now, previous_hmac: GENESIS, event_hmac: hmac }]), executionEnabled: false };
+      return { status: 'queued', task: mapTask({ id, task_type: input.taskType, reference: input.reference.trim(), stage: 'queued', created_at: now, updated_at: now }, [{ sequence: 1, nonce: input.nonce, stage: 'queued', note: '', occurred_at: now, previous_hmac: GENESIS, event_hmac: hmac }], hmacSecret), executionEnabled: false };
     });
   }
 
@@ -119,7 +139,7 @@ export function createDurableControlledTaskQueue({ pool, hmacSecret, clock = () 
       );
       const updated = { ...row, stage: input.stage, updated_at: now, event_count: sequence };
       const events = await eventsFor(client, input.id);
-      return { status: 'updated', task: mapTask(updated, events), executionEnabled: false, payloadExecution: false };
+      return { status: 'updated', task: mapTask(updated, events, hmacSecret), executionEnabled: false, payloadExecution: false };
     });
   }
 
@@ -127,7 +147,7 @@ export function createDurableControlledTaskQueue({ pool, hmacSecret, clock = () 
     const result = await pool.query('SELECT id, task_type, reference, stage, created_at, updated_at, event_count FROM baye_controlled_tasks WHERE id = $1', [id]);
     if (!result.rows[0]) return null;
     const events = await pool.query('SELECT sequence, nonce, stage, note, occurred_at, previous_hmac, event_hmac FROM baye_controlled_task_events WHERE task_id = $1 ORDER BY sequence', [id]);
-    return mapTask(result.rows[0], events.rows);
+    return mapTask(result.rows[0], events.rows, hmacSecret);
   }
   async function list(limit = 50) {
     const bounded = Math.max(1, Math.min(100, Number.isInteger(limit) ? limit : 50));

@@ -119,6 +119,19 @@ export function createAccountQuotaStore({ pool } = {}) {
       plan: account.plan_id, usageType: type, limit, used, remaining: Math.max(0, limit - used), period };
   }
 
+  async function releaseQuota(account, type) {
+    if (!account?.id || !TYPES.has(type)) return false;
+    const period = PERIOD();
+    const result = await pool.query(
+      `UPDATE baye_usage_ledger
+       SET used = GREATEST(used - 1, 0), updated_at = NOW()
+       WHERE account_id = $1 AND period_month = $2::date AND usage_type = $3 AND used > 0
+       RETURNING used`,
+      [account.id, period, type],
+    );
+    return result.rows.length > 0;
+  }
+
   async function usage(account, limits) {
     const period = PERIOD();
     const result = await pool.query(
@@ -135,7 +148,7 @@ export function createAccountQuotaStore({ pool } = {}) {
     return { period, plan: account.plan_id, usage };
   }
 
-  return Object.freeze({ register, login, authenticate, logout, consumeQuota, usage });
+  return Object.freeze({ register, login, authenticate, logout, consumeQuota, releaseQuota, usage });
 }
 
 export { hashToken, hashPassword, verifyPassword };

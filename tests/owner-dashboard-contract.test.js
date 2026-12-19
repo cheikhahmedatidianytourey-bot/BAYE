@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const dashboard = await readFile(new URL('../src/OwnerDashboard.jsx', import.meta.url), 'utf8');
+const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const navigation = await readFile(new URL('../src/navigation.js', import.meta.url), 'utf8');
+
+test('OWNER dashboard uses server-authenticated endpoints', () => {
+  assert.match(dashboard, /\/api\/owner\/access/);
+  assert.match(dashboard, /\/api\/owner\/admins/);
+  assert.match(dashboard, /method:\s*'POST'/);
+  assert.match(dashboard, /method:\s*'DELETE'/);
+});
+
+test('OWNER credential is not persisted in browser storage', () => {
+  assert.doesNotMatch(dashboard, /localStorage|sessionStorage/);
+  assert.match(dashboard, /useState\(''\)/);
+  assert.match(dashboard, /Fermer la session/);
+});
+
+test('dashboard does not expose unsupported management actions as active', () => {
+  assert.match(dashboard, /Lecture API dédiée à construire/);
+  assert.match(dashboard, /Aucune action exposée ici/);
+  assert.match(dashboard, /En attente des routes sécurisées/);
+});
+
+test('OWNER dashboard is reachable from the app navigation', () => {
+  assert.match(app, /import OwnerDashboard from '\.\/OwnerDashboard\.jsx'/);
+  assert.match(app, /tab==='OWNER'\?<OwnerDashboard\/>/);
+  assert.match(navigation, /\['OWNER','♛'\]/);
+});

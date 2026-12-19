@@ -122,7 +122,7 @@ const ownerAdminStore = ownerAdminPool ? createOwnerAdminStore({ pool: ownerAdmi
 const accountQuotaStore = ownerAdminPool ? createAccountQuotaStore({ pool: ownerAdminPool }) : null;
 function accountBearer(req) {
   const value = req.get('authorization') || '';
-  const match = /^Bearer ([^\\s]+)$/.exec(value);
+  const match = /^Bearer (\S+)$/.exec(value);
   return match ? match[1] : null;
 }
 async function authenticateAccount(req, res, next) {

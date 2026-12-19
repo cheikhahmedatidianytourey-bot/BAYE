@@ -50,3 +50,18 @@ test('quota rejects unsupported types without touching the database', async () =
   assert.equal(result.reason, 'invalid_input');
   assert.equal(calls, 0);
 });
+
+test('failed account requests can release one consumed quota unit', async () => {
+  let statement = '';
+  let values = [];
+  const store = createAccountQuotaStore({ pool: { query: async (sql, params) => {
+    statement = sql;
+    values = params;
+    return { rows: [{ used: 0 }] };
+  } } });
+  const released = await store.releaseQuota({ id: 'account-id' }, 'image');
+  assert.equal(released, true);
+  assert.match(statement, /GREATEST\(used - 1, 0\)/);
+  assert.match(statement, /used > 0/);
+  assert.deepEqual(values.slice(0, 1), ['account-id']);
+});

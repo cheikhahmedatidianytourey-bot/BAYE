@@ -14,7 +14,7 @@ BEGIN
   VALUES (v_task_id,'dataset-validation','sql-test:1','queued',NOW(),NOW(),1);
 
   INSERT INTO baye_controlled_task_events(task_id,sequence,nonce,stage,note,occurred_at,previous_hmac,event_hmac)
-  VALUES (task_id,1,'sql_nonce_test_0001','queued','',NOW(),repeat('0',64),repeat('b',64));
+  VALUES (v_task_id,1,'sql_nonce_test_0001','queued','',NOW(),repeat('0',64),repeat('b',64));
 
   IF NOT EXISTS (SELECT 1 FROM baye_controlled_task_events WHERE task_id=v_task_id AND sequence=1) THEN
     RAISE EXCEPTION 'durable task event was not stored';

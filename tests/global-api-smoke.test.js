@@ -28,7 +28,9 @@ test('gateway starts and exposes G62-G66 routes with safe defaults',async t=>{
  assert.equal(ready,true,'Gateway did not become healthy: '+String(lastError));
  const get=async path=>{const response=await apiFetch(base+path);assert.equal(response.status,200,path);return response.json();};
  assert.equal((await get('/api/compute-worker/status')).executionEnabled,false);
- assert.equal((await get('/api/controlled-task-queue/status')).payloadExecution,false);
+ const queueStatus=await apiFetch(base+'/api/controlled-task-queue/status');
+ assert.equal(queueStatus.status,503,'Durable queue must fail closed without PostgreSQL migration 031 and HMAC secret');
+ assert.match((await queueStatus.json()).error,/PostgreSQL.*migration 031.*secret HMAC/);
  assert.equal((await get('/api/execution-gate/status')).executionEnabled,false);
  const readiness=await get('/api/release-readiness');
  assert.equal(readiness.releaseReady,false);

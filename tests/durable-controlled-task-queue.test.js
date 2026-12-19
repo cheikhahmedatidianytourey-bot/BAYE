@@ -35,7 +35,7 @@ test('persists allowlisted metadata with a chained HMAC receipt', async () => {
   const pool=fakePool(), queue=createDurableControlledTaskQueue({pool,hmacSecret:secret,idFactory:()=>crypto.randomUUID()});
   const r=await queue.enqueue({taskType:'dataset-validation',reference:'receipt:1',nonce:nonce()});
   assert.equal(r.status,'queued'); assert.equal(r.task.events.length,1);
-  assert.match(r.task.events[0].hmac,/^[a-f0-9]{64}$/); assert.equal(r.executionEnabled,false);
+  assert.match(r.task.events[0].hmac,/^[a-f0-9]{64}$/); assert.equal(r.task.integrity.verified,true); assert.equal(r.executionEnabled,false);
 });
 test('rejects unsupported task types and malformed nonces', async () => {
   const queue=createDurableControlledTaskQueue({pool:fakePool(),hmacSecret:secret});
@@ -48,7 +48,7 @@ test('nonce cannot be reused and transitions append chained events', async () =>
   assert.equal((await queue.enqueue({taskType:'model-evaluation-plan',reference:'run:2',nonce:n})).status,'conflict');
   const changed=await queue.transition({id:created.task.id,stage:'review-pending',nonce:nonce()});
   assert.equal(changed.status,'updated'); assert.equal(changed.task.events.length,2);
-  assert.equal(changed.task.events[1].previousHmac,changed.task.events[0].hmac);
+  assert.equal(changed.task.events[1].previousHmac,changed.task.events[0].hmac); assert.equal(changed.task.integrity.verified,true);
 });
 test('terminal transitions and blocked reason are enforced', async () => {
   const queue=createDurableControlledTaskQueue({pool:fakePool(),hmacSecret:secret});

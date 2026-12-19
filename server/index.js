@@ -75,9 +75,7 @@ app.post('/api/quantum/circuits/validate',generationLimiter,(req,res)=>{const re
 app.get('/api/compute-worker/status',requireTaskQueueToken,(_req,res)=>res.json(getComputeWorkerStatus()));
 app.post('/api/compute-worker/resources/inspect',requireTaskQueueToken,(req,res)=>{const result=inspectComputeResources(req.body);if(result.status==='rejected')return res.status(400).json(result);res.json(result);});
 app.post('/api/compute-worker/dispatch/plan',requireTaskQueueToken,(req,res)=>{const result=planComputeDispatch(req.body);if(result.status==='rejected')return res.status(400).json(result);res.json(result);});
-const durableTaskQueue = ownerAdminPool && typeof process.env.BAYE_TASK_QUEUE_HMAC_SECRET==='string' && Buffer.byteLength(process.env.BAYE_TASK_QUEUE_HMAC_SECRET,'utf8')>=32
-  ? createDurableControlledTaskQueue({pool:ownerAdminPool,hmacSecret:process.env.BAYE_TASK_QUEUE_HMAC_SECRET})
-  : null;
+let durableTaskQueue = null;
 function requireDurableTaskQueue(_req,res,next){if(!durableTaskQueue)return res.status(503).json({error:'La file durable BAYE nécessite PostgreSQL, la migration 031 et un secret HMAC de 32 octets minimum.'});return next();}
 app.get('/api/controlled-task-queue/status',requireTaskQueueToken,requireDurableTaskQueue,async(_req,res)=>{try{res.json(await durableTaskQueue.status());}catch(err){console.error('BAYE durable task queue status failed',err?.message||err);res.status(503).json({error:'File durable momentanément indisponible.'});}});
 app.post('/api/controlled-task-queue/tasks',requireTaskQueueToken,requireDurableTaskQueue,generationLimiter,async(req,res)=>{try{const result=await durableTaskQueue.enqueue(req.body);if(result.status==='rejected')return res.status(400).json(result);if(result.status==='conflict')return res.status(409).json(result);res.status(201).json(result);}catch(err){console.error('BAYE durable task enqueue failed',err?.message||err);res.status(503).json({error:'Enregistrement durable indisponible.'});}});
@@ -124,6 +122,9 @@ const ownerAdminPool = process.env.DATABASE_URL
   : null;
 const ownerAdminStore = ownerAdminPool ? createOwnerAdminStore({ pool: ownerAdminPool }) : null;
 const accountQuotaStore = ownerAdminPool ? createAccountQuotaStore({ pool: ownerAdminPool }) : null;
+durableTaskQueue = ownerAdminPool && typeof process.env.BAYE_TASK_QUEUE_HMAC_SECRET==='string' && Buffer.byteLength(process.env.BAYE_TASK_QUEUE_HMAC_SECRET,'utf8')>=32
+  ? createDurableControlledTaskQueue({pool:ownerAdminPool,hmacSecret:process.env.BAYE_TASK_QUEUE_HMAC_SECRET})
+  : null;
 function accountBearer(req) {
   const value = req.get('authorization') || '';
   const match = /^Bearer (\S+)$/.exec(value);

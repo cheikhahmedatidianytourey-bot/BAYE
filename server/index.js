@@ -297,7 +297,7 @@ function enforceFreeQuota(type){return async(req,res,next)=>{
       const refund=()=>{
         if(refunded)return;
         refunded=true;
-        accountQuotaStore.releaseQuota(req.bayeAccount,quotaType)
+        accountQuotaStore.releaseQuota(req.bayeAccount,quotaType,req.quota?.period)
           .catch(error=>console.error('BAYE account quota refund failed',error?.message||error));
       };
       res.once('finish',()=>{if(res.statusCode<200||res.statusCode>=300)refund();});

@@ -364,7 +364,7 @@ app.get('/api/payment-verification/status', (_req,res)=>res.json({
 }));
 
 
-app.use('/api/academy', createAcademyRouter({ callAI }));
+app.use('/api/academy', createAcademyRouter({ callAI, callGiguk: runGiguk }));
 
 function sendAIProviderError(res, error) {
   if (!(error instanceof AIProviderError)) return false;
@@ -388,18 +388,35 @@ app.post('/api/projects/generate', generationLimiter, enforceFreeQuota('text'), 
   try{
     const checked=validateAppBuilderPrompt(req.body?.prompt);
     if(!checked.valid)return res.status(400).json({error:checked.reason,limit:checked.limit||null});
-    const key=process.env.AI_API_KEY;
-    if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
-    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
-    const model=process.env.AI_MODEL||'gpt-4o-mini';
-    const generated=await callAI({key,endpoint,model,messages:[
-      {role:'system',content:buildAppBuilderInstruction()},
-      {role:'user',content:checked.prompt}
-    ],max_tokens:7000,temperature:0.25});
+    let generated;
+    let model='GIGUÉK V044';
+    if(process.env.BAYE_GIGUK_ENABLED==='true'){
+      const gigukResult=await runGiguk({
+        goal:buildAppBuilderInstruction()+'\n\nDEMANDE UTILISATEUR :\n'+checked.prompt,
+        taskType:'code',
+        outputFormat:'json',
+        module:'builder'
+      });
+      generated={piece:gigukResult.output,model:gigukResult.engine||gigukResult.core||model,providerId:'giguk',journal:gigukResult.journal};
+    }else{
+      const key=process.env.AI_API_KEY;
+      if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
+      const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
+      model=process.env.AI_MODEL||'gpt-4o-mini';
+      generated=await callAI({key,endpoint,model,messages:[
+        {role:'system',content:buildAppBuilderInstruction()},
+        {role:'user',content:checked.prompt}
+      ],max_tokens:7000,temperature:0.25});
+    }
     const result=parseGeneratedProject(generated.piece);
     if(!result.passed)return res.status(502).json({error:'Manifest d’application invalide. Réessaie avec une demande plus précise.',validation:result});
-    res.json({...result,model:generated.model||model,provider:generated.providerId||'primary'});
-  }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE app builder error',err);res.status(502).json({error:'BAYE Builder n’a pas pu générer le projet.'});}
+    res.json({...result,model:generated.model||model,provider:generated.providerId||'primary',...(generated.journal?{journal:generated.journal}:{})});
+  }catch(err){
+    if(sendAIProviderError(res,err))return;
+    if(typeof err?.code==='string'&&err.code.startsWith('GIGUK_'))return res.status(Number.isInteger(err.status)?err.status:502).json({code:err.code,error:err.message||'GIGUÉK Builder n’a pas pu générer le projet.'});
+    console.error('BAYE app builder error',err);
+    res.status(502).json({error:'BAYE Builder n’a pas pu générer le projet.'});
+  }
 });
 
 // AppBuilder build test: static preflight by default; opt-in isolated sandbox execution only.
@@ -422,11 +439,43 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
   try{
     const checked=validateChatMessages(req.body?.messages);
     if(!checked.valid)return res.status(400).json({error:checked.reason});
+    const lastUser=checked.messages.at(-1);
+    if (process.env.BAYE_GIGUK_ENABLED === 'true') {
+      try {
+        const conversationGoal = [
+          'Tu es BAYE Conversation. Réponds au dernier message utilisateur en tenant compte de l’historique fourni. Réponds dans la langue de l’utilisateur. N’invente aucune mémoire ni action externe.',
+          ...checked.messages.map(message => (message.role === 'user' ? 'UTILISATEUR' : 'BAYE') + ': ' + message.content)
+        ].join('\n\n');
+        const gigukResult = await runGiguk({
+          goal: conversationGoal,
+          taskType: 'general',
+          outputFormat: 'text',
+          module: 'conversation'
+        });
+        const verification = verifyTextOutput(gigukResult.output, { label: 'giguk_chat_response', maxLength: 50000 });
+        if (!verification.passed) return res.status(502).json({ error: 'GIGUÉK Conversation a produit une réponse invalide. Réessaie.' });
+        const qualityEvaluation = evaluateStudioResponse({ prompt: lastUser.content, output: gigukResult.output, context: getBayeFactualContext() });
+        return res.json({
+          result: gigukResult.output,
+          model: gigukResult.engine || gigukResult.core,
+          provider: 'giguk',
+          conversation: { scope: 'current-session', messagesAccepted: checked.messages.length },
+          journal: gigukResult.journal,
+          verification: { passed: true, scope: 'structural_only', checks: verification.checks },
+          qualityEvaluation
+        });
+      } catch (err) {
+        const status = Number.isInteger(err?.status) ? err.status : 502;
+        return res.status(status).json({
+          code: typeof err?.code === 'string' ? err.code : 'GIGUK_CONVERSATION_ERROR',
+          error: err?.message || 'GIGUÉK Conversation n’a pas pu répondre.'
+        });
+      }
+    }
     const key=process.env.AI_API_KEY;
     if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
     const model=process.env.AI_MODEL||'gpt-4o-mini';
-    const lastUser=checked.messages.filter(message=>message.role==='user').at(-1);
     const instruction=buildStudioInstruction({kind:'Conversation',prompt:lastUser.content,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true}});
     const response=await callAI({key,endpoint,model,messages:[
       {role:'system',content:buildBayeCorePrompt('Conversation')+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
@@ -453,7 +502,7 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
           : /analys|research|recherche/.test(normalizedKind) ? 'analysis'
           : /plan|stratég|strategie/.test(normalizedKind) ? 'plan'
           : 'general';
-        const gigukResult = await runGiguk({ goal: prompt, taskType, outputFormat: 'text' });
+        const gigukResult = await runGiguk({ goal: routed.systemPrompt + '\n\nDEMANDE UTILISATEUR :\n' + prompt, taskType, outputFormat: 'text', module: 'studio' });
         const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
         if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
         const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });
@@ -507,7 +556,8 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
         const planResult = await runGiguk({
           goal: 'Transforme cet objectif en un plan bref de 3 à 5 étapes réalisables en génération de texte uniquement. Ne planifie aucune action externe, aucun achat, aucune publication, aucune modification de compte ni commande système. Objectif : ' + prompt,
           taskType: 'plan',
-          outputFormat: 'text'
+          outputFormat: 'text',
+          module: 'agent'
         });
         const planVerification = verifyTextOutput(planResult.output, { label: 'giguk_agent_plan', maxLength: 3000 });
         if (!planVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un plan invalide. Réessaie.' });
@@ -520,7 +570,8 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
         const finalResult = await runGiguk({
           goal: 'Objectif : ' + prompt + '\nPlan préparé :\n' + planResult.output + '\nRéalise ce plan en texte. Vérifie les erreurs, omissions, contradictions et affirmations incertaines. Ne prétends pas avoir réalisé d’action externe ni consulté des sources.',
           taskType,
-          outputFormat: 'text'
+          outputFormat: 'text',
+          module: 'agent'
         });
         const outputVerification = verifyTextOutput(finalResult.output, { label: 'giguk_agent_result', maxLength: 100000 });
         if (!outputVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un résultat invalide. Réessaie.' });

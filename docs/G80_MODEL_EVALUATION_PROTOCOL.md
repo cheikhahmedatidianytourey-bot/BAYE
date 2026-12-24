@@ -27,7 +27,7 @@ Préparer deux fichiers locaux distincts :
 - `training.txt` : exemples autorisés pour l'entraînement ;
 - `held-out.txt` : exemples séparés, jamais utilisés pour entraîner ou choisir les paramètres.
 
-Les fichiers doivent contenir entre 2 et 10 000 octets UTF-8 chacun. Le modèle G79 applique aussi son budget d'entraînement de 20 000 mises à jour ; une combinaison corpus/époques dépassant ce budget est refusée.
+Les fichiers doivent contenir entre 2 et 10 000 octets UTF-8 valides chacun. La lecture est plafonnée à 10 001 octets ; le CLI rejette les fichiers trop grands, modifiés pendant la lecture ou contenant une séquence UTF-8 invalide. Le modèle G79 applique aussi son budget d'entraînement de 20 000 mises à jour ; une combinaison corpus/époques dépassant ce budget est refusée.
 
 N'utiliser que des textes détenus ou explicitement autorisés. Exclure les données personnelles, conversations privées, secrets, identifiants, contenus sous licence incertaine et données confidentielles. Ne pas placer de corpus dans Git, une PR, un ticket ou les journaux CI. Le script n'affiche pas le contenu et ne l'enregistre pas, mais l'opérateur reste responsable de ses fichiers et de son terminal.
 

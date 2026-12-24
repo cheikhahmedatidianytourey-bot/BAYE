@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+import { stat, readFile } from 'node:fs/promises';
+import { createMicroModel, trainMicroModel, evaluateMicroModel, generateMicroText } from '../ai/owned-micro-rnn.js';
+
+const MAX_CORPUS_BYTES = 10_000;
+const GENERATION_RUNS = 5;
+const GENERATED_BYTES = 64;
+const [trainingPath, validationPath, epochsText = '2', seedText = '20261224'] = process.argv.slice(2);
+
+function elapsedMs(start) {
+  return Number(process.hrtime.bigint() - start) / 1_000_000;
+}
+
+function cpuMs(start) {
+  const usage = process.cpuUsage(start);
+  return (usage.user + usage.system) / 1000;
+}
+
+function percentile(values, fraction) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)];
+}
+
+async function readBoundedCorpus(filePath, label) {
+  const info = await stat(filePath);
+  if (!info.isFile() || info.size < 2 || info.size > MAX_CORPUS_BYTES) {
+    throw new RangeError(label + ' corpus file must be a regular file between 2 and ' + MAX_CORPUS_BYTES + ' bytes');
+  }
+  const content = await readFile(filePath, 'utf8');
+  const actualBytes = Buffer.byteLength(content, 'utf8');
+  if (actualBytes < 2 || actualBytes > MAX_CORPUS_BYTES) {
+    throw new RangeError(label + ' corpus must contain 2 to ' + MAX_CORPUS_BYTES + ' UTF-8 bytes');
+  }
+  return { content, bytes: actualBytes };
+}
+
+if (!trainingPath || !validationPath) {
+  process.stderr.write('Usage: node server/scripts/benchmark-owned-micro-model.js <training-corpus.txt> <held-out-corpus.txt> [epochs=2] [seed=20261224]\\n');
+  process.exitCode = 2;
+} else {
+  try {
+    const [trainingCorpus, validationCorpus] = await Promise.all([
+      readBoundedCorpus(trainingPath, 'Training'),
+      readBoundedCorpus(validationPath, 'Held-out'),
+    ]);
+    if (trainingCorpus.content === validationCorpus.content) {
+      throw new Error('Training and held-out corpora must not be identical');
+    }
+
+    const epochs = Number(epochsText);
+    const seed = Number(seedText);
+    const model = createMicroModel({ hiddenSize: 12, seed });
+    const memoryBefore = process.memoryUsage();
+
+    const trainingCpuStart = process.cpuUsage();
+    const trainingStart = process.hrtime.bigint();
+    const training = trainMicroModel(model, trainingCorpus.content, {
+      epochs,
+      learningRate: 0.08,
+      sequenceLength: 32,
+    });
+    const trainingWallMs = elapsedMs(trainingStart);
+    const trainingCpuMs = cpuMs(trainingCpuStart);
+
+    const evaluationCpuStart = process.cpuUsage();
+    const evaluationStart = process.hrtime.bigint();
+    const trainingEvaluation = evaluateMicroModel(model, trainingCorpus.content, { sequenceLength: 32 });
+    const heldOutEvaluation = evaluateMicroModel(model, validationCorpus.content, { sequenceLength: 32 });
+    const evaluationWallMs = elapsedMs(evaluationStart);
+    const evaluationCpuMs = cpuMs(evaluationCpuStart);
+
+    const generationLatenciesMs = [];
+    let referenceOutput = null;
+    let deterministicWithinRun = true;
+    for (let index = 0; index < GENERATION_RUNS; index += 1) {
+      const generationStart = process.hrtime.bigint();
+      const generated = generateMicroText(model, {
+        maxNewBytes: GENERATED_BYTES,
+        seed,
+        temperature: 0.8,
+      });
+      generationLatenciesMs.push(elapsedMs(generationStart));
+      if (referenceOutput === null) referenceOutput = generated;
+      else if (generated !== referenceOutput) deterministicWithinRun = false;
+    }
+
+    const memoryAfter = process.memoryUsage();
+    const sortedGeneration = [...generationLatenciesMs].sort((a, b) => a - b);
+    const report = {
+      schema: 'baye.g80.micro-model-benchmark.v1',
+      model: {
+        architecture: 'byte-level-vanilla-rnn',
+        hiddenSize: model.hiddenSize,
+        vocabularyBytes: model.vocabSize,
+        seed: model.seed,
+        epochs: training.epochs,
+        learningRate: training.learningRate,
+        sequenceLength: training.sequenceLength,
+      },
+      corpora: {
+        trainingBytes: trainingCorpus.bytes,
+        heldOutBytes: validationCorpus.bytes,
+        exactContentsDiffer: true,
+        heldOutCorpusUsedForTraining: false,
+      },
+      learning: {
+        trainingInitialLossNatsPerByte: training.initialLoss,
+        trainingFinalLossNatsPerByte: training.finalLoss,
+        trainingTokensProcessed: training.tokensProcessed,
+        trainingEvaluation,
+        heldOutEvaluation,
+      },
+      performance: {
+        trainingWallMs,
+        trainingCpuMs,
+        evaluationWallMs,
+        evaluationCpuMs,
+        generationRuns: GENERATION_RUNS,
+        generatedBytesPerRun: GENERATED_BYTES,
+        generationMedianMs: percentile(sortedGeneration, 0.5),
+        generationP95Ms: percentile(sortedGeneration, 0.95),
+        generationTimesMs: generationLatenciesMs,
+        deterministicWithinRun,
+      },
+      resources: {
+        rssBeforeBytes: memoryBefore.rss,
+        rssAfterBytes: memoryAfter.rss,
+        rssDeltaBytes: memoryAfter.rss - memoryBefore.rss,
+        heapUsedBeforeBytes: memoryBefore.heapUsed,
+        heapUsedAfterBytes: memoryAfter.heapUsed,
+        heapUsedDeltaBytes: memoryAfter.heapUsed - memoryBefore.heapUsed,
+      },
+      qualification: {
+        status: 'experimental_only',
+        generatedOutput: 'printable ASCII only',
+        multilingual: 'not qualified',
+        hardwareMetrics: 'observational; compare only on the same device and runtime',
+        corpusPolicy: 'caller-supplied local corpora only; no corpus content is printed or saved',
+      },
+    };
+    process.stdout.write(JSON.stringify(report, null, 2) + '\\n');
+  } catch (error) {
+    process.stderr.write('BAYE G80 benchmark failed: ' + error.message + '\\n');
+    process.exitCode = 1;
+  }
+}

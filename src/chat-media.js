@@ -76,7 +76,8 @@ async function prepareVideo(file) {
     if (video.duration > CHAT_MEDIA_LIMITS.videoDurationSeconds) {
       throw new Error('Pour cette première version, la vidéo doit durer au maximum 90 secondes.');
     }
-    const times = [0.08, 0.36, 0.64, 0.92].map(ratio => Math.min(video.duration - 0.03, Math.max(0, video.duration * ratio)));
+    const frameRatios = [0.08, 0.36, 0.64, 0.92].slice(0, CHAT_MEDIA_LIMITS.videoFrames);
+    const times = frameRatios.map(ratio => Math.min(video.duration - 0.03, Math.max(0, video.duration * ratio)));
     const frames = [];
     for (const time of [...new Set(times)]) {
       await seekVideo(video, time);

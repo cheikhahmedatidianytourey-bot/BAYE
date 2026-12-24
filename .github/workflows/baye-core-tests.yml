@@ -57,5 +57,9 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/032_media_job_ownership.sql
       - name: Verify media job ownership and provider request uniqueness
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/032_media_job_ownership.test.sql
+      - name: Apply Motion idempotency migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/033_media_job_idempotency.sql
+      - name: Verify Motion idempotency schema
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/033_media_job_idempotency.test.sql
       - name: Run tests
         run: node --test

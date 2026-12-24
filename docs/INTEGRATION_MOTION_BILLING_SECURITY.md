@@ -24,6 +24,7 @@ Statuts utilisés :
 - La consultation du statut vérifie l'appartenance du job au compte authentifié avant toute interrogation distante.
 - Un job sans identifiant fournisseur retourne son état local, y compris `unknown`, sans appel fournisseur. Cette lecture locale reste disponible même si la clé fal.ai n'est pas configurée.
 - Un job avec identifiant fournisseur nécessite la configuration fal.ai pour consulter son état distant.
+- Un état de file fal `COMPLETED` ne suffit pas à prouver le succès : fal utilise aussi cet état pour les exécutions échouées ou annulées. BAYE ne passe le job à `completed` qu'après récupération HTTP réussie du résultat. Si le résultat ne peut pas être récupéré, BAYE conserve un état prudent `unknown` (sauf état terminal déjà établi) et ne présente pas la vidéo comme disponible.
 - `GET /api/media/jobs` retourne uniquement les tâches du compte authentifié, les plus récentes d'abord, avec une limite bornée de 1 à 50 et sans exposer l'identifiant fournisseur.
 - L'interface « Historique des tâches vidéo » permet de recharger et sélectionner les tâches; elle ne soumet aucune génération automatiquement.
 
@@ -50,7 +51,7 @@ La migration `033_media_job_idempotency.sql` ajoute une clé d'idempotence par c
 - Le remboursement utilise `period_month` enregistré lors de la réservation, et non un recalcul à partir de `created_at`; les réservations et remboursements ciblent ainsi exactement la même période UTC.
 - Les tests du store simulent deux remboursements concurrents et vérifient qu'un seul décrémente le registre d'usage.
 
-**Limite fournisseur :** l'idempotence est testée côté BAYE pour une clé identique. Elle ne prouve pas exactement une exécution chez fal.ai après perte réseau si le client perd sa clé ou crée une nouvelle clé. La prise en charge d'une clé d'idempotence distante ou d'une réconciliation fal.ai n'est pas présumée et reste à vérifier.
+**Limite fournisseur :** l'idempotence est testée côté BAYE pour une clé identique. Elle ne prouve pas exactement une exécution chez fal.ai après perte réseau si le client perd sa clé ou crée une nouvelle clé. La documentation fal permet le statut et le résultat uniquement à partir du `request_id`; elle ne documente pas de recherche d'une demande par empreinte de prompt ou identifiant BAYE. Un webhook signé peut aider à récupérer un `request_id` perdu après acceptation, mais son endpoint, la vérification ED25519/JWKS, la liaison au job et l'idempotence des livraisons ne sont pas encore implémentés. Aucun job `unknown` sans identifiant fournisseur n'est donc automatiquement réconcilié dans cette PR.
 
 ## Preuves automatisées
 

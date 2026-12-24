@@ -85,6 +85,39 @@ export function createAccountQuotaStore({ pool } = {}) {
     return result.rows[0] || null;
   }
 
+  async function effectivePlan(accountId) {
+    if (typeof accountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(accountId)) return 'free';
+    const result = await pool.query(
+      `SELECT s.plan_id
+       FROM baye_subscriptions s
+       JOIN baye_billing_plans p
+         ON p.plan_id = s.plan_id
+        AND p.active = TRUE
+       WHERE s.account_id = $1
+         AND s.plan_id IN ('plus', 'pro', 'ultra')
+         AND s.status = 'active'
+         AND s.current_period_start IS NOT NULL
+         AND s.current_period_start <= NOW()
+         AND s.current_period_end IS NOT NULL
+         AND s.current_period_end > NOW()
+         AND EXISTS (
+           SELECT 1 FROM baye_payment_transactions t
+           WHERE t.subscription_id = s.id
+             AND t.account_id = s.account_id
+             AND t.status = 'succeeded'
+             AND t.verified_at IS NOT NULL
+             AND t.verified_at <= NOW()
+             AND t.verified_at >= s.current_period_start
+             AND t.amount_minor = s.price_amount_minor
+             AND t.currency = s.currency
+         )
+       ORDER BY s.current_period_end DESC, s.created_at DESC
+       LIMIT 1`,
+      [accountId],
+    );
+    return result.rows[0]?.plan_id || 'free';
+  }
+
   async function logout(token) {
     if (typeof token !== 'string' || token.length < 32 || token.length > 256) return false;
     const result = await pool.query('DELETE FROM baye_account_sessions WHERE token_hash = $1', [hashToken(token)]);
@@ -147,7 +180,7 @@ export function createAccountQuotaStore({ pool } = {}) {
     return { period, plan: account.plan_id, usage };
   }
 
-  return Object.freeze({ register, login, authenticate, logout, consumeQuota, releaseQuota, usage });
+  return Object.freeze({ register, login, authenticate, effectivePlan, logout, consumeQuota, releaseQuota, usage });
 }
 
 export { hashToken, hashPassword, verifyPassword };

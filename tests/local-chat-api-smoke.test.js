@@ -65,6 +65,32 @@ test('chat uses deterministic local core before requiring a provider', async t =
   assert.equal(calculationBody.kind, 'calculator');
   assert.match(calculationBody.result, /5/);
 
+  const textStats = await fetch(base + '/api/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'Compte les mots dans: BAYE construit un moteur local' }] })
+  });
+  assert.equal(textStats.status, 200);
+  const textStatsBody = await textStats.json();
+  assert.equal(textStatsBody.kind, 'text_stats');
+  assert.equal(textStatsBody.provider, 'baye-local-core');
+  assert.equal(textStatsBody.generated, false);
+  assert.equal(textStatsBody.localExecution.externalProviderCalled, false);
+  assert.match(textStatsBody.result, /5 mots/);
+
+  const localPlan = await fetch(base + '/api/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'Planifie la stratégie de lancement de BAYE' }] })
+  });
+  assert.equal(localPlan.status, 200);
+  const localPlanBody = await localPlan.json();
+  assert.equal(localPlanBody.kind, 'mission_plan');
+  assert.equal(localPlanBody.generated, false);
+  assert.equal(localPlanBody.localExecution.externalProviderCalled, false);
+  assert.equal(localPlanBody.localExecution.executionPerformed, false);
+  assert.match(localPlanBody.result, /n'exécute pas les tâches/);
+
   const builderHandoff = await fetch(base + '/api/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

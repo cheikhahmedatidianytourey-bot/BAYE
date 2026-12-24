@@ -61,5 +61,9 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/033_media_job_idempotency.sql
       - name: Verify Motion idempotency schema
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/033_media_job_idempotency.test.sql
+      - name: Apply media quota period migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/034_media_job_period_month.sql
+      - name: Verify persisted media quota period
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/034_media_job_period_month.test.sql
       - name: Run tests
         run: node --test

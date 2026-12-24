@@ -10,10 +10,11 @@ export function describeChatOrigin(response={}) {
     };
   }
   if(response.provider==='baye-local-core' || response.conversation?.handledLocally===true) {
+    const localLabel = response.capability?.label;
     return {
-      label:'BAYE CORE · traitement local',
+      label:localLabel ? 'BAYE CORE · '+localLabel : 'BAYE CORE · traitement local',
       detail:response.localExecution?.externalProviderCalled===false
-        ? 'Réponse déterministe sur les ressources locales BAYE, sans appel fournisseur.'
+        ? (localLabel ? 'Traitement local : '+localLabel+'. Aucun fournisseur externe appelé.' : 'Réponse déterministe sur les ressources locales BAYE, sans appel fournisseur.')
         : 'Réponse traitée par le parcours local BAYE.',
       tone:'local'
     };

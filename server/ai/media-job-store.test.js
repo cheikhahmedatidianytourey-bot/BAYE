@@ -9,6 +9,7 @@ const JOB_ID = '33333333-3333-4333-8333-333333333333';
 function fakePool() {
   const calls = [];
   let currentStatus = 'submitting';
+  let currentProviderRequestId = null;
   const allowed = {
     submitting: new Set(['queued', 'failed', 'unknown']),
     queued: new Set(['in_progress', 'completed', 'failed', 'unknown']),
@@ -28,10 +29,13 @@ function fakePool() {
     async query(sql, values) {
       calls.push({ sql, values });
       if (/INSERT INTO baye_media_jobs/.test(sql)) return { rows: [{ ...row }] };
-      if (/UPDATE baye_media_jobs SET provider_request_id/.test(sql)) {
-        if (values[1] !== ACCOUNT_A || currentStatus !== 'submitting') return { rows: [] };
-        currentStatus = 'queued';
-        return { rows: [{ ...row, provider_request_id: values[2], status: currentStatus }] };
+      if (/UPDATE baye_media_jobs[\\s\\S]*SET provider_request_id/.test(sql)) {
+        if (values[1] !== ACCOUNT_A
+          || !['submitting', 'unknown'].includes(currentStatus)
+          || (currentProviderRequestId !== null && currentProviderRequestId !== values[2])) return { rows: [] };
+        currentProviderRequestId = values[2];
+        if (currentStatus === 'submitting') currentStatus = 'queued';
+        return { rows: [{ ...row, provider_request_id: currentProviderRequestId, status: currentStatus }] };
       }
       if (/SELECT[\s\S]*FROM baye_media_jobs WHERE id/.test(sql)) {
         return { rows: values[1] === ACCOUNT_A ? [{ ...row }] : [] };
@@ -84,6 +88,29 @@ test('provider request id is attached only to the matching owner and valid job',
   const job = await store.attachProviderRequest({ jobId: JOB_ID, accountId: ACCOUNT_A, requestId: 'fal_123' });
   assert.equal(job.status, 'queued');
   assert.equal(job.providerRequestId, 'fal_123');
+});
+
+test('provider request id can be attached after an in-flight status check marks the job unknown', async () => {
+  const pool = fakePool();
+  const store = createMediaJobStore({ pool });
+
+  const uncertain = await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_A, status: 'unknown' });
+  assert.equal(uncertain.status, 'unknown');
+
+  const attached = await store.attachProviderRequest({
+    jobId: JOB_ID, accountId: ACCOUNT_A, requestId: 'fal_late_123',
+  });
+  assert.equal(attached.status, 'unknown',
+    'late provider attachment must not falsely claim the provider job is queued');
+  assert.equal(attached.providerRequestId, 'fal_late_123');
+
+  assert.equal(await store.attachProviderRequest({
+    jobId: JOB_ID, accountId: ACCOUNT_A, requestId: 'fal_different_456',
+  }), null, 'a different provider request id must never overwrite the first one');
+
+  const sql = pool.calls.find(call => /SET provider_request_id/.test(call.sql)).sql;
+  assert.match(sql, /status IN \\('submitting', 'unknown'\\)/);
+  assert.match(sql, /provider_request_id IS NULL OR provider_request_id = \\$3/);
 });
 
 test('status update is owner-scoped and accepts only known states', async () => {

@@ -176,3 +176,45 @@ G81-A est considéré comme documenté lorsque chaque ressource a :
 Le présent document établit une première cartographie statique basée sur le commit cité. Il ne remplace pas l'inspection de chaque contrat et des tests ; aucune capacité n'est certifiée opérationnelle par ce document.
 
 **Règle de livraison : réutiliser, connecter, tester, prouver, puis exposer.**
+
+
+## 8. Extension G81 — BAYE NEXT et entrée multimodale (première intégration)
+
+**Branche de travail :** `integration/g81-global-capabilities-2026-12-24`
+
+### BAYE Global — Images et vidéos
+
+Une première chaîne d'entrée multimodale est ajoutée au parcours Conversation :
+
+- BAYE Plus permet de sélectionner des images JPEG/PNG/WebP et des vidéos MP4/WebM/MOV depuis l'appareil.
+- Les images sont redimensionnées et compressées localement dans le navigateur avant envoi.
+- Une vidéo de 90 secondes maximum est transformée localement en quatre images représentatives maximum. Le fichier vidéo brut n'est pas téléversé dans cette première version.
+- Le contrat `POST /api/chat` accepte les images uniquement dans le dernier message utilisateur, sous forme de data URLs image base64 autorisées, avec limites de quantité, taille et total.
+- Le corps JSON de `/api/chat` possède une limite dédiée de 8 Mo ; les autres routes conservent leur limite de 20 Ko.
+- Le provider adapter accepte le format multimodal OpenAI-compatible après validation stricte.
+- Le traitement vision reste désactivé par défaut. Il exige `AI_VISION_ENABLED=true`, `AI_API_KEY` et un modèle (`AI_VISION_MODEL` ou `AI_MODEL`) explicitement vérifié comme compatible avec les images.
+- Le statut est exposé dans `GET /api/capabilities` sous `vision`.
+- Les images ne sont pas persistées par la nouvelle chaîne. Elles restent dans l'état de conversation du navigateur pendant la session ; le serveur les transmet au fournisseur explicitement configuré si la vision est activée.
+
+### Limites déclarées
+
+- L'analyse d'image dépend d'un fournisseur et d'un modèle compatibles ; aucune activation automatique ni bascule fournisseur n'est ajoutée.
+- La compréhension vidéo est limitée à l'analyse de quatre images échantillonnées. Il n'y a pas d'analyse native de toute la vidéo, de son audio, ni de transcription audio.
+- L'activation de la vision peut entraîner des coûts chez le fournisseur configuré. Elle doit rester désactivée tant que le coût et le quota n'ont pas été vérifiés par l'opérateur.
+- La sélection locale d'un fichier et sa préparation ne certifient pas que le fournisseur saura l'analyser ; un test réel de bout en bout reste requis.
+
+### BAYE Video Cleaner / suppression de filigrane
+
+L'inventaire récursif de ce dépôt web ne contient pas le module de suppression de filigrane vidéo évoqué dans le projet Android BAYE. Aucun bouton de nettoyage ne doit donc être relié à une fonction simulée. Le portage doit attendre l'accès à la source du module Android, puis être audité pour les formats, les techniques de détection, les limites et les droits d'usage. Les filigranes d'attribution ou de provenance d'autrui ne doivent pas être supprimés sans autorisation.
+
+### BAYE NEXT — couche visuelle
+
+Une couche CSS bleu nuit / or a été ajoutée pour harmoniser l'identité visuelle, les composants de conversation, le menu BAYE Plus et les cartes existantes. Il s'agit d'une évolution de style conservatrice : elle ne remplace pas encore toute la navigation ni ne fusionne physiquement les composants Studio, Academy, Motion, Builder et Agent.
+
+### Statut de cette extension
+
+- **Intégré dans la branche :** sélecteur média, préparation locale, contrat multimodal borné, adaptation du timeout client, statut vision contrôlé par configuration, couche visuelle BAYE NEXT.
+- **À valider par CI :** syntaxe, tests unitaires et build frontend.
+- **Dépendant fournisseur :** analyse réelle des images et images vidéo échantillonnées.
+- **Non intégré dans ce dépôt :** portage du module Android Video Cleaner / watermark remover.
+- **Non revendiqué :** analyse audio vidéo, compréhension native de la vidéo complète, fonctionnement multimodal en production sans configuration et test réel.

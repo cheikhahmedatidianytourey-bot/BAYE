@@ -86,7 +86,7 @@ fal.ai et Cloudflare sont simulés dans les tests. Aucun appel externe réel ni 
 1. Revue humaine du diff et des contrôles d'accès.
 2. Validation de concurrence réelle et tests de bout en bout sur un environnement contrôlé.
 3. Étude de la réconciliation distante et du support éventuel d'idempotence par fal.ai.
-5. Intégration et vérification des paiements réels Wave/Orange Money.
-6. Plan de migration contrôlée, puis validation de production avec autorisations explicites.
+4. Intégration et vérification des paiements réels Wave/Orange Money.
+5. Plan de migration contrôlée, puis validation de production avec autorisations explicites.
 
 La PR doit rester en brouillon jusqu'à la fin de la revue et à l'approbation explicite des étapes de livraison. Ne pas fusionner, déployer ou appliquer de migration de production sur la seule base des tests CI.

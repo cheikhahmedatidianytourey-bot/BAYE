@@ -86,10 +86,13 @@ export function createAccountQuotaStore({ pool } = {}) {
   }
 
   async function effectivePlan(accountId) {
-    if (typeof accountId !== 'string' || !/^[0-9a-f-]{36}$/i.test(accountId)) return 'free';
+    if (typeof accountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(accountId)) return 'free';
     const result = await pool.query(
       `SELECT s.plan_id
        FROM baye_subscriptions s
+       JOIN baye_billing_plans p
+         ON p.plan_id = s.plan_id
+        AND p.active = TRUE
        WHERE s.account_id = $1
          AND s.plan_id IN ('plus', 'pro', 'ultra')
          AND s.status = 'active'
@@ -103,6 +106,9 @@ export function createAccountQuotaStore({ pool } = {}) {
              AND t.account_id = s.account_id
              AND t.status = 'succeeded'
              AND t.verified_at IS NOT NULL
+             AND t.verified_at <= NOW()
+             AND t.amount_minor = s.price_amount_minor
+             AND t.currency = s.currency
          )
        ORDER BY s.current_period_end DESC, s.created_at DESC
        LIMIT 1`,

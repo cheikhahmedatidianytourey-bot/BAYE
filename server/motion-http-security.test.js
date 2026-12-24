@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { once } from 'node:events';
 import { Pool } from 'pg';
-import { app } from './index.js';
+import { app, closeGatewayResources } from './index.js';
 import { hashToken } from './account-quota-store.js';
 
 const enabled = typeof process.env.DATABASE_URL === 'string' && process.env.DATABASE_URL.length > 0;
@@ -170,5 +170,6 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     }
     if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await pool.end();
+    await closeGatewayResources();
   }
 });

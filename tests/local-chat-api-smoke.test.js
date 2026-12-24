@@ -99,6 +99,23 @@ test('chat uses deterministic local core before requiring a provider', async t =
   const capabilityBody = await capabilities.json();
   assert.ok(capabilityBody.global.capabilities.some(item => item.id === 'video.cleaner' && item.status === 'not_present_in_web_repository'));
 
+  const studioCode = await fetch(base + '/api/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'Code', messages: [{ role: 'user', content: 'Montre-moi comment écrire une boucle for' }] })
+  });
+  assert.equal(studioCode.status, 200);
+  const studioCodeBody = await studioCode.json();
+  assert.equal(studioCodeBody.requestKind, 'Code');
+  assert.equal(studioCodeBody.domainRouting.domain, 'computer_science');
+
+  const invalidKind = await fetch(base + '/api/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'OWNER', messages: [{ role: 'user', content: 'Bonjour' }] })
+  });
+  assert.equal(invalidKind.status, 400);
+
   const unsupported = await fetch(base + '/api/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

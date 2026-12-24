@@ -90,8 +90,9 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     const pro = await createAccount('pro', 'pro');
     const ultra = await createAccount('ultra', 'ultra');
 
-    async function request(path, { token, method = 'GET', body, ip = '198.51.100.10' } = {}) {
+    async function request(path, { token, method = 'GET', body, ip = '198.51.100.10', idempotencyKey } = {}) {
       const headers = { 'X-Forwarded-For': ip };
+      if (method === 'POST' && path === '/api/media/generate' && body?.type === 'video') headers['Idempotency-Key'] = idempotencyKey || crypto.randomUUID();
       if (token) headers.Authorization = `Bearer ${token}`;
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       const response = await nativeFetch(baseUrl + path, {
@@ -125,14 +126,46 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(plusDenied.body.quota?.reason, 'feature_not_included');
     assert.equal(providerCalls.length, 0, 'no provider call may occur for anonymous, invalid, FREE or PLUS requests');
 
+    const proIdempotencyKey = crypto.randomUUID();
     const proAccepted = await request('/api/media/generate', {
-      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.15',
+      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.15', idempotencyKey: proIdempotencyKey,
     });
     assert.equal(proAccepted.status, 202, 'verified PRO account may submit video');
     assert.match(proAccepted.body.job_id, /^[0-9a-f-]{36}$/i);
     assert.equal(proAccepted.body.status_url, '/api/media/status?type=video&job_id=' + proAccepted.body.job_id);
     assert.equal(proAccepted.body.status, 'queued');
     assert.equal(providerCalls.length, 1);
+
+    const duplicatePro = await request('/api/media/generate', {
+      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.151',
+      idempotencyKey: proIdempotencyKey,
+    });
+    assert.equal(duplicatePro.status, 202);
+    assert.equal(duplicatePro.body.duplicate, true);
+    assert.equal(duplicatePro.body.job_id, proAccepted.body.job_id,
+      'same key and same payload must return the original BAYE job');
+    assert.equal(providerCalls.length, 1, 'duplicate submission must not call fal.ai again');
+
+    const conflictingPro = await request('/api/media/generate', {
+      method: 'POST', token: pro.token,
+      body: { ...videoRequest, prompt: 'different payload under same key' },
+      ip: '198.51.100.152', idempotencyKey: proIdempotencyKey,
+    });
+    assert.equal(conflictingPro.status, 409);
+    assert.equal(conflictingPro.body.code, 'MEDIA_IDEMPOTENCY_CONFLICT');
+    assert.equal(providerCalls.length, 1, 'idempotency payload conflict must not call fal.ai');
+
+    const concurrentKey = crypto.randomUUID();
+    const callsBeforeConcurrent = providerCalls.length;
+    const concurrent = await Promise.all([
+      request('/api/media/generate', { method: 'POST', token: pro.token, body: { ...videoRequest, prompt: 'concurrent request' }, idempotencyKey: concurrentKey, ip: '198.51.100.153' }),
+      request('/api/media/generate', { method: 'POST', token: pro.token, body: { ...videoRequest, prompt: 'concurrent request' }, idempotencyKey: concurrentKey, ip: '198.51.100.154' }),
+    ]);
+    assert.deepEqual(concurrent.map(item => item.status), [202, 202]);
+    assert.equal(concurrent[0].body.job_id, concurrent[1].body.job_id,
+      'concurrent duplicate requests must converge on one BAYE job');
+    assert.equal(providerCalls.length, callsBeforeConcurrent + 1,
+      'concurrent duplicate requests must produce exactly one provider submission');
 
     const ultraAccepted = await request('/api/media/generate', {
       method: 'POST', token: ultra.token, body: videoRequest, ip: '198.51.100.16',

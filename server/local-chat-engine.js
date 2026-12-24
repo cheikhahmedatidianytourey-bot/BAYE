@@ -35,7 +35,7 @@ export function resolveLocalChat(messages) {
   if (!prompt || prompt.length > 4000) return null;
   const normalized = prompt.toLocaleLowerCase('fr').replace(/[’]/g, "'");
 
-  if (/^(bonjour|salut|coucou|bonsoir|hello|hi|hey|salam)([\s!.?,]*)$/iu.test(normalized)) {
+  if (/^(?:bonjour|salut|coucou|bonsoir|hello|hi|hey|salam)(?:\s+baye)?[\s!.?,]*$/iu.test(normalized)) {
     return localResult('greeting', 'Bonjour ! Je suis BAYE. Je peux déjà traiter localement certaines demandes déterministes, comme les calculs simples, les statistiques de texte, l’identité du projet et la préparation de plans. Pour les demandes complexes, un moteur génératif configuré reste nécessaire.');
   }
 

@@ -62,11 +62,11 @@ export function createMediaJobStore({ pool, idFactory = () => crypto.randomUUID(
       await client.query('BEGIN');
       const inserted = await client.query(
         `INSERT INTO baye_media_jobs
-         (id, account_id, media_type, provider, model, plan_id, status, idempotency_key, payload_sha256)
-         VALUES ($1,$2,'video','fal',$3,$4,'submitting',$5,$6)
+         (id, account_id, media_type, provider, model, plan_id, status, idempotency_key, payload_sha256, period_month)
+         VALUES ($1,$2,'video','fal',$3,$4,'submitting',$5,$6,$7)
          ON CONFLICT (account_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
          RETURNING ${JOB_COLUMNS}`,
-        [id, accountId, model, planId, idempotencyKey, payloadHash],
+        [id, accountId, model, planId, idempotencyKey, payloadHash, period],
       );
       if (!inserted.rows.length) {
         const existing = await client.query(
@@ -120,18 +120,14 @@ export function createMediaJobStore({ pool, idFactory = () => crypto.randomUUID(
       const locked = await client.query(
         `UPDATE baye_media_jobs SET quota_refunded = TRUE, updated_at = NOW()
          WHERE id = $1 AND account_id = $2 AND quota_refunded = FALSE
-           AND status = 'failed' RETURNING id`,
+           AND status = 'failed' RETURNING id, period_month`,
         [jobId, accountId],
       );
       if (!locked.rows.length) { await client.query('COMMIT'); return false; }
-      const periodResult = await client.query(
-        'SELECT to_char(created_at AT TIME ZONE \'UTC\', \'YYYY-MM-01\') AS period FROM baye_media_jobs WHERE id = $1',
-        [jobId],
-      );
       await client.query(
         `UPDATE baye_usage_ledger SET used = GREATEST(used - 1, 0), updated_at = NOW()
          WHERE account_id = $1 AND period_month = $2::date AND usage_type = 'video' AND used > 0`,
-        [accountId, periodResult.rows[0].period],
+        [accountId, locked.rows[0].period_month],
       );
       await client.query('COMMIT');
       return true;

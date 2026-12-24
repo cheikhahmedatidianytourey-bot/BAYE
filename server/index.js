@@ -1,5 +1,6 @@
 import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSCRIPTION_PLANS } from './subscription-policy.js';
 import { createAccountQuotaStore } from './account-quota-store.js';
+import { createMediaJobStore } from './ai/media-job-store.js';
 import { OWNER_PERMISSIONS } from './owner-access.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
@@ -122,6 +123,7 @@ const ownerAdminPool = process.env.DATABASE_URL
   : null;
 const ownerAdminStore = ownerAdminPool ? createOwnerAdminStore({ pool: ownerAdminPool }) : null;
 const accountQuotaStore = ownerAdminPool ? createAccountQuotaStore({ pool: ownerAdminPool }) : null;
+const mediaJobStore = ownerAdminPool ? createMediaJobStore({ pool: ownerAdminPool }) : null;
 durableTaskQueue = ownerAdminPool && typeof process.env.BAYE_TASK_QUEUE_HMAC_SECRET==='string' && Buffer.byteLength(process.env.BAYE_TASK_QUEUE_HMAC_SECRET,'utf8')>=32
   ? createDurableControlledTaskQueue({pool:ownerAdminPool,hmacSecret:process.env.BAYE_TASK_QUEUE_HMAC_SECRET})
   : null;
@@ -137,6 +139,7 @@ async function authenticateAccount(req, res, next) {
   try {
     const account = await accountQuotaStore.authenticate(token);
     if (!account) return res.status(401).json({ error: 'Session invalide ou expirée.' });
+    account.plan_id = await accountQuotaStore.effectivePlan(account.id);
     req.bayeAccount = account;
     req.bayeAccountToken = token;
     return next();
@@ -290,26 +293,28 @@ app.get('/api/subscription-usage', async (req,res)=>{
   if(token)return authenticateAccount(req,res,async()=>{try{return res.json(await accountQuotaStore.usage(req.bayeAccount,SUBSCRIPTION_PLANS[req.bayeAccount.plan_id]?.quotas||SUBSCRIPTION_PLANS.free.quotas));}catch{return res.status(503).json({error:'Usage indisponible.'});}});
   return res.json(quotaUsage(req.ip));
 });
-function enforceFreeQuota(type){return async(req,res,next)=>{
-  const quotaType=typeof type==='function'?type(req):type;
-  const token=accountBearer(req);
-  if(token)return authenticateAccount(req,res,async()=>{
-    const plan=SUBSCRIPTION_PLANS[req.bayeAccount.plan_id]||SUBSCRIPTION_PLANS.free;
-    try {
-      const result=await accountQuotaStore.consumeQuota(req.bayeAccount,quotaType,plan.quotas);
+function applyAccountQuota(req,res,next,account,quotaType) {
+  return accountQuotaStore.consumeQuota(account,quotaType,SUBSCRIPTION_PLANS[account.plan_id]?.quotas||SUBSCRIPTION_PLANS.free.quotas)
+    .then(result=>{
       if(!result.allowed)return res.status(429).json({error:result.reason==='feature_not_included'?'Cette fonctionnalité n’est pas incluse dans votre offre.':'Quota mensuel atteint.',quota:result});
       let refunded=false;
       const refund=()=>{
         if(refunded)return;
         refunded=true;
-        accountQuotaStore.releaseQuota(req.bayeAccount,quotaType,req.quota?.period)
+        accountQuotaStore.releaseQuota(account,quotaType,result.period)
           .catch(error=>console.error('BAYE account quota refund failed',error?.message||error));
       };
       res.once('finish',()=>{if(res.statusCode<200||res.statusCode>=300)refund();});
       req.quota=result;
       return next();
-    } catch { return res.status(503).json({error:'Contrôle du quota indisponible.'}); }
-  });
+    })
+    .catch(()=>res.status(503).json({error:'Contrôle du quota indisponible.'}));
+}
+function enforceFreeQuota(type){return async(req,res,next)=>{
+  const quotaType=typeof type==='function'?type(req):type;
+  if(req.bayeAccount)return applyAccountQuota(req,res,next,req.bayeAccount,quotaType);
+  const token=accountBearer(req);
+  if(token)return authenticateAccount(req,res,()=>applyAccountQuota(req,res,next,req.bayeAccount,quotaType));
   const identity=req.ip;
   const result=consumeFreeQuota(identity,quotaType);
   if(!result.allowed)return res.status(429).json({error:result.reason==='feature_not_included'?'Cette fonctionnalité est réservée aux abonnements payants.':'Quota gratuit atteint. Abonnez-vous pour continuer.',quota:result});
@@ -565,7 +570,8 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
   }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE agent error',err);res.status(502).json({error:'BAYE Agent n’a pas pu terminer. Réessaie plus tard.'});}
 });
 const falModels = {image:'fal-ai/flux/schnell',video:'fal-ai/kling-video/v2.1/standard/text-to-video'};
-app.post('/api/media/generate', mediaLimiter, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{
+function requireVideoAccount(req,res,next){if(req.body?.type!=='video')return next();return authenticateAccount(req,res,next);}
+app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{
   try {
     const {prompt,type='image',image_url}=req.body||{};
     if(typeof prompt!=='string'||!prompt.trim()) return res.status(400).json({error:'Prompt requis.'});
@@ -577,13 +583,31 @@ app.post('/api/media/generate', mediaLimiter, enforceFreeQuota(req=>req.body?.ty
     }
     const falKey=process.env.FAL_KEY;
     if(!falKey) return res.status(503).json({code:'VIDEO_PROVIDER_NOT_CONFIGURED',error:'La génération vidéo nécessite la configuration d’un fournisseur vidéo. Aucun coût ne sera déclenché automatiquement.'});
+    if(!req.bayeAccount || !['pro','ultra'].includes(req.bayeAccount.plan_id))return res.status(403).json({code:'VIDEO_SUBSCRIPTION_REQUIRED',error:'Un abonnement vidéo actif et vérifié est requis.'});
+    if(!mediaJobStore)return res.status(503).json({code:'MEDIA_JOB_STORE_UNAVAILABLE',error:'Le registre sécurisé des tâches vidéo nécessite PostgreSQL et la migration 032.'});
     if(image_url){
       if(typeof image_url!=='string'||image_url.length>2048||!(await validatePublicImageUrl(image_url)))return res.status(400).json({error:'L’image doit utiliser une URL HTTPS publique valide, sans port ni adresse locale.'});
     }
-    const model=falModels.video,payload={prompt:prompt.trim()};if(image_url)payload.image_url=image_url;
+    const model=falModels.video;
+    const pendingJob=await mediaJobStore.createPending({accountId:req.bayeAccount.id,planId:req.bayeAccount.plan_id,model});
+    const payload={prompt:prompt.trim()};if(image_url)payload.image_url=image_url;
     const upstream=await fetch('https://queue.fal.run/'+model,{method:'POST',headers:{Authorization:'Key '+falKey,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
-    if(!upstream.ok){console.warn('fal video submission rejected',upstream.status);return res.status(502).json({code:'MEDIA_PROVIDER_REJECTED',error:'Le fournisseur vidéo externe a refusé cette demande. BAYE n’a pas pu lancer cette génération.'});}
-    const data=await readJsonLimited(upstream);if(typeof data?.request_id!=='string'||! /^[a-zA-Z0-9_-]{1,200}$/.test(data.request_id))return res.status(502).json({error:'Le fournisseur vidéo a retourné un identifiant invalide.'});res.json({request_id:data.request_id,model,type,status_url:'/api/media/status?type=video&request_id='+encodeURIComponent(data.request_id)});
+    if(!upstream.ok){
+      await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});
+      console.warn('fal video submission rejected',upstream.status);
+      return res.status(502).json({code:'MEDIA_PROVIDER_REJECTED',error:'Le fournisseur vidéo externe a refusé cette demande. BAYE n’a pas pu lancer cette génération.'});
+    }
+    const data=await readJsonLimited(upstream);
+    if(typeof data?.request_id!=='string'||! /^[a-zA-Z0-9_-]{1,200}$/.test(data.request_id)){
+      await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});
+      return res.status(502).json({error:'Le fournisseur vidéo a retourné un identifiant invalide.'});
+    }
+    const linkedJob=await mediaJobStore.attachProviderRequest({jobId:pendingJob.id,accountId:req.bayeAccount.id,requestId:data.request_id});
+    if(!linkedJob){
+      await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});
+      return res.status(503).json({code:'MEDIA_JOB_LINK_FAILED',error:'La tâche a été soumise mais BAYE n’a pas pu enregistrer son suivi sécurisé. Contacte le support avec cet incident.'});
+    }
+    return res.status(202).json({job_id:linkedJob.id,model,type,status:'queued',status_url:'/api/media/status?type=video&job_id='+encodeURIComponent(linkedJob.id)});
   }catch(err){
     if(err?.code==='MEDIA_NOT_CONFIGURED')return res.status(503).json({code:err.code,error:err.message});
     if(err?.code==='MEDIA_INVALID_PROMPT')return res.status(400).json({code:err.code,error:err.message});
@@ -601,16 +625,25 @@ app.post('/api/media/generate', mediaLimiter, enforceFreeQuota(req=>req.body?.ty
     console.error('BAYE media error',err);res.status(500).json({error:'Erreur interne du générateur média.'});
   }
 });
-app.get('/api/media/status', mediaStatusLimiter, async (req,res)=>{
+app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req,res)=>{
   try{
     const falKey=process.env.FAL_KEY;if(!falKey)return res.status(503).json({error:'Service vidéo non configuré.'});
-    const {type,request_id}=req.query;if(type!=='video'||typeof request_id!=='string'||! /^[a-zA-Z0-9_-]{1,200}$/.test(request_id))return res.status(400).json({error:'Paramètres invalides.'});
-    const model=falModels.video;const statusRes=await fetch('https://queue.fal.run/'+model+'/requests/'+request_id+'/status',{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
+    const {type,job_id}=req.query;
+    if(type!=='video'||typeof job_id!=='string'||!mediaJobStore)return res.status(400).json({error:'Paramètres invalides ou registre indisponible.'});
+    const job=await mediaJobStore.getOwned({jobId:job_id,accountId:req.bayeAccount.id});
+    if(!job || job.type!=='video' || job.provider!=='fal' || !job.providerRequestId)return res.status(404).json({error:'Tâche vidéo introuvable.'});
+    const model=job.model;
+    const statusRes=await fetch('https://queue.fal.run/'+model+'/requests/'+job.providerRequestId+'/status',{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
     if(!statusRes.ok)return res.status(502).json({error:'Impossible de vérifier la génération.'});
-    const status=await readJsonLimited(statusRes,1024*1024);if(status.status!=='COMPLETED')return res.json({status:status.status});
-    const resultRes=await fetch('https://queue.fal.run/'+model+'/requests/'+request_id,{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
+    const providerStatus=await readJsonLimited(statusRes,1024*1024);
+    const statusMap={QUEUED:'queued',IN_QUEUE:'queued',IN_PROGRESS:'in_progress',COMPLETED:'completed',FAILED:'failed'};
+    const normalized=statusMap[providerStatus.status]||'unknown';
+    await mediaJobStore.updateStatus({jobId:job.id,accountId:req.bayeAccount.id,status:normalized});
+    if(normalized!=='completed')return res.json({job_id:job.id,status:normalized});
+    const resultRes=await fetch('https://queue.fal.run/'+model+'/requests/'+job.providerRequestId,{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
     if(!resultRes.ok)return res.status(502).json({error:'Résultat indisponible.'});
-    const result=await readJsonLimited(resultRes);res.json({status:'COMPLETED',result});
+    const result=await readJsonLimited(resultRes);
+    return res.json({job_id:job.id,status:'completed',result});
   }catch(err){console.error('BAYE media status error',err);res.status(500).json({error:'Erreur interne de vérification.'});}
 });
 // Normalize unexpected errors without exposing stack traces or secrets to clients.

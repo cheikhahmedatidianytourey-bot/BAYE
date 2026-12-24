@@ -36,6 +36,9 @@ function fakePool() {
       if (/SELECT[\s\S]*FROM baye_media_jobs WHERE id/.test(sql)) {
         return { rows: values[1] === ACCOUNT_A ? [{ ...row }] : [] };
       }
+      if (/FROM baye_media_jobs[\s\S]*WHERE account_id = \$1/.test(sql)) {
+        return { rows: values[0] === ACCOUNT_A ? [{ ...row }] : [] };
+      }
       if (/UPDATE baye_media_jobs SET status/.test(sql)) {
         if (values[1] !== ACCOUNT_A || (values[2] !== currentStatus && !allowed[currentStatus]?.has(values[2]))) return { rows: [] };
         currentStatus = values[2];
@@ -98,4 +101,19 @@ test('status update is owner-scoped and accepts only known states', async () => 
   assert.match(updateSql, /status = 'queued'/);
   assert.match(updateSql, /status = 'in_progress'/);
   assert.match(updateSql, /status = 'unknown'/);
+});
+
+
+test('recent jobs are strictly owner-scoped and limit is bounded', async () => {
+  const pool = fakePool();
+  const store = createMediaJobStore({ pool });
+  assert.deepEqual(await store.listRecentOwned({ accountId: ACCOUNT_B }), []);
+  const own = await store.listRecentOwned({ accountId: ACCOUNT_A, limit: 500 });
+  assert.equal(own.length, 1);
+  assert.equal(own[0].accountId, ACCOUNT_A);
+  const query = pool.calls.at(-1);
+  assert.deepEqual(query.values, [ACCOUNT_A, 50]);
+  assert.match(query.sql, /WHERE account_id = \$1/);
+  assert.match(query.sql, /ORDER BY created_at DESC, id DESC/);
+  assert.equal(await store.listRecentOwned({ accountId: 'invalid' }), []);
 });

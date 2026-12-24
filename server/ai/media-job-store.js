@@ -4,7 +4,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const PROVIDER_ID_RE = /^[a-zA-Z0-9_-]{1,200}$/;
 const PLANS = new Set(['pro', 'ultra']);
 const IDEMPOTENCY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const HASH_RE = /^[a-f0-9]{64}$/i;
 const JOB_COLUMNS = 'id, account_id, media_type, provider, provider_request_id, model, plan_id, status, created_at, updated_at';
 const STATUSES = new Set(['submitting', 'queued', 'in_progress', 'completed', 'failed', 'unknown']);
 
@@ -65,7 +64,7 @@ export function createMediaJobStore({ pool, idFactory = () => crypto.randomUUID(
         `INSERT INTO baye_media_jobs
          (id, account_id, media_type, provider, model, plan_id, status, idempotency_key, payload_sha256)
          VALUES ($1,$2,'video','fal',$3,$4,'submitting',$5,$6)
-         ON CONFLICT (account_id, idempotency_key) DO NOTHING
+         ON CONFLICT (account_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
          RETURNING ${JOB_COLUMNS}`,
         [id, accountId, model, planId, idempotencyKey, payloadHash],
       );

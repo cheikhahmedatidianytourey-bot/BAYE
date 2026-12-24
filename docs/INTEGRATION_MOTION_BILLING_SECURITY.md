@@ -12,7 +12,7 @@ Statuts utilisés :
 ## Contrôle d'abonnement et d'accès
 
 - Le plan effectif est résolu côté serveur à partir d'un abonnement actif, dans sa période de validité, lié à un plan de catalogue actif et à une transaction réussie et vérifiée.
-- Le montant et la devise de la transaction doivent correspondre exactement à l'instantané tarifaire de l'abonnement.
+- La transaction doit avoir été vérifiée pendant la période de facturation courante (`verified_at >= current_period_start`), en plus de correspondre exactement au montant et à la devise de l'instantané tarifaire de l'abonnement.
 - Une session BAYE valide est obligatoire pour soumettre une vidéo et consulter ses tâches.
 - Les plans FREE et PLUS ne disposent pas du quota vidéo; les plans PRO et ULTRA sont soumis à leurs quotas configurés.
 - Le parcours de génération d'image reste distinct et ses contrôles de quota sont conservés.
@@ -29,7 +29,7 @@ Statuts utilisés :
 
 ## Cycle de vie et quotas
 
-- Les transitions d'état sont encadrées pour empêcher qu'un ancien état remplace un état terminal.
+- Les transitions d'état sont encadrées pour empêcher qu'un ancien état remplace un état terminal. La route de statut renvoie l'état effectivement persisté par BAYE; un retour fournisseur périmé ne peut pas faire régresser un job `completed` ou `failed`.
 - Après le début d'une soumission fournisseur, un timeout, une perte de réponse, un identifiant fournisseur manquant ou une liaison impossible produit un état local `unknown`; le quota est conservé.
 - Un refus HTTP explicite du fournisseur marque le job `failed` et autorise le remboursement contrôlé du quota.
 - Une erreur avant le début de l'appel fournisseur marque le job en échec et libère le quota réservé.
@@ -52,13 +52,13 @@ La migration `033_media_job_idempotency.sql` ajoute une clé d'idempotence par c
 ## Preuves automatisées
 
 Les tests couvrent notamment :
-- résolution du plan, statut d'abonnement, dates, transaction, montant et devise;
+- résolution du plan, statut d'abonnement, dates, paiement vérifié dans la période courante, montant et devise; les paiements vérifiés avant le début de la période courante sont refusés;
 - authentification anonyme/session invalide (401), FREE/PLUS (429), PRO/ULTRA avec données de paiement synthétiques;
 - propriété des jobs et refus d'accès inter-comptes (404);
 - quotas vidéo épuisés sans appel fournisseur;
 - non-régression du chemin image;
 - refus HTTP explicite, timeout, réponse sans identifiant exploitable et job resté `submitting`;
-- transitions monotones et protection des états terminaux;
+- transitions monotones, protection des états terminaux et refus des statuts fournisseur périmés qui contredisent `completed` ou `failed`;
 - historique filtré par propriétaire, limite maximale et absence d'exposition de l'identifiant fournisseur;
 - répétition identique, conflit d'empreinte, concurrence avec même clé et consommation unique du quota.
 

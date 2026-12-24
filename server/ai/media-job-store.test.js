@@ -29,7 +29,7 @@ function fakePool() {
     async query(sql, values) {
       calls.push({ sql, values });
       if (/INSERT INTO baye_media_jobs/.test(sql)) return { rows: [{ ...row }] };
-      if (/UPDATE baye_media_jobs[\\s\\S]*SET provider_request_id/.test(sql)) {
+      if (/UPDATE baye_media_jobs[\s\S]*SET provider_request_id/.test(sql)) {
         if (values[1] !== ACCOUNT_A
           || !['submitting', 'unknown'].includes(currentStatus)
           || (currentProviderRequestId !== null && currentProviderRequestId !== values[2])) return { rows: [] };
@@ -109,8 +109,8 @@ test('provider request id can be attached after an in-flight status check marks 
   }), null, 'a different provider request id must never overwrite the first one');
 
   const sql = pool.calls.find(call => /SET provider_request_id/.test(call.sql)).sql;
-  assert.match(sql, /status IN \\('submitting', 'unknown'\\)/);
-  assert.match(sql, /provider_request_id IS NULL OR provider_request_id = \\$3/);
+  assert.match(sql, /status IN \('submitting', 'unknown'\)/);
+  assert.match(sql, /provider_request_id IS NULL OR provider_request_id = \$3/);
 });
 
 test('status update is owner-scoped and accepts only known states', async () => {

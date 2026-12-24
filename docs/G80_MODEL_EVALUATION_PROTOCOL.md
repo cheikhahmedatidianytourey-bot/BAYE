@@ -10,8 +10,8 @@
 G80 sépare l'apprentissage de l'évaluation :
 
 1. initialiser un modèle avec une graine connue ;
-2. entraîner exclusivement sur le corpus d'entraînement ;
-3. mesurer le corpus tenu à part avant apprentissage ;
+2. mesurer le corpus tenu à part avant apprentissage ;
+3. entraîner exclusivement sur le corpus d'entraînement ;
 4. calculer les métriques d'apprentissage ;
 5. mesurer à nouveau le corpus tenu à part après apprentissage ;
 6. mesurer temps mur, temps CPU, latence de génération et variation mémoire du processus ;

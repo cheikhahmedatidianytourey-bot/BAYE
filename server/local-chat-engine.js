@@ -39,7 +39,7 @@ export function resolveLocalChat(messages) {
     return localResult('greeting', 'Bonjour ! Je suis BAYE. Je peux déjà traiter localement certaines demandes déterministes, comme les calculs simples, les statistiques de texte, l’identité du projet et la préparation de plans. Pour les demandes complexes, un moteur génératif configuré reste nécessaire.');
   }
 
-  if (/\b(qui a créé|qui est le créateur|qui est le fondateur|qui développe|qui a fondé|who created|who founded)\b.*\b(baye)?\b|\b(baye)\b.*\b(who created|who founded|créateur|fondateur)\b/iu.test(normalized)) {
+  if (/(qui a créé|qui est le créateur|qui est le fondateur|qui développe|qui a fondé|who created|who founded)/iu.test(normalized) && /\bbaye\b/iu.test(normalized)) {
     const identity = getBayeIdentity();
     return localResult(
       'identity',

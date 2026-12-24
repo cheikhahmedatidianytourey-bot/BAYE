@@ -35,7 +35,7 @@ function parseModel(raw) {
   }
   const values = raw.model;
   const h = values.hiddenSize;
-  if (!Number.isInteger(h) || h < 4 || h > 64 || values.vocabSize !== BYTE_VOCAB_SIZE) {
+  if (!Number.isInteger(h) || h < 4 || h > 32 || values.vocabSize !== BYTE_VOCAB_SIZE) {
     throw new TypeError('Invalid checkpoint dimensions');
   }
   const tensorSizes = {

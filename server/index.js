@@ -470,6 +470,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
       return res.status(200).json({
         ...buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED'),
         domainRouting:domainContext.route,
+        requestKind:requestedKind,
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
       });
     }
@@ -483,13 +484,14 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     const verification=verifyTextOutput(response.piece,{label:'chat_response',maxLength:50000});
     if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
     const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:response.piece,context:getBayeFactualContext()});
-    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},domainRouting:domainContext.route,verification:{passed:true,scope:'structural_only'},qualityEvaluation});
+    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},domainRouting:domainContext.route,requestKind:requestedKind,verification:{passed:true,scope:'structural_only'},qualityEvaluation});
   }catch(err){
     if(err instanceof AIProviderError){
       const mapped=getAIProviderErrorResponse(err);
       if(mapped?.retryAfterSeconds!==null&&mapped?.retryAfterSeconds!==undefined)res.setHeader('Retry-After',String(mapped.retryAfterSeconds));
       return res.status(200).json({
         ...buildProviderUnavailableReply(err.code),
+        requestKind:typeof req.body?.kind==='string'?req.body.kind:'Conversation',
         conversation:{scope:'current-session',messagesAccepted:Array.isArray(req.body?.messages)?req.body.messages.length:0,handledLocally:true}
       });
     }

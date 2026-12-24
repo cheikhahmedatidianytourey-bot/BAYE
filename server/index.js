@@ -658,6 +658,9 @@ app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req
 // Normalize unexpected errors without exposing stack traces or secrets to clients.
 app.use((err,req,res,next)=>{console.error('Unhandled API error',err?.message||err);if(res.headersSent)return next(err);res.status(500).json({error:'Erreur interne. Réessaie plus tard.'});});
 export { app };
+export async function closeGatewayResources() {
+  if (ownerAdminPool) await ownerAdminPool.end();
+}
 
 const isMainModule = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMainModule) {

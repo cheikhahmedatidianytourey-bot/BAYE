@@ -674,7 +674,7 @@ app.get('/api/media/jobs', mediaStatusLimiter, authenticateAccount, async (req,r
   try{
     if(!mediaJobStore)return res.status(503).json({error:'Registre sécurisé des tâches indisponible.'});
     const rawLimit=req.query.limit;
-    const parsedLimit=typeof rawLimit==='string'&&/^\\d{1,3}$/.test(rawLimit)?Number(rawLimit):20;
+    const parsedLimit=typeof rawLimit==='string'&&/^\d{1,3}$/.test(rawLimit)?Number(rawLimit):20;
     const jobs=await mediaJobStore.listRecentOwned({accountId:req.bayeAccount.id,limit:parsedLimit});
     return res.json({items:jobs.map(job=>({
       job_id:job.id,type:job.type,status:job.status,model:job.model,
@@ -687,7 +687,6 @@ app.get('/api/media/jobs', mediaStatusLimiter, authenticateAccount, async (req,r
 });
 app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req,res)=>{
   try{
-    const falKey=process.env.FAL_KEY;if(!falKey)return res.status(503).json({error:'Service vidéo non configuré.'});
     const {type,job_id}=req.query;
     if(type!=='video'||typeof job_id!=='string')return res.status(400).json({error:'Paramètres invalides.'});
     if(!mediaJobStore)return res.status(503).json({error:'Registre sécurisé des tâches indisponible.'});
@@ -697,6 +696,8 @@ app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req
       if(job.status==='submitting')await mediaJobStore.updateStatus({jobId:job.id,accountId:req.bayeAccount.id,status:'unknown'});
       return res.json({job_id:job.id,status:job.status==='submitting'?'unknown':job.status});
     }
+    const falKey=process.env.FAL_KEY;
+    if(!falKey)return res.status(503).json({error:'Service vidéo non configuré pour vérifier le statut distant.'});
     const model=job.model;
     const statusRes=await fetch('https://queue.fal.run/'+model+'/requests/'+job.providerRequestId+'/status',{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
     if(!statusRes.ok)return res.status(502).json({error:'Impossible de vérifier la génération.'});

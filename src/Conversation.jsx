@@ -74,7 +74,11 @@ export default function Conversation({api,onCreateImage,onOpenModule,visionConfi
     let history=messages.slice(-14);
     if(history.at(-1)?.role==='user')history=history.slice(0,-1);
     while(history[0]?.role!=='user')history=history.slice(1);
-    const apiHistory=history.map(message=>{\n      const content=message.apiContent||message.content;\n      // Do not resend previously attached binary data URLs on every subsequent turn.\n      return {role:message.role,content:message.role==='user'&&Array.isArray(content)?message.content:content};\n    });
+    const apiHistory=history.map(message=>{
+      const content=message.apiContent||message.content;
+      // Do not resend previously attached binary data URLs on every subsequent turn.
+      return {role:message.role,content:message.role==='user'&&Array.isArray(content)?message.content:content};
+    });
     const next=[...apiHistory,{role:'user',content:userContent}];
     const displayContent=content||'Médias joints pour analyse';
     const userMessage={role:'user',content:displayContent,attachments:selectedAttachments,apiContent:userContent};

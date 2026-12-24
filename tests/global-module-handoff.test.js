@@ -25,9 +25,9 @@ test('BAYE Global displays and invokes explicit handoff actions', () => {
 });
 
 test('specialized modules accept a prompt forwarded from global chat', () => {
-  assert.match(app, /<Academy initialPrompt=\{modulePrompt\} \/>/);
-  assert.match(app, /<Agent initialPrompt=\{modulePrompt\} \/>/);
-  assert.match(app, /<AppBuilder initialPrompt=\{modulePrompt\} \/>/);
+  assert.match(app, /<Academy initialPrompt=\{modulePrompt\}\s*\/>/);
+  assert.match(app, /<Agent initialPrompt=\{modulePrompt\}\s*\/>/);
+  assert.match(app, /<AppBuilder initialPrompt=\{modulePrompt\}\s*\/>/);
   assert.match(academy, /useEffect\(\(\) => \{/);
   assert.match(agent, /useEffect\(\(\) => \{/);
   assert.match(builder, /useEffect\(\(\)=>\{/);

@@ -49,6 +49,7 @@ La migration `033_media_job_idempotency.sql` ajoute une clé d'idempotence par c
 - L'interface persiste temporairement la clé UUID v4 dans `sessionStorage` avant l'envoi; elle est restaurée après un rechargement du même onglet et supprimée après une réponse définitive. En cas de timeout, perte de réponse ou état `unknown`, la clé est conservée pour permettre une répétition idempotente. Le stockage échoue de manière fermée si `sessionStorage` n'est pas disponible. La clé n'est pas conservée après fermeture de la session d'onglet.
 - Le remboursement du quota est protégé par le marqueur `quota_refunded`, afin d'éviter un double remboursement.
 - Le remboursement utilise `period_month` enregistré lors de la réservation, et non un recalcul à partir de `created_at`; les réservations et remboursements ciblent ainsi exactement la même période UTC.
+- Si une consultation concurrente fait passer une tâche `submitting` à `unknown` avant que la réponse initiale de fal.ai soit rattachée, l'identifiant fournisseur peut encore être enregistré tant que le job appartient au compte, reste `submitting` ou `unknown`, et ne possède pas d'identifiant contradictoire. Un rattachement tardif conserve `unknown` : il ne prétend pas que le fournisseur a confirmé un état `queued`.
 - Les tests du store simulent deux remboursements concurrents et vérifient qu'un seul décrémente le registre d'usage.
 
 **Limite fournisseur :** l'idempotence est testée côté BAYE pour une clé identique. Elle ne prouve pas exactement une exécution chez fal.ai après perte réseau si le client perd sa clé ou crée une nouvelle clé. La documentation fal permet le statut et le résultat uniquement à partir du `request_id`; elle ne documente pas de recherche d'une demande par empreinte de prompt ou identifiant BAYE. Un webhook signé peut aider à récupérer un `request_id` perdu après acceptation, mais son endpoint, la vérification ED25519/JWKS, la liaison au job et l'idempotence des livraisons ne sont pas encore implémentés. Aucun job `unknown` sans identifiant fournisseur n'est donc automatiquement réconcilié dans cette PR.
@@ -63,6 +64,7 @@ Les tests couvrent notamment :
 - non-régression du chemin image;
 - refus HTTP client explicite, timeout réseau, réponse HTTP 5xx ambiguë avec quota conservé, réponse sans identifiant exploitable et job resté `submitting`;
 - transitions monotones, protection des états terminaux et refus des statuts fournisseur périmés qui contredisent `completed` ou `failed`;
+- course entre soumission et consultation : si le job devient `unknown` avant l'arrivée du `request_id`, rattachement tardif de cet identifiant sans régression ni remplacement d'un identifiant déjà enregistré;
 - historique filtré par propriétaire, limite maximale et absence d'exposition de l'identifiant fournisseur;
 - répétition identique, conflit d'empreinte, concurrence avec même clé et consommation unique du quota;
 - persistance du mois UTC de réservation, remboursement dans cette période exacte et non-double remboursement concurrent;
@@ -84,7 +86,6 @@ fal.ai et Cloudflare sont simulés dans les tests. Aucun appel externe réel ni 
 1. Revue humaine du diff et des contrôles d'accès.
 2. Validation de concurrence réelle et tests de bout en bout sur un environnement contrôlé.
 3. Étude de la réconciliation distante et du support éventuel d'idempotence par fal.ai.
-4. Définition et tests du parcours OWNER.
 5. Intégration et vérification des paiements réels Wave/Orange Money.
 6. Plan de migration contrôlée, puis validation de production avec autorisations explicites.
 

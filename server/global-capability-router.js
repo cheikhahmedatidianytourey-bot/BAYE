@@ -34,7 +34,8 @@ const MODULE_ROUTES = Object.freeze([
     target: 'Academy',
     label: 'Ouvrir BAYE Academy',
     patterns: [
-      /\b(?:academy|cours|exercice|devoir|corrig[eé]|apprends|apprendre|explique-moi la le[cç]on|r[eé]sous)\b/u
+      /\b(?:academy|cours|exercice|devoir|corrig[eé]|apprends|apprendre|explique-moi la le[cç]on)\b/u,
+      /\b(?:r[eé]sous|corrige)\b.{0,60}\b(?:exercice|devoir|[eé]quation|probl[eè]me math[eé]matique)\b/u
     ],
     message: 'Cette demande peut être traitée dans BAYE Academy, avec les paramètres pédagogiques appropriés.'
   },

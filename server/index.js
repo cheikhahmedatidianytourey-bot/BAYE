@@ -57,7 +57,7 @@ app.use((req,res,next)=>{
 });
 app.use(express.json({limit:'20kb'}));
 const allowedOrigin = process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
-app.use(cors({origin: allowedOrigin, methods:['POST','GET','DELETE'], allowedHeaders:['Content-Type','Authorization']}));
+app.use(cors({origin: allowedOrigin, methods:['POST','GET','DELETE'], allowedHeaders:['Content-Type','Authorization','Idempotency-Key']}));
 app.use('/api/', (req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
 const configuredApiRateLimit = Number(process.env.BAYE_API_RATE_LIMIT_MAX);
 const apiRateLimitMax = Number.isSafeInteger(configuredApiRateLimit)
@@ -326,6 +326,12 @@ function enforceFreeQuota(type){return async(req,res,next)=>{
   req.quota=result;
   return next();
 };}
+const imageQuotaMiddleware = enforceFreeQuota('image');
+function mediaQuotaGate(req,res,next) {
+  if (req.body?.type === 'video') return next();
+  return imageQuotaMiddleware(req,res,next);
+}
+
 
 // BAYE Payments: safe public catalog only; checkout and verification stay disabled until a provider is configured.
 app.get('/api/payment-methods', (_req,res)=>res.json({
@@ -573,7 +579,7 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
 });
 const falModels = {image:'fal-ai/flux/schnell',video:'fal-ai/kling-video/v2.1/standard/text-to-video'};
 function requireVideoAccount(req,res,next){if(req.body?.type!=='video')return next();return authenticateAccount(req,res,next);}
-app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{
+app.post('/api/media/generate', mediaLimiter, requireVideoAccount, mediaQuotaGate, async (req,res)=>{
   let pendingJob=null;
   let submissionStarted=false;
   try {
@@ -593,16 +599,32 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQu
       if(typeof image_url!=='string'||image_url.length>2048||!(await validatePublicImageUrl(image_url)))return res.status(400).json({error:'L’image doit utiliser une URL HTTPS publique valide, sans port ni adresse locale.'});
     }
     const model=falModels.video;
-    pendingJob=await mediaJobStore.createPending({accountId:req.bayeAccount.id,planId:req.bayeAccount.plan_id,model});
+    const idempotencyKey=req.get('Idempotency-Key')||'';
+    const reservation=await mediaJobStore.reserveIdempotentPending({
+      accountId:req.bayeAccount.id,planId:req.bayeAccount.plan_id,model,idempotencyKey,
+      prompt:prompt.trim(),imageUrl:image_url||null,
+      videoLimit:SUBSCRIPTION_PLANS[req.bayeAccount.plan_id]?.quotas?.video??0,
+    });
+    if(reservation.outcome==='conflict')return res.status(409).json({
+      code:'MEDIA_IDEMPOTENCY_CONFLICT',
+      error:'Cette clé de demande a déjà été utilisée avec un contenu différent. Créez une nouvelle demande.',
+    });
+    if(reservation.outcome==='quota_exceeded')return res.status(429).json({
+      error:'Quota vidéo mensuel atteint.',quota:reservation.quota,
+    });
+    pendingJob=reservation.job;
+    if(reservation.outcome==='duplicate')return res.status(202).json({
+      job_id:pendingJob.id,type:'video',model,status:pendingJob.status==='submitting'?'unknown':pendingJob.status,
+      duplicate:true,status_url:'/api/media/status?type=video&job_id='+encodeURIComponent(pendingJob.id),
+    });
     const payload={prompt:prompt.trim()};if(image_url)payload.image_url=image_url;
-    // Once the provider request starts, its outcome may be ambiguous (timeout/network loss).
-    // Keep the quota consumed unless the provider explicitly rejects the submission.
-    req.quotaDoNotRefund=true;
+    // The PostgreSQL reservation and quota increment are committed atomically before the provider call.
+    // A duplicate key can only retrieve this job; it can never trigger another provider submission.
     submissionStarted=true;
     const upstream=await fetch('https://queue.fal.run/'+model,{method:'POST',headers:{Authorization:'Key '+falKey,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
     if(!upstream.ok){
-      req.quotaDoNotRefund=false;
       await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});
+      await mediaJobStore.releaseQuotaForJob({jobId:pendingJob.id,accountId:req.bayeAccount.id});
       console.warn('fal video submission rejected',upstream.status);
       return res.status(502).json({code:'MEDIA_PROVIDER_REJECTED',error:'Le fournisseur vidéo externe a refusé cette demande. BAYE n’a pas pu lancer cette génération.'});
     }
@@ -620,8 +642,10 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQu
   }catch(err){
     if(pendingJob&&req.bayeAccount){
       const localStatus=submissionStarted?'unknown':'failed';
-      try{await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:localStatus});}
-      catch(updateError){console.error('BAYE media job status could not be persisted',updateError?.message||updateError);}
+      try{
+        await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:localStatus});
+        if(!submissionStarted)await mediaJobStore.releaseQuotaForJob({jobId:pendingJob.id,accountId:req.bayeAccount.id});
+      }catch(updateError){console.error('BAYE media job status could not be persisted',updateError?.message||updateError);}
       if(submissionStarted)return res.status(502).json({
         code:'MEDIA_SUBMISSION_UNKNOWN',
         job_id:pendingJob.id,

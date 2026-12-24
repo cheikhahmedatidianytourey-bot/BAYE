@@ -75,7 +75,7 @@ export function getGlobalCapabilityCatalog({ vision = null, media = null, provid
       visionConfigured: vision?.configured === true,
       imageProviderConfigured: media?.image?.configured === true,
       videoProviderConfigured: media?.video?.configured === true,
-      generativeProviderConfigured: providers?.primaryConfigured === true || providers?.fallbackConfigured === true
+      generativeProviderConfigured: providers?.primaryConfigured === true
     },
     policy: 'A handoff only opens a specialized interface. The user must submit its form to start a provider request.'
   };

@@ -62,7 +62,7 @@ export function resolveLocalChat(messages) {
     }
   }
 
-  const statsMatch = /^(?:compte|calcul(?:e)?|donne)\s+(?:le\s+nombre\s+de\s+)?(mots|caract[eè]res|lignes)\s+(?:dans|de|du\s+texte)\s*[:：]\s*([\s\S]+)$/iu.exec(prompt);
+  const statsMatch = /^(?:compte|calcul(?:e)?|donne)\\s+(?:(?:le\\s+nombre\\s+de|les?|de)\\s+)?(mots|caract[eè]res|lignes)\\s+(?:dans|de|du\\s+texte)\\s*[:：]\\s*([\\s\\S]+)$/iu.exec(prompt);
   if (statsMatch) {
     const text = statsMatch[2];
     const stats = executeSafeTool('text_stats', { text });

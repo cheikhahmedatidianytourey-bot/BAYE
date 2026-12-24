@@ -109,4 +109,5 @@ test('chat uses deterministic local core before requiring a provider', async t =
   assert.equal(unsupportedBody.kind, 'provider_unavailable_fallback');
   assert.equal(unsupportedBody.fallback, true);
   assert.equal(unsupportedBody.generated, false);
+  assert.equal(unsupportedBody.domainRouting.domain, 'economics');
 });

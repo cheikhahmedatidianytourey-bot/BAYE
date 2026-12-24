@@ -33,6 +33,7 @@ import { runProjectBuildTest } from './project-build-test-runner.js';
 import { createConfiguredRenderSandboxAdapter } from './render-sandbox-adapter.js';
 import { validateChatMessages } from './chat-contract.js';
 import { getVisionCapabilityStatus } from './ai/vision-capability.js';
+import { getGlobalCapabilityCatalog, resolveGlobalCapability } from './global-capability-router.js';
 import { resolveLocalChat, buildProviderUnavailableReply } from './local-chat-engine.js';
 import { inspectComputeResources, planComputeDispatch, getComputeWorkerStatus } from './ai/compute-worker-planner.js';
 import { createDurableControlledTaskQueue } from './ai/durable-controlled-task-queue.js';
@@ -247,7 +248,7 @@ app.post('/api/memory',async(req,res)=>{try{res.status(201).json(await memoryEng
 app.delete('/api/memory/:id',async(req,res)=>{try{const removed=await memoryEngine.remove(req.params.id);res.json({removed});}catch(err){res.status(400).json({error:err.message});}});
 app.delete('/api/memory',async(req,res)=>{try{await memoryEngine.clear();res.json({cleared:true});}catch(_){res.status(500).json({error:'Unable to clear memory.'});}});
 
-app.get('/api/capabilities', (_req,res)=>res.json({ ...getBayeCapabilityCatalog(), providers: getAIProviderStatus(), media: getMediaProviderStatus(), vision: getVisionCapabilityStatus(), quantum: {...getQuantumRuntimeStatus(), circuitValidationAvailable:true} }));
+app.get('/api/capabilities', (_req,res)=>{const media=getMediaProviderStatus(),vision=getVisionCapabilityStatus();res.json({ ...getBayeCapabilityCatalog(), providers: getAIProviderStatus(), media, vision, global:getGlobalCapabilityCatalog({media,vision}), quantum: {...getQuantumRuntimeStatus(), circuitValidationAvailable:true} });});
 
 
 // BAYE autonomous monitoring: restricted endpoint; secret must be configured in Render.
@@ -427,6 +428,19 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     const lastUser=checked.messages.filter(message=>message.role==='user').at(-1);
     const userPrompt=checked.lastUserText || lastUser.content;
     const visionStatus=getVisionCapabilityStatus();
+    const mediaStatus=getMediaProviderStatus();
+    const handoff=resolveGlobalCapability(userPrompt,{hasAttachments:checked.hasAttachments,visionConfigured:visionStatus.configured,media:mediaStatus});
+    if(handoff){
+      return res.json({
+        handled:true,
+        result:handoff.message+' La demande n’a pas encore été exécutée. Ouvre le module indiqué, vérifie ses conditions, puis valide toi-même la soumission.',
+        kind:'global_module_handoff',
+        provider:'baye-global-router',
+        generated:false,
+        capability:{id:handoff.id,status:handoff.status,executionStarted:false},
+        handoff
+      });
+    }
 
     if(checked.hasAttachments&&!visionStatus.configured){
       return res.status(503).json({

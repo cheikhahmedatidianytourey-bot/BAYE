@@ -22,7 +22,7 @@ function fakePool() {
       if (/UPDATE baye_media_jobs SET provider_request_id/.test(sql)) {
         return { rows: values[1] === ACCOUNT_A ? [{ ...row, provider_request_id: values[2], status: 'queued' }] : [] };
       }
-      if (/SELECT[\\s\\S]*FROM baye_media_jobs WHERE id/.test(sql)) {
+      if (/SELECT[\s\S]*FROM baye_media_jobs WHERE id/.test(sql)) {
         return { rows: values[1] === ACCOUNT_A ? [{ ...row }] : [] };
       }
       if (/UPDATE baye_media_jobs SET status/.test(sql)) {

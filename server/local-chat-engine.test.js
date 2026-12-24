@@ -41,7 +41,7 @@ test('computes text statistics locally', () => {
 });
 
 test('creates a deterministic mission plan but does not claim execution', () => {
-  const result = resolveLocalChat([{ role: 'user', content: 'Planifie le lancement de BAYE' }]);
+  const result = resolveLocalChat([{ role: 'user', content: 'Planifie la stratégie de lancement de l'entreprise BAYE' }]);
   assert.equal(result.kind, 'mission_plan');
   assert.equal(result.localExecution.executionPerformed, false);
   assert.equal(result.localExecution.domainRoute.domain, 'business');

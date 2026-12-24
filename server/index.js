@@ -41,6 +41,9 @@ import { validateManualTestEvidence } from './ai/manual-test-evidence.js';
 import { createParallelComputeSchedulerRouter } from './ai/parallel-compute-scheduler-api.js';
 import { validateQuantumCircuit } from './quantum/circuit-contract.js';
 import { getQuantumRuntimeStatus } from './quantum/runtime-status.js';
+import { trainOwnedTextPrototype, predictOwnedTextModel, getOwnedTextPrototypeStatus } from './ai/owned-text-prototype-trainer.js';
+import { saveOwnedModel, loadOwnedModel, listOwnedModels, ownedModelStorageStatus } from './ai/owned-model-storage.js';
+import { getOwnedTokenizerStatus } from './ai/owned-tokenizer-corpus.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -245,6 +248,52 @@ app.get('/api/memory/search',async(req,res)=>{try{res.json({items:await memoryEn
 app.post('/api/memory',async(req,res)=>{try{res.status(201).json(await memoryEngine.add(req.body||{}));}catch(err){res.status(400).json({error:err.message});}});
 app.delete('/api/memory/:id',async(req,res)=>{try{const removed=await memoryEngine.remove(req.params.id);res.json({removed});}catch(err){res.status(400).json({error:err.message});}});
 app.delete('/api/memory',async(req,res)=>{try{await memoryEngine.clear();res.json({cleared:true});}catch(_){res.status(500).json({error:'Unable to clear memory.'});}});
+
+// Experimental owned-model tools. All endpoints require a dedicated secret.
+app.use('/api/owned-models', (req,res,next)=>{
+  const token=process.env.BAYE_OWNED_MODEL_TOKEN;
+  if(typeof token!=='string'||token.length<32)return res.status(503).json({error:'Owned-model API is disabled until a secure access token is configured.'});
+  if(!secureBearerMatch(req,token))return res.status(401).json({error:'Unauthorized'});
+  next();
+});
+app.get('/api/owned-models/status', (_req,res)=>res.json({
+  classifier:getOwnedTextPrototypeStatus(),
+  tokenizer:getOwnedTokenizerStatus(),
+  storage:ownedModelStorageStatus(),
+  freeFormGeneration:false
+}));
+app.get('/api/owned-models', async(_req,res)=>{
+  try { res.json(await listOwnedModels()); }
+  catch { res.status(503).json({error:'Owned-model storage unavailable.'}); }
+});
+app.post('/api/owned-models/train', generationLimiter, async(req,res)=>{
+  const trained=trainOwnedTextPrototype(req.body);
+  if(trained.status==='rejected')return res.status(400).json(trained);
+  try {
+    const saved=await saveOwnedModel(trained.modelArtifact);
+    if(saved.status==='rejected')return res.status(400).json(saved);
+    return res.status(201).json({
+      status:'trained_and_saved',
+      model:{id:saved.id,algorithm:trained.algorithm,labels:trained.labels,version:trained.modelArtifact.version},
+      evaluation:trained.metrics,
+      trainedOn:trained.trainedOn,
+      testSamples:trained.testSamples,
+      scope:'classification_only_not_generation',
+      limitations:trained.limitations
+    });
+  } catch {
+    return res.status(503).json({error:'Owned-model storage unavailable; training artifact was not saved.'});
+  }
+});
+app.post('/api/owned-models/infer', generationLimiter, async(req,res)=>{
+  const modelId=req.body?.modelId;
+  if(typeof modelId!=='string'||!/^[a-f0-9]{32}$/.test(modelId))return res.status(400).json({error:'Valid modelId required.'});
+  const model=await loadOwnedModel(modelId);
+  if(!model)return res.status(404).json({error:'Owned classifier model not found or integrity check failed.'});
+  const result=predictOwnedTextModel(model,req.body?.text);
+  if(result.status==='rejected')return res.status(400).json(result);
+  return res.json(result);
+});
 
 app.get('/api/capabilities', (_req,res)=>res.json({ ...getBayeCapabilityCatalog(), providers: getAIProviderStatus(), media: getMediaProviderStatus(), quantum: {...getQuantumRuntimeStatus(), circuitValidationAvailable:true} }));
 

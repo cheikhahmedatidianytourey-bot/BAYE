@@ -13,7 +13,7 @@ const VOICE_LANGUAGES=[
   {code:'bm-ML',label:'Bambara · expérimental'},
 ];
 
-export default function Conversation({api,onCreateImage,onOpenModule}){
+export default function Conversation({api,onCreateImage,onOpenModule,visionConfigured=false,visionStatusKnown=false}){
   const [messages,setMessages]=useState([]);
   const [draft,setDraft]=useState('');
   const [attachments,setAttachments]=useState([]);
@@ -74,7 +74,7 @@ export default function Conversation({api,onCreateImage,onOpenModule}){
     let history=messages.slice(-14);
     if(history.at(-1)?.role==='user')history=history.slice(0,-1);
     while(history[0]?.role!=='user')history=history.slice(1);
-    const apiHistory=history.map(message=>({role:message.role,content:message.apiContent||message.content}));
+    const apiHistory=history.map(message=>{\n      const content=message.apiContent||message.content;\n      // Do not resend previously attached binary data URLs on every subsequent turn.\n      return {role:message.role,content:message.role==='user'&&Array.isArray(content)?message.content:content};\n    });
     const next=[...apiHistory,{role:'user',content:userContent}];
     const displayContent=content||'Médias joints pour analyse';
     const userMessage={role:'user',content:displayContent,attachments:selectedAttachments,apiContent:userContent};
@@ -212,6 +212,6 @@ export default function Conversation({api,onCreateImage,onOpenModule}){
       </div>
       <div className="composerFoot"><span>{voiceState==='listening'?'MICROPHONE ACTIF · PARLE MAINTENANT':'ENTRÉE POUR ENVOYER · MAJ + ENTRÉE POUR UNE LIGNE'}</span><span>VOIX DU NAVIGATEUR · QUALITÉ SELON APPAREIL ET LANGUE</span></div>
     </div>
-    <p className="conversationDisclosure">La voix utilise les fonctions du navigateur. Les images et les images extraites des vidéos sont analysées uniquement si un modèle visuel compatible est explicitement activé côté serveur. Pour cette version, une vidéo est résumée à partir de quatre images maximum ; son audio n’est pas analysé.</p>
+    <p className="conversationDisclosure">{visionStatusKnown?(visionConfigured?'VISION DISPONIBLE · Le modèle visuel est configuré. Les quotas et coûts éventuels restent dépendants du fournisseur.':'VISION EN ATTENTE · Tu peux préparer un média, mais BAYE ne l’enverra pas au fournisseur tant qu’un modèle visuel compatible ne sera pas activé.'):'ÉTAT VISION INCONNU · Vérifie la disponibilité du service avant d’envoyer un média.'} La voix utilise les fonctions du navigateur. Une vidéo est analysée à partir de quatre images maximum ; sa piste audio n’est pas analysée.</p>
   </section>;
 }

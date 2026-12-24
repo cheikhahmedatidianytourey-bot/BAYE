@@ -37,7 +37,7 @@ Statuts utilisés :
 
 ## Idempotence des soumissions
 
-La migration `033_media_job_idempotency.sql` ajoute une clé d'idempotence par compte, une empreinte SHA-256 du contenu et un marqueur de remboursement unique.
+La migration `033_media_job_idempotency.sql` ajoute une clé d'idempotence par compte, une empreinte SHA-256 du contenu et un marqueur de remboursement unique. La migration `034_media_job_period_month.sql` enregistre le mois UTC exact de réservation sur chaque tâche.
 
 - Chaque soumission vidéo doit inclure une clé `Idempotency-Key` au format UUID v4.
 - La réservation du job et l'incrément du quota vidéo sont effectués dans une transaction PostgreSQL.
@@ -46,6 +46,8 @@ La migration `033_media_job_idempotency.sql` ajoute une clé d'idempotence par c
 - Les requêtes simultanées avec la même clé convergent vers une réservation unique dans les tests.
 - L'interface conserve la clé pendant la tentative en cours et lors d'une erreur réseau sans réponse, dans la session de page. La clé n'est pas persistée après rechargement.
 - Le remboursement du quota est protégé par le marqueur `quota_refunded`, afin d'éviter un double remboursement.
+- Le remboursement utilise `period_month` enregistré lors de la réservation, et non un recalcul à partir de `created_at`; les réservations et remboursements ciblent ainsi exactement la même période UTC.
+- Les tests du store simulent deux remboursements concurrents et vérifient qu'un seul décrémente le registre d'usage.
 
 **Limite fournisseur :** l'idempotence est testée côté BAYE pour une clé identique. Elle ne prouve pas exactement une exécution chez fal.ai après perte réseau si le client perd sa clé ou crée une nouvelle clé. La prise en charge d'une clé d'idempotence distante ou d'une réconciliation fal.ai n'est pas présumée et reste à vérifier.
 
@@ -60,14 +62,16 @@ Les tests couvrent notamment :
 - refus HTTP explicite, timeout, réponse sans identifiant exploitable et job resté `submitting`;
 - transitions monotones, protection des états terminaux et refus des statuts fournisseur périmés qui contredisent `completed` ou `failed`;
 - historique filtré par propriétaire, limite maximale et absence d'exposition de l'identifiant fournisseur;
-- répétition identique, conflit d'empreinte, concurrence avec même clé et consommation unique du quota.
+- répétition identique, conflit d'empreinte, concurrence avec même clé et consommation unique du quota;
+- persistance du mois UTC de réservation, remboursement dans cette période exacte et non-double remboursement concurrent;
+- contrainte SQL `period_month DATE NOT NULL` avec valeur par défaut UTC.
 
 fal.ai et Cloudflare sont simulés dans les tests. Aucun appel externe réel ni dépense n'est nécessaire pour ces preuves.
 
 ## Migrations et livraison
 
-- La migration 032 doit précéder la migration 033.
-- Les migrations 032 et 033 sont exécutées et vérifiées uniquement dans la base PostgreSQL jetable du workflow CI.
+- Les migrations 032, 033 et 034 doivent être exécutées dans cet ordre.
+- Les migrations 032, 033 et 034 sont exécutées et vérifiées uniquement dans la base PostgreSQL jetable du workflow CI.
 - Elles ne sont pas appliquées sur Render en production.
 - Aucun checkout ni webhook Wave/Orange Money n'est activé; les paiements réels restent indisponibles.
 - Le parcours OWNER n'est pas pris en charge dans cette version.

@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createMediaJobStore } from './media-job-store.js';
+
+const ACCOUNT_A = '11111111-1111-4111-8111-111111111111';
+const ACCOUNT_B = '22222222-2222-4222-8222-222222222222';
+const JOB_ID = '33333333-3333-4333-8333-333333333333';
+
+function fakePool() {
+  const calls = [];
+  const row = {
+    id: JOB_ID, account_id: ACCOUNT_A, media_type: 'video', provider: 'fal',
+    provider_request_id: null, model: 'fal-ai/kling-video/v2.1/standard/text-to-video',
+    plan_id: 'pro', status: 'submitting',
+    created_at: new Date('2026-12-24T00:00:00Z'), updated_at: new Date('2026-12-24T00:00:00Z'),
+  };
+  return {
+    calls,
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (/INSERT INTO baye_media_jobs/.test(sql)) return { rows: [{ ...row }] };
+      if (/UPDATE baye_media_jobs SET provider_request_id/.test(sql)) {
+        return { rows: values[1] === ACCOUNT_A ? [{ ...row, provider_request_id: values[2], status: 'queued' }] : [] };
+      }
+      if (/SELECT .*FROM baye_media_jobs WHERE id/.test(sql)) {
+        return { rows: values[1] === ACCOUNT_A ? [{ ...row }] : [] };
+      }
+      if (/UPDATE baye_media_jobs SET status/.test(sql)) {
+        return { rows: values[1] === ACCOUNT_A ? [{ ...row, status: values[2] }] : [] };
+      }
+      throw new Error('Unexpected SQL in fake pool');
+    },
+  };
+}
+
+test('creates a pending video job for an authenticated paid account', async () => {
+  const pool = fakePool();
+  const store = createMediaJobStore({ pool, idFactory: () => JOB_ID });
+  const job = await store.createPending({ accountId: ACCOUNT_A, planId: 'pro', model: 'fal-ai/kling-video/v2.1/standard/text-to-video' });
+  assert.equal(job.id, JOB_ID);
+  assert.equal(job.status, 'submitting');
+  assert.equal(job.accountId, ACCOUNT_A);
+  assert.equal(pool.calls.length, 1);
+});
+
+test('rejects free or malformed job creation before database write', async () => {
+  const pool = fakePool();
+  const store = createMediaJobStore({ pool, idFactory: () => JOB_ID });
+  await assert.rejects(store.createPending({ accountId: ACCOUNT_A, planId: 'free', model: 'fal-ai/kling-video/v2.1/standard/text-to-video' }), TypeError);
+  await assert.rejects(store.createPending({ accountId: 'not-a-uuid', planId: 'pro', model: 'fal-ai/kling-video/v2.1/standard/text-to-video' }), TypeError);
+  assert.equal(pool.calls.length, 0);
+});
+
+test('job lookup is owner-scoped and never returns another account job', async () => {
+  const pool = fakePool();
+  const store = createMediaJobStore({ pool });
+  assert.equal(await store.getOwned({ jobId: JOB_ID, accountId: ACCOUNT_B }), null);
+  const own = await store.getOwned({ jobId: JOB_ID, accountId: ACCOUNT_A });
+  assert.equal(own.accountId, ACCOUNT_A);
+  assert.match(pool.calls[0].sql, /id = \$1 AND account_id = \$2/);
+});
+
+test('provider request id is attached only to the matching owner and valid job', async () => {
+  const pool = fakePool();
+  const store = createMediaJobStore({ pool });
+  assert.equal(await store.attachProviderRequest({ jobId: JOB_ID, accountId: ACCOUNT_B, requestId: 'fal_123' }), null);
+  assert.equal(await store.attachProviderRequest({ jobId: JOB_ID, accountId: ACCOUNT_A, requestId: 'invalid id!' }), null);
+  const job = await store.attachProviderRequest({ jobId: JOB_ID, accountId: ACCOUNT_A, requestId: 'fal_123' });
+  assert.equal(job.status, 'queued');
+  assert.equal(job.providerRequestId, 'fal_123');
+});
+
+test('status update is owner-scoped and accepts only known states', async () => {
+  const pool = fakePool();
+  const store = createMediaJobStore({ pool });
+  assert.equal(await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_B, status: 'completed' }), null);
+  assert.equal(await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_A, status: 'arbitrary' }), null);
+  assert.equal((await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_A, status: 'completed' })).status, 'completed');
+});

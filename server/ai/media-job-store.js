@@ -63,6 +63,20 @@ export function createMediaJobStore({ pool, idFactory = () => crypto.randomUUID(
     return mapJob(result.rows[0]);
   }
 
+  async function listRecentOwned({ accountId, limit = 20 }) {
+    if (!UUID_RE.test(String(accountId || ''))) return [];
+    const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(limit, 50)) : 20;
+    const result = await pool.query(
+      `SELECT id, account_id, media_type, provider, provider_request_id, model, plan_id, status, created_at, updated_at
+       FROM baye_media_jobs
+       WHERE account_id = $1
+       ORDER BY created_at DESC, id DESC
+       LIMIT $2`,
+      [accountId, safeLimit],
+    );
+    return result.rows.map(mapJob);
+  }
+
   async function updateStatus({ jobId, accountId, status }) {
     if (!UUID_RE.test(String(jobId || '')) || !UUID_RE.test(String(accountId || '')) || !STATUSES.has(status)) return null;
     const result = await pool.query(
@@ -81,5 +95,5 @@ export function createMediaJobStore({ pool, idFactory = () => crypto.randomUUID(
     return mapJob(result.rows[0]);
   }
 
-  return Object.freeze({ createPending, attachProviderRequest, getOwned, updateStatus });
+  return Object.freeze({ createPending, attachProviderRequest, getOwned, listRecentOwned, updateStatus });
 }

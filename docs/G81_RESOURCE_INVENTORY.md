@@ -280,3 +280,25 @@ Cette intégration corrige la perte du type sélectionné sans modifier les rout
 Les transferts Academy, Agent et Builder indiquent maintenant si le fournisseur génératif principal est configuré. Le fait qu'un écran soit accessible ne signifie pas que la génération peut démarrer. Le statut reste « fournisseur configuré, quota non vérifié » tant qu'un parcours réel n'a pas confirmé la réponse du fournisseur.
 
 Pour la conversation globale, la disponibilité Vision est exposée séparément. Le frontend affiche cet état et ne retransmet plus les anciens data URLs image à chaque nouveau tour : après leur première analyse, l'historique précédent conserve le texte de la demande et de la réponse, tandis que les nouveaux médias sont joints au seul message courant.
+
+
+## 12. G81-C1 — Outils locaux effectivement accessibles depuis BAYE Global
+
+Le flux `POST /api/chat` appelle le moteur local déterministe avant de demander un fournisseur génératif. Le catalogue Global expose maintenant explicitement ces capacités locales :
+
+- `core.greeting` : accueil local ;
+- `core.identity` : identité BAYE issue de la configuration serveur ;
+- `core.calculator` : calcul arithmétique limité et vérifié ;
+- `core.text_stats` : décompte local de mots, caractères et lignes ;
+- `core.mission_plan` : préparation déterministe d'un plan, sans exécution des tâches.
+
+Chaque réponse locale fournit un identifiant de capacité, un libellé et un statut de traitement, avec `externalProviderCalled: false`. L'interface Global affiche le nom de la capacité locale mobilisée au lieu d'une simple indication générique.
+
+### Vérification API sans fournisseur
+
+Le smoke test démarre le gateway avec `AI_API_KEY` vide, puis vérifie via `POST /api/chat` :
+- calculatrice : résultat déterministe et origine locale ;
+- statistiques textuelles : résultat déterministe et origine locale ;
+- préparation de plan : statut `prepared_locally` et `executionPerformed: false`.
+
+Ces tests démontrent le chemin local du backend dans un environnement de test sans clé fournisseur. Ils ne certifient pas encore le parcours de production sur téléphone.

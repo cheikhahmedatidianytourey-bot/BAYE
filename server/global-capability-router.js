@@ -57,15 +57,15 @@ const CAPABILITIES = Object.freeze([
   { id: 'conversation.text', module: 'BAYE GLOBAL', status: 'provider_dependent', execution: 'generative_provider', providerRequired: true, externalSideEffects: false },
   { id: 'vision.image', module: 'BAYE VISION', status: 'explicit_configuration_required', execution: 'provider_vision', providerRequired: true, externalSideEffects: false },
   { id: 'vision.video_frames', module: 'BAYE VISION', status: 'sampled_frames_only', execution: 'provider_vision', providerRequired: true, externalSideEffects: false },
-  { id: 'academy.solve', module: 'BAYE ACADEMY', status: 'specialized_route_available', execution: 'specialized_provider_route', providerRequired: true, externalSideEffects: false },
-  { id: 'agent.run', module: 'BAYE AGENT', status: 'specialized_route_available', execution: 'specialized_provider_route', providerRequired: true, externalSideEffects: false },
-  { id: 'builder.generate', module: 'BAYE BUILDER', status: 'specialized_route_available', execution: 'provider_manifest_and_preflight', providerRequired: true, externalSideEffects: false },
+  { id: 'academy.solve', module: 'BAYE ACADEMY', status: 'provider_dependent', execution: 'specialized_provider_route', providerRequired: true, externalSideEffects: false },
+  { id: 'agent.run', module: 'BAYE AGENT', status: 'provider_dependent', execution: 'specialized_provider_route', providerRequired: true, externalSideEffects: false },
+  { id: 'builder.generate', module: 'BAYE BUILDER', status: 'provider_dependent', execution: 'provider_manifest_and_preflight', providerRequired: true, externalSideEffects: false },
   { id: 'motion.image', module: 'BAYE MOTION', status: 'provider_dependent', execution: 'image_generation', providerRequired: true, externalSideEffects: false },
   { id: 'motion.video', module: 'BAYE MOTION', status: 'provider_dependent_and_potentially_paid', execution: 'video_generation', providerRequired: true, externalSideEffects: false },
   { id: 'video.cleaner', module: 'BAYE VIDEO CLEANER', status: 'not_present_in_web_repository', execution: 'not_integrated', providerRequired: null, externalSideEffects: false }
 ]);
 
-export function getGlobalCapabilityCatalog({ vision = null, media = null } = {}) {
+export function getGlobalCapabilityCatalog({ vision = null, media = null, providers = null } = {}) {
   return {
     version: '1.0.0',
     router: 'explicit_keyword_handoff',
@@ -74,13 +74,14 @@ export function getGlobalCapabilityCatalog({ vision = null, media = null } = {})
     runtime: {
       visionConfigured: vision?.configured === true,
       imageProviderConfigured: media?.image?.configured === true,
-      videoProviderConfigured: media?.video?.configured === true
+      videoProviderConfigured: media?.video?.configured === true,
+      generativeProviderConfigured: providers?.primaryConfigured === true || providers?.fallbackConfigured === true
     },
     policy: 'A handoff only opens a specialized interface. The user must submit its form to start a provider request.'
   };
 }
 
-export function resolveGlobalCapability(prompt, { hasAttachments = false, visionConfigured = false, media = null } = {}) {
+export function resolveGlobalCapability(prompt, { hasAttachments = false, media = null, providers = null } = {}) {
   if (hasAttachments || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 6000) return null;
   const normalized = prompt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -90,7 +91,7 @@ export function resolveGlobalCapability(prompt, { hasAttachments = false, vision
     let status = capability?.status || 'specialized_route_available';
     if (route.id === 'motion.image') status = media?.image?.configured === true ? 'provider_configured_quota_unverified' : 'provider_not_configured';
     if (route.id === 'motion.video') status = media?.video?.configured === true ? 'provider_configured_quota_unverified_potentially_paid' : 'provider_not_configured_potentially_paid';
-    if (route.id === 'vision.image' || route.id === 'vision.video_frames') status = visionConfigured ? 'provider_configured' : 'not_configured';
+    if (['academy.solve','agent.run','builder.generate'].includes(route.id)) status = providers?.primaryConfigured === true || providers?.fallbackConfigured === true ? 'provider_configured_quota_unverified' : 'provider_not_configured';
 
     return {
       id: route.id,

@@ -117,3 +117,82 @@ test('recent jobs are strictly owner-scoped and limit is bounded', async () => {
   assert.match(query.sql, /ORDER BY created_at DESC, id DESC/);
   assert.deepEqual(await store.listRecentOwned({ accountId: 'invalid' }), []);
 });
+
+
+test('refund uses the persisted reservation month and is concurrency-safe', async () => {
+  const state = { refunded: false, used: 2, periodMonth: new Date('2026-12-01T00:00:00.000Z'), refundUpdates: 0 };
+  const calls = [];
+  const pool = {
+    async query() { throw new Error('releaseQuotaForJob must use a transaction client'); },
+    async connect() {
+      return {
+        async query(sql, values) {
+          calls.push({ sql, values });
+          if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+          if (/UPDATE baye_media_jobs SET quota_refunded/.test(sql)) {
+            if (values[0] !== JOB_ID || values[1] !== ACCOUNT_A || state.refunded) return { rows: [] };
+            state.refunded = true;
+            return { rows: [{ id: JOB_ID, period_month: state.periodMonth }] };
+          }
+          if (/UPDATE baye_usage_ledger SET used/.test(sql)) {
+            assert.equal(values[0], ACCOUNT_A);
+            assert.equal(new Date(values[1]).toISOString().slice(0, 10), '2026-12-01');
+            state.used = Math.max(state.used - 1, 0);
+            state.refundUpdates += 1;
+            return { rows: [] };
+          }
+          throw new Error('Unexpected SQL: ' + sql);
+        },
+        release() {},
+      };
+    },
+  };
+  const store = createMediaJobStore({ pool });
+  const outcomes = await Promise.all([
+    store.releaseQuotaForJob({ jobId: JOB_ID, accountId: ACCOUNT_A }),
+    store.releaseQuotaForJob({ jobId: JOB_ID, accountId: ACCOUNT_A }),
+  ]);
+  assert.deepEqual(outcomes.sort(), [false, true]);
+  assert.equal(state.used, 1, 'the usage ledger is decremented exactly once');
+  assert.equal(state.refundUpdates, 1);
+  const refundSql = calls.find(call => /UPDATE baye_media_jobs SET quota_refunded/.test(call.sql)).sql;
+  assert.match(refundSql, /RETURNING id, period_month/);
+  assert.ok(!calls.some(call => /to_char\(created_at/.test(call.sql)),
+    'refund must not recompute the month from created_at');
+});
+
+test('idempotent reservation persists the exact UTC quota month on the job', async () => {
+  const calls = [];
+  const pool = {
+    async query() { throw new Error('reservation must use a transaction client'); },
+    async connect() {
+      return {
+        async query(sql, values) {
+          calls.push({ sql, values });
+          if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+          if (/INSERT INTO baye_media_jobs/.test(sql)) {
+            return { rows: [{
+              id: JOB_ID, account_id: ACCOUNT_A, media_type: 'video', provider: 'fal',
+              provider_request_id: null, model: 'fal-ai/kling-video/v2.1/standard/text-to-video',
+              plan_id: 'pro', status: 'submitting',
+              created_at: new Date('2026-12-24T12:00:00Z'), updated_at: new Date('2026-12-24T12:00:00Z'),
+            }] };
+          }
+          if (/INSERT INTO baye_usage_ledger/.test(sql)) return { rows: [{ used: 1 }] };
+          throw new Error('Unexpected SQL: ' + sql);
+        },
+        release() {},
+      };
+    },
+  };
+  const store = createMediaJobStore({ pool, idFactory: () => JOB_ID });
+  const result = await store.reserveIdempotentPending({
+    accountId: ACCOUNT_A, planId: 'pro', model: 'fal-ai/kling-video/v2.1/standard/text-to-video',
+    idempotencyKey: '44444444-4444-4444-8444-444444444444',
+    prompt: 'test prompt', videoLimit: 20,
+  });
+  assert.equal(result.outcome, 'created');
+  const insert = calls.find(call => /INSERT INTO baye_media_jobs/.test(call.sql));
+  assert.match(insert.sql, /payload_sha256, period_month/);
+  assert.equal(insert.values[6], result.quota.period);
+});

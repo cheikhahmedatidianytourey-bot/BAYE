@@ -65,6 +65,40 @@ test('chat uses deterministic local core before requiring a provider', async t =
   assert.equal(calculationBody.kind, 'calculator');
   assert.match(calculationBody.result, /5/);
 
+  const builderHandoff = await fetch(base + '/api/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'Crée une application de gestion scolaire' }] })
+  });
+  assert.equal(builderHandoff.status, 200);
+  const builderBody = await builderHandoff.json();
+  assert.equal(builderBody.kind, 'global_module_handoff');
+  assert.equal(builderBody.provider, 'baye-global-router');
+  assert.equal(builderBody.handoff.target, 'Builder');
+  assert.equal(builderBody.handoff.executionStarted, false);
+  assert.equal(builderBody.generated, false);
+
+  const academyHandoff = await fetch(base + '/api/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'Résous cet exercice de physique' }] })
+  });
+  assert.equal(academyHandoff.status, 200);
+  assert.equal((await academyHandoff.json()).handoff.target, 'Academy');
+
+  const motionHandoff = await fetch(base + '/api/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'Génère une vidéo de présentation' }] })
+  });
+  assert.equal(motionHandoff.status, 200);
+  assert.equal((await motionHandoff.json()).handoff.target, 'Motion');
+
+  const capabilities = await fetch(base + '/api/capabilities');
+  assert.equal(capabilities.status, 200);
+  const capabilityBody = await capabilities.json();
+  assert.ok(capabilityBody.global.capabilities.some(item => item.id === 'video.cleaner' && item.status === 'not_present_in_web_repository'));
+
   const unsupported = await fetch(base + '/api/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

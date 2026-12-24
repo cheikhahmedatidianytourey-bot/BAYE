@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import crypto from 'node:crypto';
 import net from 'node:net';
 
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -13,9 +14,11 @@ async function freePort(){
 }
 test('gateway starts and exposes G62-G66 routes with safe defaults',async t=>{
  const token='test-only-global-smoke-token-'.padEnd(40,'x');
+ const ownerToken='test-only-baye-owner-token-'.padEnd(48,'x');
+ const ownerTokenHash=crypto.createHash('sha256').update(ownerToken).digest('hex');
  const apiFetch=(url,options={})=>fetch(url,{...options,headers:{...(options.headers||{}),authorization:'Bearer '+token}});
  const port=await freePort();
- const env={...process.env,PORT:String(port),BAYE_TASK_QUEUE_TOKEN:token,DATABASE_URL:'',BAYE_DATABASE_URL:'',BAYE_DATASET_DATABASE_URL:''};
+ const env={...process.env,PORT:String(port),BAYE_TASK_QUEUE_TOKEN:token,BAYE_OWNER_TOKEN_SHA256:ownerTokenHash,BAYE_OWNER_ID:'smoke-owner',DATABASE_URL:'',BAYE_DATABASE_URL:'',BAYE_DATASET_DATABASE_URL:'',FAL_KEY:''};
  const child=spawn(process.execPath,['server/index.js'],{env,stdio:'ignore'});
  t.after(()=>{if(child.exitCode===null)child.kill('SIGTERM');});
  const base='http://127.0.0.1:'+port;
@@ -45,4 +48,16 @@ test('gateway starts and exposes G62-G66 routes with safe defaults',async t=>{
  assert.equal(evidenceResult.certified,false);
  const queue=await fetch(base+'/api/controlled-task-queue/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({taskType:'dataset-validation',reference:'public-probe'})});
  assert.equal(queue.status,401,'Shared task queue must reject requests without a bearer token');
+
+ const anonymousVideo=await fetch(base+'/api/media/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'video',prompt:'BAYE launch film'})});
+ assert.equal(anonymousVideo.status,401,'Video generation must reject anonymous visitors');
+ const invalidOwnerVideo=await fetch(base+'/api/media/generate',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer invalid-owner-token-that-is-long-enough-to-test'} ,body:JSON.stringify({type:'video',prompt:'BAYE launch film'})});
+ assert.equal(invalidOwnerVideo.status,401,'Video generation must reject invalid owner credentials');
+ const ownerVideo=await fetch(base+'/api/media/generate',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+ownerToken},body:JSON.stringify({type:'video',prompt:'BAYE launch film'})});
+ assert.equal(ownerVideo.status,503,'Authenticated owner reaches fail-closed provider check when fal.ai is not configured');
+ assert.equal((await ownerVideo.json()).code,'VIDEO_PROVIDER_NOT_CONFIGURED');
+ const anonymousStatus=await fetch(base+'/api/media/status?type=video&request_id=smoke-request');
+ assert.equal(anonymousStatus.status,401,'Video polling must reject anonymous visitors');
+ const ownerStatus=await fetch(base+'/api/media/status?type=video&request_id=smoke-request',{headers:{authorization:'Bearer '+ownerToken}});
+ assert.equal(ownerStatus.status,503,'Authenticated owner reaches provider configuration check without fal.ai');
 });

@@ -1,7 +1,7 @@
 import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSCRIPTION_PLANS } from './subscription-policy.js';
 import { createAccountQuotaStore } from './account-quota-store.js';
 import { OWNER_PERMISSIONS } from './owner-access.js';
-import { createOwnerAuthenticator } from './owner-middleware.js';
+import { createOwnerAuthenticator, requireBayePermission } from './owner-middleware.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
 import { Pool } from 'pg';
 import express from 'express';
@@ -107,6 +107,10 @@ const authenticateBayeOwner=createOwnerAuthenticator({
   ownerTokenHash:process.env.BAYE_OWNER_TOKEN_SHA256,
   ownerId:process.env.BAYE_OWNER_ID
 });
+const requireOwnerVideoAccess=(req,res,next)=>{
+  if(req.body?.type!=='video')return next();
+  return authenticateBayeOwner(req,res,()=>requireBayePermission('providers:manage')(req,res,next));
+};
 app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
   res.setHeader('Cache-Control','no-store');
   return res.json({
@@ -291,6 +295,8 @@ app.get('/api/subscription-usage', async (req,res)=>{
   return res.json(quotaUsage(req.ip));
 });
 function enforceFreeQuota(type){return async(req,res,next)=>{
+  // Owner-only video requests are authenticated before this middleware and use provider-side billing, not visitor free quotas.
+  if(req.bayePrincipal?.role==='owner')return next();
   const quotaType=typeof type==='function'?type(req):type;
   const token=accountBearer(req);
   if(token)return authenticateAccount(req,res,async()=>{
@@ -565,7 +571,7 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
   }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE agent error',err);res.status(502).json({error:'BAYE Agent n’a pas pu terminer. Réessaie plus tard.'});}
 });
 const falModels = {image:'fal-ai/flux/schnell',video:'fal-ai/kling-video/v2.1/standard/text-to-video'};
-app.post('/api/media/generate', mediaLimiter, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{
+app.post('/api/media/generate', requireOwnerVideoAccess, mediaLimiter, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{
   try {
     const {prompt,type='image',image_url}=req.body||{};
     if(typeof prompt!=='string'||!prompt.trim()) return res.status(400).json({error:'Prompt requis.'});
@@ -601,7 +607,7 @@ app.post('/api/media/generate', mediaLimiter, enforceFreeQuota(req=>req.body?.ty
     console.error('BAYE media error',err);res.status(500).json({error:'Erreur interne du générateur média.'});
   }
 });
-app.get('/api/media/status', mediaStatusLimiter, async (req,res)=>{
+app.get('/api/media/status', authenticateBayeOwner, requireBayePermission('providers:manage'), mediaStatusLimiter, async (req,res)=>{
   try{
     const falKey=process.env.FAL_KEY;if(!falKey)return res.status(503).json({error:'Service vidéo non configuré.'});
     const {type,request_id}=req.query;if(type!=='video'||typeof request_id!=='string'||! /^[a-zA-Z0-9_-]{1,200}$/.test(request_id))return res.status(400).json({error:'Paramètres invalides.'});

@@ -77,6 +77,7 @@ test('chat uses deterministic local core before requiring a provider', async t =
   assert.equal(builderBody.handoff.target, 'Builder');
   assert.equal(builderBody.handoff.executionStarted, false);
   assert.equal(builderBody.generated, false);
+  assert.equal(builderBody.handoff.status, 'provider_not_configured');
 
   const academyHandoff = await fetch(base + '/api/chat', {
     method: 'POST',

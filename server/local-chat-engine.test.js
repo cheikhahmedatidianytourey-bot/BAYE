@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveLocalChat, buildProviderUnavailableReply } from './local-chat-engine.js';
+
+test('handles greetings without a provider', () => {
+  const result = resolveLocalChat([{ role: 'user', content: 'Bonjour BAYE' }]);
+  assert.equal(result.kind, 'greeting');
+  assert.equal(result.providerIndependent, true);
+  assert.equal(result.localExecution.externalProviderCalled, false);
+});
+
+test('answers project creator identity from server-owned configuration', () => {
+  const result = resolveLocalChat([{ role: 'user', content: 'Qui a créé BAYE ?' }]);
+  assert.equal(result.kind, 'identity');
+  assert.match(result.result, /Cheikh Ahmed Tidiané Touré/);
+  assert.match(result.result, /WEMAD/);
+  assert.match(result.result, /authentification/);
+});
+
+test('executes safe arithmetic locally', () => {
+  const result = resolveLocalChat([{ role: 'user', content: 'Calcule (12 + 8) / 4' }]);
+  assert.equal(result.kind, 'calculator');
+  assert.match(result.result, /5/);
+  assert.equal(result.localExecution.deterministicCheck, true);
+});
+
+test('rejects unsafe calculator syntax without evaluating it', () => {
+  const result = resolveLocalChat([{ role: 'user', content: 'Calcule process.exit()' }]);
+  assert.equal(result.kind, 'calculator_rejected');
+  assert.equal(result.generated, false);
+});
+
+test('computes text statistics locally', () => {
+  const result = resolveLocalChat([{ role: 'user', content: 'Compte les mots dans: BAYE construit un moteur local' }]);
+  assert.equal(result.kind, 'text_stats');
+  assert.match(result.result, /6 mots/);
+});
+
+test('creates a deterministic mission plan but does not claim execution', () => {
+  const result = resolveLocalChat([{ role: 'user', content: 'Planifie le lancement de BAYE' }]);
+  assert.equal(result.kind, 'mission_plan');
+  assert.equal(result.localExecution.executionPerformed, false);
+  assert.match(result.result, /n'exécute pas les tâches/);
+});
+
+test('leaves unsupported complex requests for a generative model', () => {
+  assert.equal(resolveLocalChat([{ role: 'user', content: 'Rédige une analyse détaillée des marchés mondiaux' }]), null);
+});
+
+test('provider outage fallback is explicit and does not fabricate task completion', () => {
+  const result = buildProviderUnavailableReply('AI_PROVIDER_RATE_LIMITED');
+  assert.equal(result.fallback, true);
+  assert.equal(result.errorCode, 'AI_PROVIDER_RATE_LIMITED');
+  assert.equal(result.generated, false);
+  assert.match(result.result, /Je n’ai pas simulé de réponse/);
+});

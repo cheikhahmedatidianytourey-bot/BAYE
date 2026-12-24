@@ -31,7 +31,8 @@ Statuts utilisés :
 
 - Les transitions d'état sont encadrées pour empêcher qu'un ancien état remplace un état terminal. La route de statut renvoie l'état effectivement persisté par BAYE; un retour fournisseur périmé ne peut pas faire régresser un job `completed` ou `failed`.
 - Après le début d'une soumission fournisseur, un timeout, une perte de réponse, un identifiant fournisseur manquant ou une liaison impossible produit un état local `unknown`; le quota est conservé.
-- Un refus HTTP explicite du fournisseur marque le job `failed` et autorise le remboursement contrôlé du quota.
+- Un refus HTTP client définitif (hors timeout HTTP 408) marque le job `failed` et autorise le remboursement contrôlé du quota.
+- Une réponse HTTP 408 ou 5xx est traitée comme ambiguë (`unknown`): le quota reste réservé, car le fournisseur peut avoir accepté la tâche avant l'erreur.
 - Une erreur avant le début de l'appel fournisseur marque le job en échec et libère le quota réservé.
 - Une réponse ambiguë n'est jamais présentée comme une génération confirmée.
 
@@ -44,7 +45,7 @@ La migration `033_media_job_idempotency.sql` ajoute une clé d'idempotence par c
 - Une même clé et un même contenu retrouvent le job existant sans nouvelle consommation de quota ni nouvel appel fal.ai.
 - Une même clé réutilisée avec un contenu différent retourne HTTP 409.
 - Les requêtes simultanées avec la même clé convergent vers une réservation unique dans les tests.
-- L'interface conserve la clé pendant la tentative en cours et lors d'une erreur réseau sans réponse, dans la session de page. La clé n'est pas persistée après rechargement.
+- L'interface persiste temporairement la clé UUID v4 dans `sessionStorage` avant l'envoi; elle est restaurée après un rechargement du même onglet et supprimée après une réponse définitive. En cas de timeout, perte de réponse ou état `unknown`, la clé est conservée pour permettre une répétition idempotente. Le stockage échoue de manière fermée si `sessionStorage` n'est pas disponible. La clé n'est pas conservée après fermeture de la session d'onglet.
 - Le remboursement du quota est protégé par le marqueur `quota_refunded`, afin d'éviter un double remboursement.
 - Le remboursement utilise `period_month` enregistré lors de la réservation, et non un recalcul à partir de `created_at`; les réservations et remboursements ciblent ainsi exactement la même période UTC.
 - Les tests du store simulent deux remboursements concurrents et vérifient qu'un seul décrémente le registre d'usage.
@@ -59,7 +60,7 @@ Les tests couvrent notamment :
 - propriété des jobs et refus d'accès inter-comptes (404);
 - quotas vidéo épuisés sans appel fournisseur;
 - non-régression du chemin image;
-- refus HTTP explicite, timeout, réponse sans identifiant exploitable et job resté `submitting`;
+- refus HTTP client explicite, timeout réseau, réponse HTTP 5xx ambiguë avec quota conservé, réponse sans identifiant exploitable et job resté `submitting`;
 - transitions monotones, protection des états terminaux et refus des statuts fournisseur périmés qui contredisent `completed` ou `failed`;
 - historique filtré par propriétaire, limite maximale et absence d'exposition de l'identifiant fournisseur;
 - répétition identique, conflit d'empreinte, concurrence avec même clé et consommation unique du quota;

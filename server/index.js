@@ -7,6 +7,8 @@ import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-ad
 import { Pool } from 'pg';
 import express from 'express';
 import crypto from 'node:crypto';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { buildBayeCorePrompt, getCoreInfo } from './baye-core.js';
@@ -655,4 +657,10 @@ app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req
 });
 // Normalize unexpected errors without exposing stack traces or secrets to clients.
 app.use((err,req,res,next)=>{console.error('Unhandled API error',err?.message||err);if(res.headersSent)return next(err);res.status(500).json({error:'Erreur interne. Réessaie plus tard.'});});
-const port=process.env.PORT||10000;app.listen(port,'0.0.0.0',()=>{console.log('BAYE AI gateway listening on '+port);startPeriodicMonitor();});
+export { app };
+
+const isMainModule = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+if (isMainModule) {
+  const port=process.env.PORT||10000;
+  app.listen(port,'0.0.0.0',()=>{console.log('BAYE AI gateway listening on '+port);startPeriodicMonitor();});
+}

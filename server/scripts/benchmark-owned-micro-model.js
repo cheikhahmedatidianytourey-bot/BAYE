@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { stat, readFile } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { createMicroModel, trainMicroModel, evaluateMicroModel, generateMicroText } from '../ai/owned-micro-rnn.js';
 
 const MAX_CORPUS_BYTES = 10_000;
@@ -23,16 +23,40 @@ function percentile(values, fraction) {
 }
 
 async function readBoundedCorpus(filePath, label) {
-  const info = await stat(filePath);
-  if (!info.isFile() || info.size < 2 || info.size > MAX_CORPUS_BYTES) {
-    throw new RangeError(label + ' corpus file must be a regular file between 2 and ' + MAX_CORPUS_BYTES + ' bytes');
+  const handle = await open(filePath, 'r');
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size < 2 || info.size > MAX_CORPUS_BYTES) {
+      throw new RangeError(label + ' corpus file must be a regular file between 2 and ' + MAX_CORPUS_BYTES + ' bytes');
+    }
+
+    const buffer = Buffer.alloc(MAX_CORPUS_BYTES + 1);
+    let bytesRead = 0;
+    while (bytesRead < buffer.length) {
+      const result = await handle.read(buffer, bytesRead, buffer.length - bytesRead, null);
+      if (result.bytesRead === 0) break;
+      bytesRead += result.bytesRead;
+    }
+    const afterRead = await handle.stat();
+    if (bytesRead > MAX_CORPUS_BYTES || afterRead.size > MAX_CORPUS_BYTES) {
+      throw new RangeError(label + ' corpus exceeds the ' + MAX_CORPUS_BYTES + ' byte limit');
+    }
+    if (bytesRead !== afterRead.size) {
+      throw new Error(label + ' corpus changed while it was being read');
+    }
+    if (bytesRead < 2) {
+      throw new RangeError(label + ' corpus must contain at least 2 UTF-8 bytes');
+    }
+
+    const bytes = buffer.subarray(0, bytesRead);
+    const content = bytes.toString('utf8');
+    if (!Buffer.from(content, 'utf8').equals(bytes)) {
+      throw new TypeError(label + ' corpus must be valid UTF-8');
+    }
+    return { content, bytes: bytesRead };
+  } finally {
+    await handle.close();
   }
-  const content = await readFile(filePath, 'utf8');
-  const actualBytes = Buffer.byteLength(content, 'utf8');
-  if (actualBytes < 2 || actualBytes > MAX_CORPUS_BYTES) {
-    throw new RangeError(label + ' corpus must contain 2 to ' + MAX_CORPUS_BYTES + ' UTF-8 bytes');
-  }
-  return { content, bytes: actualBytes };
 }
 
 if (!trainingPath || !validationPath) {

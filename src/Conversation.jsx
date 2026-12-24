@@ -20,13 +20,14 @@ export default function Conversation({api,onCreateImage}){
   const [voiceState,setVoiceState]=useState('idle');
   const [speakingIndex,setSpeakingIndex]=useState(-1);
   const [voiceLanguage,setVoiceLanguage]=useState('fr-FR');
-  const [autoRead,setAutoRead]=useState(false);
+  const [voiceMode,setVoiceMode]=useState(()=>{try{return localStorage.getItem('baye.voiceMode')||'text'}catch{return 'text'}});
   const recognitionRef=useRef(null);
   const draftBaseRef=useRef('');
   const endRef=useRef(null);
   const sendingRef=useRef(false);
 
   useEffect(()=>{endRef.current?.scrollIntoView({behavior:'auto',block:'end'});},[messages,busy]);
+  useEffect(()=>{try{localStorage.setItem('baye.voiceMode',voiceMode)}catch{}},[voiceMode]);
 
   useEffect(()=>()=>{recognitionRef.current?.stop?.();if('speechSynthesis' in window)window.speechSynthesis.cancel();},[]);
 
@@ -73,7 +74,7 @@ export default function Conversation({api,onCreateImage}){
     try{
       const data=await requestChat(api,next);
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,origin:describeChatOrigin(data)}].slice(-16));
-      if(autoRead)speakText(data.result);
+      if(voiceMode!=='text')speakText(data.result);
     }catch(err){setDraft(content);setError((err.message||'Connexion impossible.')+' Ton message a été conservé pour réessayer.');}
     finally{sendingRef.current=false;setBusy(false);}
   }
@@ -139,7 +140,7 @@ export default function Conversation({api,onCreateImage}){
     speakText(value,index);
   }
 
-  return <section className="conversationWorkspace">
+  return <section className={'conversationWorkspace voiceMode-'+voiceMode}>
     <header className="conversationHero">
       <div className="conversationOrb" aria-hidden="true"><span> B </span><i/><b/></div>
       <div><p className="eyebrow">BAYE · CONVERSATION INTELLIGENTE</p><h1>Parlons <em>autrement.</em></h1><p>Une discussion continue, avec texte et voix. Pose une question, approfondis une idée ou parle directement à BAYE.</p></div>
@@ -151,7 +152,7 @@ export default function Conversation({api,onCreateImage}){
         {messages.length===0&&<div className="conversationWelcome"><div className="welcomePulse">✧</div><h2>Je t’écoute.</h2><p>Commence par écrire ou utiliser le microphone. BAYE répondra dans le fil de la discussion.</p><div className="suggestionPrompts"><button onClick={()=>setDraft('Aide-moi à développer une idée de projet réaliste.')}>Développer une idée <span>↗</span></button><button onClick={()=>setDraft('Explique-moi ce sujet simplement, puis approfondis.')}>Apprendre quelque chose <span>↗</span></button><button onClick={()=>setDraft('Aide-moi à analyser un problème et trouver des solutions.')}>Résoudre un problème <span>↗</span></button></div></div>}
         {messages.map((message,index)=><article key={index} className={'chatMessage '+message.role}>
           <div className="chatAvatar">{message.role==='assistant'?'B':'VOUS'}</div>
-          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div>{message.role==='assistant'&&message.origin&&<div className={'chatOrigin '+message.origin.tone}><b>{message.origin.label}</b><small>{message.origin.detail}</small></div>}<div className="chatContent">{message.content}</div>
+          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div>{message.role==='assistant'&&message.origin&&<div className={'chatOrigin '+message.origin.tone}><b>{message.origin.label}</b><small>{message.origin.detail}</small></div>}<div className="chatContent" aria-label={voiceMode==='voice'?'Message disponible en lecture vocale':undefined}>{message.content}</div>
             {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>SCREENING QUALITÉ BAYE · HEURISTIQUE</small><p>Indicateur non factuel, ne certifie pas la véracité.</p>{message.qualityEvaluation.findings?.length>0&&<ul>{message.qualityEvaluation.findings.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}
             {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
           </div>
@@ -160,12 +161,18 @@ export default function Conversation({api,onCreateImage}){
         <div ref={endRef}/>
       </div>
       {error&&<div className="chatError" role="alert">{error}<button onClick={()=>setError('')}>Fermer</button></div>}
-      <div className="voiceSettings">
-        <label htmlFor="bayeVoiceLanguage">Langue de la voix</label>
+      <div className="voiceSettings voiceModeSettings">
+        <div className="voiceModeHeader"><b>BAYE VOICE</b><small>{voiceMode==='text'?'MODE TEXTE':voiceMode==='hybrid'?'MODE HYBRIDE':'MODE VOCAL'}</small></div>
+        <div className="voiceModeChoices" role="group" aria-label="Mode vocal">
+          <button type="button" className={voiceMode==='text'?'selected':''} aria-pressed={voiceMode==='text'} onClick={()=>setVoiceMode('text')}>Texte</button>
+          <button type="button" className={voiceMode==='hybrid'?'selected':''} aria-pressed={voiceMode==='hybrid'} onClick={()=>setVoiceMode('hybrid')}>Texte + voix</button>
+          <button type="button" className={voiceMode==='voice'?'selected':''} aria-pressed={voiceMode==='voice'} onClick={()=>setVoiceMode('voice')}>Voix</button>
+        </div>
+        <label htmlFor="bayeVoiceLanguage">Langue</label>
         <select id="bayeVoiceLanguage" value={voiceLanguage} onChange={event=>setVoiceLanguage(event.target.value)}>
           {VOICE_LANGUAGES.map(language=><option key={language.code} value={language.code}>{language.label}</option>)}
         </select>
-        <label className="autoRead"><input type="checkbox" checked={autoRead} onChange={event=>setAutoRead(event.target.checked)}/> Lire automatiquement les réponses</label>
+        <small className="voiceModeHint">{voiceMode==='text'?'Réponses écrites uniquement.':voiceMode==='hybrid'?'BAYE affiche et prononce ses réponses.':'BAYE prononce ses réponses ; le texte est masqué.'}</small>
       </div>
       <div className="composer">
         <BayePlusMenu onCreateImage={()=>onCreateImage?.(draft.trim())}/>

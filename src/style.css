@@ -121,3 +121,24 @@ body{background:radial-gradient(ellipse at 78% -10%,#173d62 0,transparent 38%),r
 .chatOrigin.external small{color:#a8bfd4}
 .chatOrigin.warning{border-color:#75613a;background:#2b2518;color:#efd69e}
 .chatOrigin.warning small{color:#d8c79f}
+
+
+/* BAYE VOICE — futurist, accessible three-mode controls */
+.voiceModeTools{display:grid!important;grid-template-columns:auto 1fr;align-items:center;gap:8px 12px!important}
+.voiceModeTools>span,.voiceModeHeader b{color:#9ce8ff!important;font-weight:800;letter-spacing:1.5px}
+.voiceModeChoices{display:flex;gap:6px;flex-wrap:wrap}
+.voiceModeChoices button{border:1px solid #31566d;border-radius:999px;background:#0c1c2b;color:#a9c4d4;padding:7px 12px;font-size:10px;cursor:pointer;min-height:34px}
+.voiceModeChoices button.selected{border-color:#79dcff;background:linear-gradient(110deg,#153d56,#27334a);color:#e5f8ff;box-shadow:0 0 15px #55caff25,inset 0 0 12px #55caff12}
+.voiceModeTools>small{grid-column:1/-1;color:#8faebe;font-size:9px}
+.voiceModeSettings{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:9px 12px}
+.voiceModeHeader{display:flex;align-items:center;gap:12px;grid-column:1/-1}
+.voiceModeHeader small,.voiceModeHint{color:#86b8cb;font-size:9px;letter-spacing:.8px}
+.voiceModeSettings>label{font-size:10px;color:#a9cbd8}
+.voiceModeSettings select{min-width:0;width:100%}
+.voiceModeHint{grid-column:1/-1;letter-spacing:0}
+.voiceMode-voice .chatContent,.voiceMode-voice .messageBody>div:first-of-type{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.voiceMode-voice .chatBubble,.voiceMode-voice .messageBody{position:relative}
+.voiceMode-voice .chatActions button:first-child,.voiceMode-voice .speakMessage{border-color:#7bdfff;color:#bcefff}
+@media(max-width:620px){.voiceModeTools{grid-template-columns:1fr!important}.voiceModeTools .voiceModeChoices{width:100%}.voiceModeTools .voiceModeChoices button{flex:1;padding:7px 6px}.voiceModeSettings{grid-template-columns:1fr}.voiceModeSettings>label{margin-bottom:-5px}.voiceModeSettings .voiceModeChoices button{flex:1;padding:7px 5px}.voiceModeHeader{justify-content:space-between}}
+@media(prefers-reduced-motion:no-preference){.voiceMode-voice .conversationOrb,.voiceMode-voice .voiceOrb{filter:drop-shadow(0 0 18px #75dcff55)}.voiceMode-voice .conversationOrb i,.voiceMode-voice .voiceOrb i{animation:bayeVoicePulse 1.8s ease-in-out infinite alternate}}
+@keyframes bayeVoicePulse{from{transform:scale(.86);opacity:.55}to{transform:scale(1.18);opacity:1}}

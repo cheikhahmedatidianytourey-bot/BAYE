@@ -61,7 +61,7 @@ export default function Conversation({api,onCreateImage}){
     setVoiceState('idle');
     stopSpeaking();
     // The API accepts at most 15 messages and requires the history to start with a user turn.
-    const next=[...messages.slice(-14),{role:'user',content}];
+    let history=messages.slice(-14);if(history.at(-1)?.role==='user')history=history.slice(0,-1);while(history[0]?.role!=='user')history=history.slice(1);const next=[...history,{role:'user',content}];
     setMessages(next);
     setDraft('');
     setBusy(true);

@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import BayePlusMenu from './components/BayePlusMenu.jsx';
 import {describeChatOrigin} from './chat-origin.js';
 import {requestChat} from './chat-request.js';
+import {prepareChatMediaFile,CHAT_MEDIA_LIMITS} from './chat-media.js';
 // Conversation endpoint: POST /api/chat (transport and timeout are centralized in requestChat).
 
 const VOICE_LANGUAGES=[
@@ -15,6 +16,7 @@ const VOICE_LANGUAGES=[
 export default function Conversation({api,onCreateImage}){
   const [messages,setMessages]=useState([]);
   const [draft,setDraft]=useState('');
+  const [attachments,setAttachments]=useState([]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [voiceState,setVoiceState]=useState('idle');
@@ -59,23 +61,57 @@ export default function Conversation({api,onCreateImage}){
 
   async function send(){
     const content=draft.trim();
-    if(!content||busy||sendingRef.current)return;
+    if((!content&&!attachments.length)||busy||sendingRef.current)return;
     sendingRef.current=true;
     recognitionRef.current?.stop?.();
     setVoiceState('idle');
     stopSpeaking();
-    // The API accepts at most 15 messages and requires the history to start with a user turn.
-    let history=messages.slice(-14);if(history.at(-1)?.role==='user')history=history.slice(0,-1);while(history[0]?.role!=='user')history=history.slice(1);const next=[...history,{role:'user',content}];
-    setMessages(next);
+    const selectedAttachments=attachments;
+    const mediaFrames=selectedAttachments.flatMap(item=>item.frames);
+    const userContent=mediaFrames.length
+      ? [{type:'text',text:content||'Analyse les médias joints et décris les éléments observables.'},...mediaFrames.map(url=>({type:'image_url',image_url:{url,detail:'low'}}))]
+      : content;
+    let history=messages.slice(-14);
+    if(history.at(-1)?.role==='user')history=history.slice(0,-1);
+    while(history[0]?.role!=='user')history=history.slice(1);
+    const apiHistory=history.map(message=>({role:message.role,content:message.apiContent||message.content}));
+    const next=[...apiHistory,{role:'user',content:userContent}];
+    const displayContent=content||'Médias joints pour analyse';
+    const userMessage={role:'user',content:displayContent,attachments:selectedAttachments,apiContent:userContent};
+    setMessages([...history,userMessage].slice(-16));
     setDraft('');
+    setAttachments([]);
     setBusy(true);
     setError('');
     try{
       const data=await requestChat(api,next);
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,origin:describeChatOrigin(data)}].slice(-16));
       if(autoRead)speakText(data.result);
-    }catch(err){setDraft(content);setError((err.message||'Connexion impossible.')+' Ton message a été conservé pour réessayer.');}
+    }catch(err){
+      setDraft(content);
+      setAttachments(selectedAttachments);
+      setError((err.message||'Connexion impossible.')+' Ton message et ses médias ont été conservés pour réessayer.');
+    }
     finally{sendingRef.current=false;setBusy(false);}
+  }
+
+  async function pickMedia(files){
+    setError('');
+    const prepared=[];
+    let frameCount=attachments.reduce((count,item)=>count+item.frames.length,0);
+    try{
+      for(const file of files){
+        const item=await prepareChatMediaFile(file);
+        if(frameCount+item.frames.length>CHAT_MEDIA_LIMITS.maxFramesPerMessage){
+          throw new Error('Limite atteinte : BAYE accepte au maximum cinq images ou images extraites de vidéo par message.');
+        }
+        frameCount+=item.frames.length;
+        prepared.push(item);
+      }
+      setAttachments(current=>[...current,...prepared]);
+    }catch(err){
+      setError(err.message||'Impossible de préparer ce média.');
+    }
   }
 
   function startVoice(){
@@ -151,7 +187,7 @@ export default function Conversation({api,onCreateImage}){
         {messages.length===0&&<div className="conversationWelcome"><div className="welcomePulse">✧</div><h2>Je t’écoute.</h2><p>Commence par écrire ou utiliser le microphone. BAYE répondra dans le fil de la discussion.</p><div className="suggestionPrompts"><button onClick={()=>setDraft('Aide-moi à développer une idée de projet réaliste.')}>Développer une idée <span>↗</span></button><button onClick={()=>setDraft('Explique-moi ce sujet simplement, puis approfondis.')}>Apprendre quelque chose <span>↗</span></button><button onClick={()=>setDraft('Aide-moi à analyser un problème et trouver des solutions.')}>Résoudre un problème <span>↗</span></button></div></div>}
         {messages.map((message,index)=><article key={index} className={'chatMessage '+message.role}>
           <div className="chatAvatar">{message.role==='assistant'?'B':'VOUS'}</div>
-          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div>{message.role==='assistant'&&message.origin&&<div className={'chatOrigin '+message.origin.tone}><b>{message.origin.label}</b><small>{message.origin.detail}</small></div>}<div className="chatContent">{message.content}</div>
+          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div>{message.role==='assistant'&&message.origin&&<div className={'chatOrigin '+message.origin.tone}><b>{message.origin.label}</b><small>{message.origin.detail}</small></div>}{message.attachments?.length>0&&<div className="chatMediaPreviews">{message.attachments.map((item,itemIndex)=><div className="chatMediaPreview" key={itemIndex}><img src={item.preview} alt={item.kind==='video'?'Aperçu de la vidéo importée':'Image importée'}/><small>{item.kind==='video'?'VIDÉO · '+item.frames.length+' IMAGES ANALYSÉES':'IMAGE'}</small></div>)}</div>}<div className="chatContent">{message.content}</div>
             {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>SCREENING QUALITÉ BAYE · HEURISTIQUE</small><p>Indicateur non factuel, ne certifie pas la véracité.</p>{message.qualityEvaluation.findings?.length>0&&<ul>{message.qualityEvaluation.findings.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}
             {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
           </div>
@@ -167,14 +203,15 @@ export default function Conversation({api,onCreateImage}){
         </select>
         <label className="autoRead"><input type="checkbox" checked={autoRead} onChange={event=>setAutoRead(event.target.checked)}/> Lire automatiquement les réponses</label>
       </div>
+      {attachments.length>0&&<div className="bayeMediaPending"><div><b>{attachments.length} média(x) prêt(s)</b><small>{attachments.reduce((count,item)=>count+item.frames.length,0)} image(s) seront transmises au moteur visuel configuré.</small></div><div className="bayeMediaPendingItems">{attachments.map((item,index)=><div className="bayeMediaPendingItem" key={index}><img src={item.preview} alt={item.kind==='video'?'Aperçu vidéo':'Aperçu image'}/><span>{item.kind==='video'?'VIDÉO':'IMAGE'}</span><button type="button" onClick={()=>setAttachments(current=>current.filter((_,itemIndex)=>itemIndex!==index))} aria-label="Retirer le média">×</button></div>)}</div></div>}
       <div className="composer">
-        <BayePlusMenu onCreateImage={()=>onCreateImage?.(draft.trim())}/>
+        <BayePlusMenu onCreateImage={()=>onCreateImage?.(draft.trim())} onPickMedia={pickMedia}/>
         <button className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>{voiceState==='listening'?'■':'🎙'}</button>
         <textarea value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écris ton message à BAYE…'} aria-label="Message à BAYE"/>
-        <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={!draft.trim()||busy} aria-label="Envoyer le message">↑</button>
+        <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={(!draft.trim()&&!attachments.length)||busy} aria-label="Envoyer le message">↑</button>
       </div>
       <div className="composerFoot"><span>{voiceState==='listening'?'MICROPHONE ACTIF · PARLE MAINTENANT':'ENTRÉE POUR ENVOYER · MAJ + ENTRÉE POUR UNE LIGNE'}</span><span>VOIX DU NAVIGATEUR · QUALITÉ SELON APPAREIL ET LANGUE</span></div>
     </div>
-    <p className="conversationDisclosure">La saisie vocale et la lecture utilisent les fonctions disponibles dans le navigateur. Les langues expérimentales peuvent ne pas être prises en charge. Cette version n'utilise pas encore de moteur vocal propriétaire ni de diffusion audio en continu.</p>
+    <p className="conversationDisclosure">La voix utilise les fonctions du navigateur. Les images et les images extraites des vidéos sont analysées uniquement si un modèle visuel compatible est explicitement activé côté serveur. Pour cette version, une vidéo est résumée à partir de quatre images maximum ; son audio n’est pas analysé.</p>
   </section>;
 }

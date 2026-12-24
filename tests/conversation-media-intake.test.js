@@ -23,6 +23,13 @@ test('backend accepts only bounded image data URLs and requires explicit vision 
   assert.match(index, /req\.path==='\/api\/chat'\?'8mb':'20kb'/);
 });
 
+test('Global media composer discloses vision readiness and does not resend old binary payloads', () => {
+  assert.match(conversation, /visionConfigured=false/);
+  assert.match(conversation, /visionStatusKnown=false/);
+  assert.match(conversation, /Do not resend previously attached binary data URLs/);
+  assert.match(conversation, /message\.role==='user'&&Array\.isArray\(content\)\?message\.content:content/);
+});
+
 test('video intake discloses frame sampling and does not claim audio understanding', () => {
   assert.match(conversation, /quatre images maximum/);
   assert.match(conversation, /audio n’est pas analysé/);

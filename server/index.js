@@ -451,10 +451,12 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
 
     // Multimodal messages bypass text-only local intent handlers. Text-only messages keep
     // the existing local-first path unchanged.
+    const domainContext=buildDomainSystemPrompt('Conversation',userPrompt);
     const localResponse=checked.hasAttachments?null:resolveLocalChat(checked.messages);
     if(localResponse){
       return res.json({
         ...localResponse,
+        domainRouting:domainContext.route,
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
       });
     }
@@ -470,13 +472,13 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     const model=checked.hasAttachments?visionStatus.model:(process.env.AI_MODEL||'gpt-4o-mini');
     const instruction=buildStudioInstruction({kind:'Conversation',prompt:userPrompt,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true,visionInput:checked.hasAttachments}});
     const response=await callAI({key,endpoint,model,messages:[
-      {role:'system',content:buildBayeCorePrompt('Conversation')+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
+      {role:'system',content:domainContext.systemPrompt+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
       ...checked.messages
     ],max_tokens:5000,temperature:0.65});
     const verification=verifyTextOutput(response.piece,{label:'chat_response',maxLength:50000});
     if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
     const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:response.piece,context:getBayeFactualContext()});
-    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},verification:{passed:true,scope:'structural_only'},qualityEvaluation});
+    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},domainRouting:domainContext.route,verification:{passed:true,scope:'structural_only'},qualityEvaluation});
   }catch(err){
     if(err instanceof AIProviderError){
       const mapped=getAIProviderErrorResponse(err);

@@ -716,18 +716,34 @@ app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req
     const statusRes=await fetch('https://queue.fal.run/'+model+'/requests/'+job.providerRequestId+'/status',{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
     if(!statusRes.ok)return res.status(502).json({error:'Impossible de vérifier la génération.'});
     const providerStatus=await readJsonLimited(statusRes,1024*1024);
-    const statusMap={QUEUED:'queued',IN_QUEUE:'queued',IN_PROGRESS:'in_progress',COMPLETED:'completed',FAILED:'failed'};
+    // fal reports COMPLETED for both successful and failed queue executions.
+    // The result endpoint must succeed before BAYE records a completed video.
+    if(providerStatus.status==='COMPLETED'){
+      const resultRes=await fetch('https://queue.fal.run/'+model+'/requests/'+job.providerRequestId,{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
+      if(!resultRes.ok){
+        const uncertainJob=await mediaJobStore.updateStatus({jobId:job.id,accountId:req.bayeAccount.id,status:'unknown'});
+        const persistedUncertain=uncertainJob||await mediaJobStore.getOwned({jobId:job.id,accountId:req.bayeAccount.id});
+        return res.status(502).json({
+          code:'MEDIA_RESULT_UNCONFIRMED',
+          job_id:job.id,
+          status:persistedUncertain?.status||job.status,
+          error:'fal a terminé la tâche, mais BAYE ne peut pas confirmer ni récupérer le résultat. Le statut reste prudent.',
+        });
+      }
+      const result=await readJsonLimited(resultRes);
+      const completedJob=await mediaJobStore.updateStatus({jobId:job.id,accountId:req.bayeAccount.id,status:'completed'});
+      const persistedCompleted=completedJob||await mediaJobStore.getOwned({jobId:job.id,accountId:req.bayeAccount.id});
+      if(!persistedCompleted)return res.status(404).json({error:'Tâche vidéo introuvable.'});
+      return res.json({job_id:job.id,status:persistedCompleted.status,result});
+    }
+    const statusMap={QUEUED:'queued',IN_QUEUE:'queued',IN_PROGRESS:'in_progress'};
     const normalized=statusMap[providerStatus.status]||'unknown';
     const transitionedJob=await mediaJobStore.updateStatus({jobId:job.id,accountId:req.bayeAccount.id,status:normalized});
     const persistedJob=transitionedJob||await mediaJobStore.getOwned({jobId:job.id,accountId:req.bayeAccount.id});
     if(!persistedJob)return res.status(404).json({error:'Tâche vidéo introuvable.'});
     // The persisted BAYE state is authoritative when a provider response is stale
     // or conflicts with a terminal state protected by the store transition rules.
-    if(persistedJob.status!=='completed')return res.json({job_id:job.id,status:persistedJob.status});
-    const resultRes=await fetch('https://queue.fal.run/'+model+'/requests/'+job.providerRequestId,{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
-    if(!resultRes.ok)return res.status(502).json({error:'Résultat indisponible.'});
-    const result=await readJsonLimited(resultRes);
-    return res.json({job_id:job.id,status:persistedJob.status,result});
+    return res.json({job_id:job.id,status:persistedJob.status});
   }catch(err){console.error('BAYE media status error',err);res.status(500).json({error:'Erreur interne de vérification.'});}
 });
 // Normalize unexpected errors without exposing stack traces or secrets to clients.

@@ -704,12 +704,16 @@ app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req
     const providerStatus=await readJsonLimited(statusRes,1024*1024);
     const statusMap={QUEUED:'queued',IN_QUEUE:'queued',IN_PROGRESS:'in_progress',COMPLETED:'completed',FAILED:'failed'};
     const normalized=statusMap[providerStatus.status]||'unknown';
-    await mediaJobStore.updateStatus({jobId:job.id,accountId:req.bayeAccount.id,status:normalized});
-    if(normalized!=='completed')return res.json({job_id:job.id,status:normalized});
+    const transitionedJob=await mediaJobStore.updateStatus({jobId:job.id,accountId:req.bayeAccount.id,status:normalized});
+    const persistedJob=transitionedJob||await mediaJobStore.getOwned({jobId:job.id,accountId:req.bayeAccount.id});
+    if(!persistedJob)return res.status(404).json({error:'Tâche vidéo introuvable.'});
+    // The persisted BAYE state is authoritative when a provider response is stale
+    // or conflicts with a terminal state protected by the store transition rules.
+    if(persistedJob.status!=='completed')return res.json({job_id:job.id,status:persistedJob.status});
     const resultRes=await fetch('https://queue.fal.run/'+model+'/requests/'+job.providerRequestId,{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
     if(!resultRes.ok)return res.status(502).json({error:'Résultat indisponible.'});
     const result=await readJsonLimited(resultRes);
-    return res.json({job_id:job.id,status:'completed',result});
+    return res.json({job_id:job.id,status:persistedJob.status,result});
   }catch(err){console.error('BAYE media status error',err);res.status(500).json({error:'Erreur interne de vérification.'});}
 });
 // Normalize unexpected errors without exposing stack traces or secrets to clients.

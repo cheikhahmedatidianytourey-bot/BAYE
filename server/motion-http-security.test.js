@@ -17,6 +17,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
   const providerCalls = [];
   const imageCalls = [];
   let falSubmissionMode = 'success';
+  let falStatusMode = 'IN_PROGRESS';
   const fixtures = [];
   let server;
 
@@ -38,7 +39,8 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
           if (falSubmissionMode === 'missing_request_id') return Response.json({ accepted: true });
           return Response.json({ request_id: 'fal_mock_' + providerCalls.length });
         }
-        return Response.json({ status: 'IN_PROGRESS' });
+        if (url.endsWith('/status')) return Response.json({ status: falStatusMode });
+        return Response.json({ video: { url: 'https://example.test/mock-video.mp4' } });
       }
       return nativeFetch(input, init);
     };
@@ -104,6 +106,22 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     }
 
     const videoRequest = { prompt: 'BAYE isolated HTTP test clip', type: 'video' };
+
+    await pool.query(
+      "UPDATE baye_payment_transactions SET verified_at = NOW() - INTERVAL '10 days' WHERE account_id = $1",
+      [pro.accountId],
+    );
+    const stalePeriodPayment = await request('/api/media/generate', {
+      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.109',
+    });
+    assert.equal(stalePeriodPayment.status, 429,
+      'a verified payment from before the current subscription period must not authorize video');
+    assert.equal(providerCalls.length, 0,
+      'a stale-period payment must be rejected before contacting fal.ai');
+    await pool.query(
+      'UPDATE baye_payment_transactions SET verified_at = NOW() WHERE account_id = $1',
+      [pro.accountId],
+    );
 
     assert.equal((await request('/api/media/generate', {
       method: 'POST', body: videoRequest, ip: '198.51.100.11',
@@ -209,6 +227,49 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(ownerRead.body.status, 'in_progress');
     assert.equal(providerCalls.length, callsBeforeForeignRead + 1,
       'only the owner status lookup may contact the provider');
+
+    const terminalCompletedJobId = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO baye_media_jobs
+       (id, account_id, media_type, provider, provider_request_id, model, plan_id, status)
+       VALUES ($1, $2, 'video', 'fal', 'fal_terminal_completed', 'fal-ai/kling-video/v2.1/standard/text-to-video', 'pro', 'completed')`,
+      [terminalCompletedJobId, pro.accountId],
+    );
+    falStatusMode = 'IN_PROGRESS';
+    const staleProviderStatus = await request(
+      '/api/media/status?type=video&job_id=' + encodeURIComponent(terminalCompletedJobId),
+      { token: pro.token, ip: '198.51.100.201' },
+    );
+    assert.equal(staleProviderStatus.status, 200);
+    assert.equal(staleProviderStatus.body.status, 'completed',
+      'a stale provider IN_PROGRESS response must not regress a terminal BAYE completed job');
+    const persistedCompleted = await pool.query(
+      'SELECT status FROM baye_media_jobs WHERE id = $1 AND account_id = $2',
+      [terminalCompletedJobId, pro.accountId],
+    );
+    assert.equal(persistedCompleted.rows[0]?.status, 'completed');
+
+    const terminalFailedJobId = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO baye_media_jobs
+       (id, account_id, media_type, provider, provider_request_id, model, plan_id, status)
+       VALUES ($1, $2, 'video', 'fal', 'fal_terminal_failed', 'fal-ai/kling-video/v2.1/standard/text-to-video', 'pro', 'failed')`,
+      [terminalFailedJobId, pro.accountId],
+    );
+    falStatusMode = 'COMPLETED';
+    const staleCompletedProviderStatus = await request(
+      '/api/media/status?type=video&job_id=' + encodeURIComponent(terminalFailedJobId),
+      { token: pro.token, ip: '198.51.100.202' },
+    );
+    assert.equal(staleCompletedProviderStatus.status, 200);
+    assert.equal(staleCompletedProviderStatus.body.status, 'failed',
+      'a provider COMPLETED response must not override a terminal BAYE failed job');
+    const persistedFailed = await pool.query(
+      'SELECT status FROM baye_media_jobs WHERE id = $1 AND account_id = $2',
+      [terminalFailedJobId, pro.accountId],
+    );
+    assert.equal(persistedFailed.rows[0]?.status, 'failed');
+    falStatusMode = 'IN_PROGRESS';
 
     const callsBeforeRecentJobs = providerCalls.length;
     const recentOwnerJobs = await request('/api/media/jobs?limit=10', {

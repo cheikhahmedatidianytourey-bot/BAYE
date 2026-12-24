@@ -29,6 +29,7 @@ test('effective paid plan requires active subscription, active catalog plan and 
   assert.match(query, /t\.status = 'succeeded'/);
   assert.match(query, /t\.verified_at IS NOT NULL/);
   assert.match(query, /t\.verified_at <= NOW\(\)/);
+  assert.match(query, /t\.verified_at >= s\.current_period_start/);
   assert.match(query, /t\.amount_minor = s\.price_amount_minor/);
   assert.match(query, /t\.currency = s\.currency/);
   assert.deepEqual(pool.calls[0].values, [ACCOUNT_ID]);

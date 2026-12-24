@@ -107,6 +107,7 @@ export function createAccountQuotaStore({ pool } = {}) {
              AND t.status = 'succeeded'
              AND t.verified_at IS NOT NULL
              AND t.verified_at <= NOW()
+             AND t.verified_at >= s.current_period_start
              AND t.amount_minor = s.price_amount_minor
              AND t.currency = s.currency
          )

@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import BayePlusMenu from './components/BayePlusMenu.jsx';
 import {describeChatOrigin} from './chat-origin.js';
 import {requestChat} from './chat-request.js';
+// Conversation endpoint: POST /api/chat (transport and timeout are centralized in requestChat).
 
 const VOICE_LANGUAGES=[
   {code:'fr-FR',label:'Français'},

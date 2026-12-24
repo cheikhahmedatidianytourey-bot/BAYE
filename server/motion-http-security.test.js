@@ -218,6 +218,26 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(providerCalls.length, callsBeforeUnknownRead,
       'an unknown job without provider id must never trigger an arbitrary provider lookup');
 
+    const interruptedJobId = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO baye_media_jobs
+       (id, account_id, media_type, provider, model, plan_id, status)
+       VALUES ($1, $2, 'video', 'fal', 'fal-ai/kling-video/v2.1/standard/text-to-video', 'pro', 'submitting')`,
+      [interruptedJobId, pro.accountId],
+    );
+    const interruptedRead = await request(
+      '/api/media/status?type=video&job_id=' + encodeURIComponent(interruptedJobId),
+      { token: pro.token, ip: '198.51.100.29' },
+    );
+    assert.equal(interruptedRead.status, 200);
+    assert.equal(interruptedRead.body.status, 'unknown',
+      'a process interruption after local job creation must not be presented as a confirmed failure');
+    const recoveredLocalState = await pool.query(
+      'SELECT status FROM baye_media_jobs WHERE id = $1 AND account_id = $2',
+      [interruptedJobId, pro.accountId],
+    );
+    assert.equal(recoveredLocalState.rows[0]?.status, 'unknown');
+
     falSubmissionMode = 'missing_request_id';
     const acceptedWithoutId = await request('/api/media/generate', {
       method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.28',

@@ -141,8 +141,13 @@ export function createMediaJobStore({ pool, idFactory = () => crypto.randomUUID(
     if (!UUID_RE.test(String(jobId || '')) || !UUID_RE.test(String(accountId || ''))
       || !PROVIDER_ID_RE.test(String(requestId || ''))) return null;
     const result = await pool.query(
-      `UPDATE baye_media_jobs SET provider_request_id = $3, status = 'queued', updated_at = NOW()
-       WHERE id = $1 AND account_id = $2 AND status = 'submitting'
+      `UPDATE baye_media_jobs
+       SET provider_request_id = $3,
+           status = CASE WHEN status = 'submitting' THEN 'queued' ELSE status END,
+           updated_at = NOW()
+       WHERE id = $1 AND account_id = $2
+         AND status IN ('submitting', 'unknown')
+         AND (provider_request_id IS NULL OR provider_request_id = $3)
        RETURNING id, account_id, media_type, provider, provider_request_id, model, plan_id, status, created_at, updated_at`,
       [jobId, accountId, requestId],
     );

@@ -425,6 +425,9 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
   try{
     const checked=validateChatMessages(req.body?.messages);
     if(!checked.valid)return res.status(400).json({error:checked.reason});
+    const allowedChatKinds=['Conversation','Texte','Idée de projet','Plan','Code','Message'];
+    const requestedKind=req.body?.kind===undefined?'Conversation':req.body.kind;
+    if(typeof requestedKind!=='string'||!allowedChatKinds.includes(requestedKind))return res.status(400).json({error:'Type de demande invalide. Choisis un mode BAYE autorisé.'});
     const lastUser=checked.messages.filter(message=>message.role==='user').at(-1);
     const userPrompt=checked.lastUserText || lastUser.content;
     const visionStatus=getVisionCapabilityStatus();
@@ -451,12 +454,13 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
 
     // Multimodal messages bypass text-only local intent handlers. Text-only messages keep
     // the existing local-first path unchanged.
-    const domainContext=buildDomainSystemPrompt('Conversation',userPrompt);
+    const domainContext=buildDomainSystemPrompt(requestedKind,userPrompt);
     const localResponse=checked.hasAttachments?null:resolveLocalChat(checked.messages);
     if(localResponse){
       return res.json({
         ...localResponse,
         domainRouting:domainContext.route,
+        requestKind:requestedKind,
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
       });
     }
@@ -471,7 +475,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     }
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
     const model=checked.hasAttachments?visionStatus.model:(process.env.AI_MODEL||'gpt-4o-mini');
-    const instruction=buildStudioInstruction({kind:'Conversation',prompt:userPrompt,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true,visionInput:checked.hasAttachments}});
+    const instruction=buildStudioInstruction({kind:requestedKind,prompt:userPrompt,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true,visionInput:checked.hasAttachments}});
     const response=await callAI({key,endpoint,model,messages:[
       {role:'system',content:domainContext.systemPrompt+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
       ...checked.messages

@@ -13,6 +13,7 @@ test('global catalog discloses local, provider-dependent and unavailable capabil
   assert.equal(find('motion.video').status, 'provider_dependent_and_potentially_paid');
   assert.equal(find('video.cleaner').status, 'not_present_in_web_repository');
   assert.equal(catalog.routesExecuteAutomatically, false);
+  assert.equal(catalog.runtime.generativeProviderConfigured, false);
 });
 
 test('explicit image and video creation prompts hand off to Motion without starting generation', () => {
@@ -26,10 +27,20 @@ test('explicit image and video creation prompts hand off to Motion without start
   assert.equal(video.requiresUserAction, true);
 });
 
-test('explicit module requests route to Academy, Builder and Agent', () => {
-  assert.equal(resolveGlobalCapability('Aide-moi à résoudre cet exercice de physique').target, 'Academy');
-  assert.equal(resolveGlobalCapability('Crée une application de gestion scolaire').target, 'Builder');
-  assert.equal(resolveGlobalCapability('Utilise un agent BAYE pour cette mission').target, 'Agent');
+test('explicit module requests route to Academy, Builder and Agent with truthful provider status', () => {
+  const academyWithoutProvider = resolveGlobalCapability('Aide-moi à résoudre cet exercice de physique');
+  assert.equal(academyWithoutProvider.target, 'Academy');
+  assert.equal(academyWithoutProvider.status, 'provider_not_configured');
+  const builderWithProvider = resolveGlobalCapability('Crée une application de gestion scolaire', {
+    providers: { primaryConfigured: true }
+  });
+  assert.equal(builderWithProvider.target, 'Builder');
+  assert.equal(builderWithProvider.status, 'provider_configured_quota_unverified');
+  const agent = resolveGlobalCapability('Utilise un agent BAYE pour cette mission', {
+    providers: { primaryConfigured: true }
+  });
+  assert.equal(agent.target, 'Agent');
+  assert.equal(agent.status, 'provider_configured_quota_unverified');
 });
 
 test('generic prompts and media analysis requests do not trigger specialized handoffs', () => {

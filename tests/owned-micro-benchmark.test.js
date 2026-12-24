@@ -115,3 +115,23 @@ test('benchmark CLI rejects oversized corpora before reading them into memory', 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('benchmark CLI rejects invalid UTF-8 corpus bytes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'baye-g80-invalid-utf8-'));
+  const trainingPath = join(directory, 'training.txt');
+  const heldOutPath = join(directory, 'held-out.txt');
+  try {
+    await writeFile(trainingPath, Buffer.from([0xff, 0xfe]));
+    await writeFile(heldOutPath, HELD_OUT_CORPUS, 'utf8');
+    const scriptPath = join(process.cwd(), 'server', 'scripts', 'benchmark-owned-micro-model.js');
+    const result = spawnSync(process.execPath, [scriptPath, trainingPath, heldOutPath, '2', '906'], {
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Training corpus must be valid UTF-8/);
+    assert.equal(result.stdout, '');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

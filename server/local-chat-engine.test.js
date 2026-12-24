@@ -33,7 +33,7 @@ test('rejects unsafe calculator syntax without evaluating it', () => {
 test('computes text statistics locally', () => {
   const result = resolveLocalChat([{ role: 'user', content: 'Compte les mots dans: BAYE construit un moteur local' }]);
   assert.equal(result.kind, 'text_stats');
-  assert.match(result.result, /6 mots/);
+  assert.match(result.result, /5 mots/);
 });
 
 test('creates a deterministic mission plan but does not claim execution', () => {

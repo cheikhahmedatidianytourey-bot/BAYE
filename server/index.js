@@ -572,6 +572,7 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
 const falModels = {image:'fal-ai/flux/schnell',video:'fal-ai/kling-video/v2.1/standard/text-to-video'};
 function requireVideoAccount(req,res,next){if(req.body?.type!=='video')return next();return authenticateAccount(req,res,next);}
 app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{
+  let pendingJob=null;
   try {
     const {prompt,type='image',image_url}=req.body||{};
     if(typeof prompt!=='string'||!prompt.trim()) return res.status(400).json({error:'Prompt requis.'});
@@ -589,7 +590,7 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQu
       if(typeof image_url!=='string'||image_url.length>2048||!(await validatePublicImageUrl(image_url)))return res.status(400).json({error:'L’image doit utiliser une URL HTTPS publique valide, sans port ni adresse locale.'});
     }
     const model=falModels.video;
-    const pendingJob=await mediaJobStore.createPending({accountId:req.bayeAccount.id,planId:req.bayeAccount.plan_id,model});
+    pendingJob=await mediaJobStore.createPending({accountId:req.bayeAccount.id,planId:req.bayeAccount.plan_id,model});
     const payload={prompt:prompt.trim()};if(image_url)payload.image_url=image_url;
     const upstream=await fetch('https://queue.fal.run/'+model,{method:'POST',headers:{Authorization:'Key '+falKey,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
     if(!upstream.ok){
@@ -609,6 +610,7 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQu
     }
     return res.status(202).json({job_id:linkedJob.id,model,type,status:'queued',status_url:'/api/media/status?type=video&job_id='+encodeURIComponent(linkedJob.id)});
   }catch(err){
+    if(pendingJob&&req.bayeAccount){try{await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});}catch(updateError){console.error('BAYE media job failure status could not be persisted',updateError?.message||updateError);}}
     if(err?.code==='MEDIA_NOT_CONFIGURED')return res.status(503).json({code:err.code,error:err.message});
     if(err?.code==='MEDIA_INVALID_PROMPT')return res.status(400).json({code:err.code,error:err.message});
     if(err?.code==='MEDIA_QUOTA_EXHAUSTED')return res.status(429).json({code:err.code,error:err.message});
@@ -629,7 +631,8 @@ app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req
   try{
     const falKey=process.env.FAL_KEY;if(!falKey)return res.status(503).json({error:'Service vidéo non configuré.'});
     const {type,job_id}=req.query;
-    if(type!=='video'||typeof job_id!=='string'||!mediaJobStore)return res.status(400).json({error:'Paramètres invalides ou registre indisponible.'});
+    if(type!=='video'||typeof job_id!=='string')return res.status(400).json({error:'Paramètres invalides.'});
+    if(!mediaJobStore)return res.status(503).json({error:'Registre sécurisé des tâches indisponible.'});
     const job=await mediaJobStore.getOwned({jobId:job_id,accountId:req.bayeAccount.id});
     if(!job || job.type!=='video' || job.provider!=='fal' || !job.providerRequestId)return res.status(404).json({error:'Tâche vidéo introuvable.'});
     const model=job.model;

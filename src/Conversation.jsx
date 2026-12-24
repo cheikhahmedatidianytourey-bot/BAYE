@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import BayePlusMenu from './components/BayePlusMenu.jsx';
 import {describeChatOrigin} from './chat-origin.js';
+import {requestChat} from './chat-request.js';
 
 const VOICE_LANGUAGES=[
   {code:'fr-FR',label:'Français'},
@@ -67,13 +68,10 @@ export default function Conversation({api,onCreateImage}){
     setBusy(true);
     setError('');
     try{
-      const response=await fetch(api+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:next})});
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(data.error||'La réponse de BAYE est indisponible.');
-      if(typeof data.result!=='string'||!data.result.trim())throw new Error('BAYE a retourné une réponse vide.');
+      const data=await requestChat(api,next);
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,origin:describeChatOrigin(data)}].slice(-16));
       if(autoRead)speakText(data.result);
-    }catch(err){setError(err.message||'Connexion impossible.');}
+    }catch(err){setDraft(content);setError((err.message||'Connexion impossible.')+' Ton message a été conservé pour réessayer.');}
     finally{setBusy(false);}
   }
 

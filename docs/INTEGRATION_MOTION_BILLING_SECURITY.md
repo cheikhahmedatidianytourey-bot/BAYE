@@ -74,3 +74,14 @@ La consolidation ne sera pas déclarée opérationnelle tant que les tests d'acc
 - Sur le commit `5d562ac875e3f8f0b09674dd018dec51fd82e4c4`, `BAYE Core Tests #509` a réussi avec 389 tests, 0 échec et 0 test ignoré; `BAYE CI #293` et `#671` ainsi que `BAYE dependency audit #484` sont également réussis.
 - Limite importante: le statut `unknown` rend l'incertitude visible et permet de relire l'état local, mais BAYE ne dispose pas encore d'une réconciliation automatique avec fal.ai lorsqu'aucun identifiant fournisseur n'a été enregistré. Il n'existe pas non plus de clé d'idempotence client/serveur prouvée pour dédupliquer une nouvelle soumission après perte de réponse. Ne pas relancer automatiquement ces jobs; une procédure de rapprochement support ou un contrat fournisseur d'idempotence/récupération est requis.
 - Restent hors preuve: parcours OWNER, webhooks/checkout réels, appels fal.ai/Cloudflare réels, réconciliation distante et déduplication des soumissions en conditions réelles. La migration 032 reste uniquement dans la base CI jetable.
+
+
+## Complément — récupération des jobs vidéo (branche PR #284)
+
+- Le registre expose désormais une lecture des 20 jobs vidéo récents du compte authentifié, avec une limite serveur comprise entre 1 et 50.
+- La requête SQL filtre exclusivement par `account_id` et ordonne les résultats par date de création décroissante.
+- La route `GET /api/media/jobs` exige une session BAYE et ne retourne que l'identifiant interne BAYE, le type, le statut, le modèle et les horodatages. L'identifiant fournisseur n'est jamais exposé.
+- La consultation de cette liste ne contacte aucun fournisseur. L'interface Motion permet de recharger cette liste et de sélectionner un job pour consulter son statut.
+- Des tests unitaires et HTTP couvrent le filtrage propriétaire, la limite maximale, l'absence d'exposition de l'identifiant fournisseur et l'absence d'appel fournisseur pendant la lecture.
+- Ces ajouts sont en attente de validation CI sur le commit `0c217645b39e7565a34774c96c4ac027ea163edc`.
+- L'idempotence de soumission (clé unique, empreinte de payload, concurrence et absence de double appel fournisseur) n'est pas encore implémentée ni prouvée. La liste des jobs récents améliore la récupération après perte de réponse, mais ne doit jamais déclencher une nouvelle soumission automatiquement.

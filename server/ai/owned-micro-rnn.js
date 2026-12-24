@@ -136,6 +136,25 @@ function evaluateBytes(model, bytes, sequenceLength) {
   return tokens === 0 ? 0 : totalLoss / tokens;
 }
 
+export function evaluateMicroModel(model, text, { sequenceLength = 32 } = {}) {
+  validateMicroModel(model);
+  if (typeof text !== 'string') throw new TypeError('Evaluation corpus must be a string');
+  const corpusBytes = Buffer.byteLength(text, 'utf8');
+  if (corpusBytes < 2 || corpusBytes > MAX_CORPUS_BYTES) {
+    throw new RangeError('Evaluation corpus must contain 2 to ' + MAX_CORPUS_BYTES + ' UTF-8 bytes');
+  }
+  assertInteger(sequenceLength, 'sequenceLength', 2, 128);
+  const bytes = Buffer.from(text, 'utf8');
+  const meanCrossEntropyNatsPerByte = evaluateBytes(model, bytes, sequenceLength);
+  return {
+    meanCrossEntropyNatsPerByte,
+    perplexityPerByte: Math.exp(meanCrossEntropyNatsPerByte),
+    bytesEvaluated: bytes.length,
+    nextByteTargets: bytes.length - 1,
+    sequenceLength,
+  };
+}
+
 function trainChunk(model, bytes, start, end, learningRate) {
   const hSize = model.hiddenSize;
   const steps = [];

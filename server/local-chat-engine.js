@@ -10,11 +10,22 @@ function lastUserMessage(messages) {
   return [...messages].reverse().find(message => message?.role === 'user')?.content?.trim() || '';
 }
 
+const LOCAL_CAPABILITY_META = Object.freeze({
+  greeting: { id: 'core.greeting', label: 'accueil local', status: 'handled_locally' },
+  identity: { id: 'core.identity', label: 'identité du projet', status: 'handled_locally' },
+  calculator: { id: 'core.calculator', label: 'calculatrice', status: 'executed_locally' },
+  calculator_rejected: { id: 'core.calculator', label: 'calculatrice', status: 'rejected_safely' },
+  text_stats: { id: 'core.text_stats', label: 'statistiques de texte', status: 'executed_locally' },
+  mission_plan: { id: 'core.mission_plan', label: 'préparation de plan', status: 'prepared_locally' }
+});
+
 function localResult(kind, result, details = {}) {
+  const capability = LOCAL_CAPABILITY_META[kind];
   return {
     handled: true,
     result,
     kind,
+    ...(capability ? { capability: { ...capability, module: 'BAYE CORE', externalProviderCalled: false } } : {}),
     provider: 'baye-local-core',
     model: 'BAYE Local Conversation Router v0.1',
     generated: false,

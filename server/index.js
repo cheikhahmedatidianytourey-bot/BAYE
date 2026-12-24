@@ -299,7 +299,7 @@ function applyAccountQuota(req,res,next,account,quotaType) {
       if(!result.allowed)return res.status(429).json({error:result.reason==='feature_not_included'?'Cette fonctionnalité n’est pas incluse dans votre offre.':'Quota mensuel atteint.',quota:result});
       let refunded=false;
       const refund=()=>{
-        if(refunded)return;
+        if(refunded || req.quotaDoNotRefund === true)return;
         refunded=true;
         accountQuotaStore.releaseQuota(account,quotaType,result.period)
           .catch(error=>console.error('BAYE account quota refund failed',error?.message||error));
@@ -592,8 +592,12 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQu
     const model=falModels.video;
     pendingJob=await mediaJobStore.createPending({accountId:req.bayeAccount.id,planId:req.bayeAccount.plan_id,model});
     const payload={prompt:prompt.trim()};if(image_url)payload.image_url=image_url;
+    // Once the provider request starts, its outcome may be ambiguous (timeout/network loss).
+    // Keep the quota consumed unless the provider explicitly rejects the submission.
+    req.quotaDoNotRefund=true;
     const upstream=await fetch('https://queue.fal.run/'+model,{method:'POST',headers:{Authorization:'Key '+falKey,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
     if(!upstream.ok){
+      req.quotaDoNotRefund=false;
       await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});
       console.warn('fal video submission rejected',upstream.status);
       return res.status(502).json({code:'MEDIA_PROVIDER_REJECTED',error:'Le fournisseur vidéo externe a refusé cette demande. BAYE n’a pas pu lancer cette génération.'});

@@ -645,6 +645,21 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQu
     console.error('BAYE media error',err);res.status(500).json({error:'Erreur interne du générateur média.'});
   }
 });
+app.get('/api/media/jobs', mediaStatusLimiter, authenticateAccount, async (req,res)=>{
+  try{
+    if(!mediaJobStore)return res.status(503).json({error:'Registre sécurisé des tâches indisponible.'});
+    const rawLimit=req.query.limit;
+    const parsedLimit=typeof rawLimit==='string'&&/^\\d{1,3}$/.test(rawLimit)?Number(rawLimit):20;
+    const jobs=await mediaJobStore.listRecentOwned({accountId:req.bayeAccount.id,limit:parsedLimit});
+    return res.json({items:jobs.map(job=>({
+      job_id:job.id,type:job.type,status:job.status,model:job.model,
+      created_at:job.createdAt,updated_at:job.updatedAt,
+    }))});
+  }catch(err){
+    console.error('BAYE media recent jobs error',err?.message||err);
+    return res.status(503).json({error:'Historique des tâches momentanément indisponible.'});
+  }
+});
 app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req,res)=>{
   try{
     const falKey=process.env.FAL_KEY;if(!falKey)return res.status(503).json({error:'Service vidéo non configuré.'});

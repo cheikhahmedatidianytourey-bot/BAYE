@@ -442,7 +442,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
       });
     }
-    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\\/$/,'')+'/chat/completions';
+    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
     const model=process.env.AI_MODEL||'gpt-4o-mini';
     const instruction=buildStudioInstruction({kind:'Conversation',prompt:lastUser.content,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true}});
     const response=await callAI({key,endpoint,model,messages:[

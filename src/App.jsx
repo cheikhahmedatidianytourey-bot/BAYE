@@ -9,6 +9,17 @@ import OwnerDashboard from './OwnerDashboard.jsx';
 import Profile from './Profile.jsx';
 import {buildVideoPrompt} from './media-prompt.js';
 const API='https://baye-ai-gateway.onrender.com';
+const VIDEO_IDEMPOTENCY_STORAGE_KEY='baye.media.video.pending.v1';
+const VIDEO_IDEMPOTENCY_KEY_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function readVideoIdempotencyKey(){
+ try{const saved=JSON.parse(window.sessionStorage.getItem(VIDEO_IDEMPOTENCY_STORAGE_KEY)||'null');return VIDEO_IDEMPOTENCY_KEY_RE.test(saved?.key||'')?saved.key:null}catch{return null}
+}
+function persistVideoIdempotencyKey(key){
+ try{window.sessionStorage.setItem(VIDEO_IDEMPOTENCY_STORAGE_KEY,JSON.stringify({key,savedAt:new Date().toISOString()}));return true}catch{return false}
+}
+function clearVideoIdempotencyKey(){
+ try{window.sessionStorage.removeItem(VIDEO_IDEMPOTENCY_STORAGE_KEY)}catch{}
+}
 const kinds=['Texte','Idée de projet','Plan','Code','Message'];
 
 function Status({tone='good',children}){return <span className={'status '+tone}><i/>{children}</span>}
@@ -40,15 +51,17 @@ export default function App(){
         const token=window.sessionStorage.getItem('baye.account.session');
         if(!token)throw Error('Connectez-vous à votre compte BAYE avant de lancer une vidéo.');
         headers.Authorization='Bearer '+token;
+        if(!idempotencyKeyRef.current)idempotencyKeyRef.current=readVideoIdempotencyKey();
         if(!idempotencyKeyRef.current){
           if(typeof window.crypto?.randomUUID!=='function')throw Error('Ce navigateur ne permet pas de sécuriser les demandes vidéo. Mettez-le à jour avant de continuer.');
           idempotencyKeyRef.current=window.crypto.randomUUID();
         }
+        if(!persistVideoIdempotencyKey(idempotencyKeyRef.current))throw Error('Le stockage temporaire sécurisé du navigateur est indisponible. Aucune demande vidéo n’a été envoyée.');
         headers['Idempotency-Key']=idempotencyKeyRef.current;
       }
       const r=await fetch(API+'/api/media/generate',{method:'POST',headers,body:JSON.stringify({prompt:mediaType==='video'?buildVideoPrompt({prompt:mediaPrompt,humanFocus,characterConsistency,videoLook}):mediaPrompt.trim(),type:mediaType,...(mediaType==='video'&&imageUrl.trim()?{image_url:imageUrl.trim()}: {})})});
       const d=await r.json().catch(()=>({}));
-      if(mediaType==='video'&&!(d.job_id&&d.status==='unknown'))idempotencyKeyRef.current=null;
+      if(mediaType==='video'&&!(d.job_id&&d.status==='unknown')){idempotencyKeyRef.current=null;clearVideoIdempotencyKey();}
       if(!r.ok){
         if(mediaType==='video'&&d.job_id&&d.status==='unknown'){
           recoverableJobId=d.job_id;

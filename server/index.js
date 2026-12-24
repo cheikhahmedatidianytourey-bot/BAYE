@@ -624,6 +624,20 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, mediaQuotaGat
     submissionStarted=true;
     const upstream=await fetch('https://queue.fal.run/'+model,{method:'POST',headers:{Authorization:'Key '+falKey,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
     if(!upstream.ok){
+      // A server-side error or request timeout can occur after the provider accepted the job.
+      // Keep the quota and mark the job unknown unless the response is a clear client rejection.
+      const ambiguousProviderResponse = upstream.status === 408 || upstream.status >= 500;
+      if(ambiguousProviderResponse){
+        await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'unknown'});
+        console.warn('fal video submission outcome is ambiguous',upstream.status);
+        return res.status(502).json({
+          code:'MEDIA_SUBMISSION_UNKNOWN',
+          job_id:pendingJob.id,
+          status:'unknown',
+          provider_status:upstream.status,
+          error:'Le fournisseur a retourné une réponse ambiguë. BAYE conserve la tâche et le quota pour éviter une double soumission.',
+        });
+      }
       await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});
       await mediaJobStore.releaseQuotaForJob({jobId:pendingJob.id,accountId:req.bayeAccount.id});
       console.warn('fal video submission rejected',upstream.status);

@@ -273,3 +273,10 @@ Les cinq raccourcis `Texte`, `Idée de projet`, `Plan`, `Code` et `Message` cont
 - Le mode sélectionné est visible dans l'interface Studio ; le parcours Global standard conserve le type `Conversation` par défaut.
 
 Cette intégration corrige la perte du type sélectionné sans modifier les routes spécialisées, les quotas ou la logique de paiement. Les tests de contrat transport/UI et le smoke test API couvrent le transfert et le refus d'un type invalide.
+
+
+## 11. Statuts fournisseur détaillés
+
+Les transferts Academy, Agent et Builder indiquent maintenant si le fournisseur génératif principal est configuré. Le fait qu'un écran soit accessible ne signifie pas que la génération peut démarrer. Le statut reste « fournisseur configuré, quota non vérifié » tant qu'un parcours réel n'a pas confirmé la réponse du fournisseur.
+
+Pour la conversation globale, la disponibilité Vision est exposée séparément. Le frontend affiche cet état et ne retransmet plus les anciens data URLs image à chaque nouveau tour : après leur première analyse, l'historique précédent conserve le texte de la demande et de la réponse, tandis que les nouveaux médias sont joints au seul message courant.

@@ -1,4 +1,4 @@
-export async function requestChat(api, messages, { timeoutMs, fetchImpl = globalThis.fetch } = {}) {
+export async function requestChat(api, messages, { timeoutMs, fetchImpl = globalThis.fetch, kind = null } = {}) {
   const containsImages = messages.some(message => Array.isArray(message?.content) && message.content.some(part => part?.type === 'image_url'));
   const effectiveTimeoutMs = Number.isSafeInteger(timeoutMs) ? timeoutMs : (containsImages ? 90000 : 25000);
   const controller = new AbortController();
@@ -9,10 +9,12 @@ export async function requestChat(api, messages, { timeoutMs, fetchImpl = global
   }, effectiveTimeoutMs);
 
   try {
+    const payload = { messages };
+    if (typeof kind === 'string' && kind.trim()) payload.kind = kind;
     const response = await fetchImpl(api + '/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify(payload),
       signal: controller.signal
     });
     const data = await response.json().catch(() => ({}));

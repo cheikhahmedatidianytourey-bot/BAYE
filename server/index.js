@@ -248,7 +248,7 @@ app.post('/api/memory',async(req,res)=>{try{res.status(201).json(await memoryEng
 app.delete('/api/memory/:id',async(req,res)=>{try{const removed=await memoryEngine.remove(req.params.id);res.json({removed});}catch(err){res.status(400).json({error:err.message});}});
 app.delete('/api/memory',async(req,res)=>{try{await memoryEngine.clear();res.json({cleared:true});}catch(_){res.status(500).json({error:'Unable to clear memory.'});}});
 
-app.get('/api/capabilities', (_req,res)=>{const media=getMediaProviderStatus(),vision=getVisionCapabilityStatus();res.json({ ...getBayeCapabilityCatalog(), providers: getAIProviderStatus(), media, vision, global:getGlobalCapabilityCatalog({media,vision}), quantum: {...getQuantumRuntimeStatus(), circuitValidationAvailable:true} });});
+app.get('/api/capabilities', (_req,res)=>{const media=getMediaProviderStatus(),vision=getVisionCapabilityStatus(),providers=getAIProviderStatus();res.json({ ...getBayeCapabilityCatalog(), providers, media, vision, global:getGlobalCapabilityCatalog({media,vision,providers}), quantum: {...getQuantumRuntimeStatus(), circuitValidationAvailable:true} });});
 
 
 // BAYE autonomous monitoring: restricted endpoint; secret must be configured in Render.
@@ -432,7 +432,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     const userPrompt=checked.lastUserText || lastUser.content;
     const visionStatus=getVisionCapabilityStatus();
     const mediaStatus=getMediaProviderStatus();
-    const handoff=resolveGlobalCapability(userPrompt,{hasAttachments:checked.hasAttachments,visionConfigured:visionStatus.configured,media:mediaStatus});
+    const handoff=resolveGlobalCapability(userPrompt,{hasAttachments:checked.hasAttachments,media:mediaStatus,providers:getAIProviderStatus()});
     if(handoff){
       return res.json({
         handled:true,

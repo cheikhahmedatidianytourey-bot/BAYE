@@ -3,7 +3,8 @@ import { stat, readFile } from 'node:fs/promises';
 import { createMicroModel, trainMicroModel, evaluateMicroModel, generateMicroText } from '../ai/owned-micro-rnn.js';
 
 const MAX_CORPUS_BYTES = 10_000;
-const GENERATION_RUNS = 5;
+const WARMUP_RUNS = 3;
+const GENERATION_RUNS = 25;
 const GENERATED_BYTES = 64;
 const [trainingPath, validationPath, epochsText = '2', seedText = '20261224'] = process.argv.slice(2);
 
@@ -52,6 +53,8 @@ if (!trainingPath || !validationPath) {
     const model = createMicroModel({ hiddenSize: 12, seed });
     const memoryBefore = process.memoryUsage();
 
+    const heldOutBeforeTraining = evaluateMicroModel(model, validationCorpus.content, { sequenceLength: 32 });
+
     const trainingCpuStart = process.cpuUsage();
     const trainingStart = process.hrtime.bigint();
     const training = trainMicroModel(model, trainingCorpus.content, {
@@ -65,29 +68,34 @@ if (!trainingPath || !validationPath) {
     const evaluationCpuStart = process.cpuUsage();
     const evaluationStart = process.hrtime.bigint();
     const trainingEvaluation = evaluateMicroModel(model, trainingCorpus.content, { sequenceLength: 32 });
-    const heldOutEvaluation = evaluateMicroModel(model, validationCorpus.content, { sequenceLength: 32 });
+    const heldOutAfterTraining = evaluateMicroModel(model, validationCorpus.content, { sequenceLength: 32 });
     const evaluationWallMs = elapsedMs(evaluationStart);
     const evaluationCpuMs = cpuMs(evaluationCpuStart);
 
     const generationLatenciesMs = [];
     let referenceOutput = null;
     let deterministicWithinRun = true;
-    for (let index = 0; index < GENERATION_RUNS; index += 1) {
+    for (let index = 0; index < WARMUP_RUNS + GENERATION_RUNS; index += 1) {
       const generationStart = process.hrtime.bigint();
       const generated = generateMicroText(model, {
         maxNewBytes: GENERATED_BYTES,
         seed,
         temperature: 0.8,
       });
-      generationLatenciesMs.push(elapsedMs(generationStart));
+      const generationTime = elapsedMs(generationStart);
+      if (index >= WARMUP_RUNS) generationLatenciesMs.push(generationTime);
       if (referenceOutput === null) referenceOutput = generated;
       else if (generated !== referenceOutput) deterministicWithinRun = false;
     }
 
     const memoryAfter = process.memoryUsage();
-    const sortedGeneration = [...generationLatenciesMs].sort((a, b) => a - b);
     const report = {
       schema: 'baye.g80.micro-model-benchmark.v1',
+      environment: {
+        nodeVersion: process.version,
+        platform: process.platform,
+        architecture: process.arch,
+      },
       model: {
         architecture: 'byte-level-vanilla-rnn',
         hiddenSize: model.hiddenSize,
@@ -108,17 +116,19 @@ if (!trainingPath || !validationPath) {
         trainingFinalLossNatsPerByte: training.finalLoss,
         trainingTokensProcessed: training.tokensProcessed,
         trainingEvaluation,
-        heldOutEvaluation,
+        heldOutBeforeTraining,
+        heldOutAfterTraining,
       },
       performance: {
         trainingWallMs,
         trainingCpuMs,
         evaluationWallMs,
         evaluationCpuMs,
+        generationWarmupRuns: WARMUP_RUNS,
         generationRuns: GENERATION_RUNS,
         generatedBytesPerRun: GENERATED_BYTES,
-        generationMedianMs: percentile(sortedGeneration, 0.5),
-        generationP95Ms: percentile(sortedGeneration, 0.95),
+        generationMedianMs: percentile(generationLatenciesMs, 0.5),
+        generationP95Ms: percentile(generationLatenciesMs, 0.95),
         generationTimesMs: generationLatenciesMs,
         deterministicWithinRun,
       },

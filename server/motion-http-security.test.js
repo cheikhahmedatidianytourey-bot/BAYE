@@ -35,6 +35,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
         providerCalls.push({ url, method: init.method || 'GET' });
         if (init.method === 'POST') {
           if (falSubmissionMode === 'reject') return Response.json({ detail: 'synthetic rejection' }, { status: 422 });
+          if (falSubmissionMode === 'ambiguous_5xx') return Response.json({ detail: 'synthetic upstream failure after possible acceptance' }, { status: 503 });
           if (falSubmissionMode === 'timeout') throw Object.assign(new Error('synthetic network timeout'), { code: 'ETIMEDOUT' });
           if (falSubmissionMode === 'missing_request_id') return Response.json({ accepted: true });
           return Response.json({ request_id: 'fal_mock_' + providerCalls.length });
@@ -338,6 +339,24 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(providerCalls.length, callsBeforeUnknownRead,
       'an unknown job without provider id must never trigger an arbitrary provider lookup');
 
+    falSubmissionMode = 'ambiguous_5xx';
+    const ambiguous5xx = await request('/api/media/generate', {
+      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.30',
+    });
+    assert.equal(ambiguous5xx.status, 502);
+    assert.equal(ambiguous5xx.body.code, 'MEDIA_SUBMISSION_UNKNOWN');
+    assert.equal(ambiguous5xx.body.status, 'unknown');
+    assert.match(ambiguous5xx.body.job_id, /^[0-9a-f-]{36}$/i);
+    await waitForVideoUsage(pro.accountId, 4);
+    const ambiguousJob = await pool.query(
+      'SELECT status, quota_refunded FROM baye_media_jobs WHERE id = $1 AND account_id = $2',
+      [ambiguous5xx.body.job_id, pro.accountId],
+    );
+    assert.equal(ambiguousJob.rows[0]?.status, 'unknown');
+    assert.equal(ambiguousJob.rows[0]?.quota_refunded, false,
+      'an ambiguous provider 5xx must retain the reserved quota');
+    falSubmissionMode = 'success';
+
     const interruptedJobId = crypto.randomUUID();
     await pool.query(
       `INSERT INTO baye_media_jobs
@@ -365,7 +384,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(acceptedWithoutId.status, 502);
     assert.equal(acceptedWithoutId.body.code, 'MEDIA_SUBMISSION_UNKNOWN');
     assert.equal(acceptedWithoutId.body.status, 'unknown');
-    await waitForVideoUsage(pro.accountId, 4);
+    await waitForVideoUsage(pro.accountId, 5);
     falSubmissionMode = 'success';
 
     const period = new Date().toISOString().slice(0, 7) + '-01';

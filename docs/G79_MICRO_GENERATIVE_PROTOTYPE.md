@@ -30,8 +30,8 @@ Le corpus doit être détenu ou explicitement autorisé, sans données personnel
 
 ## Limites et garde-fous
 
-- Corpus limité à 250 000 octets UTF-8 ; prompt limité à 1 024 octets ; génération limitée à 256 octets.
-- Taille cachée bornée entre 4 et 64 ; 1 à 100 époques ; taux d'apprentissage borné.
+- Corpus limité à 10 000 octets UTF-8 et entraînement limité à 20 000 mises à jour cumulées ; prompt limité à 1 024 octets ; génération limitée à 256 octets.
+- Taille cachée bornée entre 4 et 32 ; 1 à 100 époques sous le budget total ; taux d'apprentissage borné.
 - La génération est volontairement limitée à l'ASCII imprimable : pas d'accents, de wolof/pulaar/bambara ni de support multilingue qualifié. Le tokenizer UTF-8 du prototype ne doit pas être confondu avec une tokenisation linguistique de production.
 - Le modèle et ses checkpoints ne sont pas branchés à l'application ; aucune conversation utilisateur n'est entraînée.
 - Le test de baisse de perte sur un corpus synthétique prouve seulement que l'algorithme apprend ce motif, pas une compétence linguistique.

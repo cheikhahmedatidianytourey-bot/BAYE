@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import BayePlusMenu from './components/BayePlusMenu.jsx';
+import {describeChatOrigin} from './chat-origin.js';
 
 const VOICE_LANGUAGES=[
   {code:'fr-FR',label:'Français'},
@@ -60,7 +61,7 @@ export default function Conversation({api,onCreateImage}){
     setVoiceState('idle');
     stopSpeaking();
     // The API accepts at most 15 messages and requires the history to start with a user turn.
-    const next=[...messages.slice(-14),{role:'user',content}];
+    let history=messages.slice(-14);if(history.at(-1)?.role==='user')history=history.slice(0,-1);while(history[0]?.role!=='user')history=history.slice(1);const next=[...history,{role:'user',content}];
     setMessages(next);
     setDraft('');
     setBusy(true);
@@ -70,7 +71,7 @@ export default function Conversation({api,onCreateImage}){
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'La réponse de BAYE est indisponible.');
       if(typeof data.result!=='string'||!data.result.trim())throw new Error('BAYE a retourné une réponse vide.');
-      setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null}].slice(-16));
+      setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,origin:describeChatOrigin(data)}].slice(-16));
       if(autoRead)speakText(data.result);
     }catch(err){setError(err.message||'Connexion impossible.');}
     finally{setBusy(false);}
@@ -149,7 +150,7 @@ export default function Conversation({api,onCreateImage}){
         {messages.length===0&&<div className="conversationWelcome"><div className="welcomePulse">✧</div><h2>Je t’écoute.</h2><p>Commence par écrire ou utiliser le microphone. BAYE répondra dans le fil de la discussion.</p><div className="suggestionPrompts"><button onClick={()=>setDraft('Aide-moi à développer une idée de projet réaliste.')}>Développer une idée <span>↗</span></button><button onClick={()=>setDraft('Explique-moi ce sujet simplement, puis approfondis.')}>Apprendre quelque chose <span>↗</span></button><button onClick={()=>setDraft('Aide-moi à analyser un problème et trouver des solutions.')}>Résoudre un problème <span>↗</span></button></div></div>}
         {messages.map((message,index)=><article key={index} className={'chatMessage '+message.role}>
           <div className="chatAvatar">{message.role==='assistant'?'B':'VOUS'}</div>
-          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div><div className="chatContent">{message.content}</div>
+          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div>{message.role==='assistant'&&message.origin&&<div className={'chatOrigin '+message.origin.tone}><b>{message.origin.label}</b><small>{message.origin.detail}</small></div>}<div className="chatContent">{message.content}</div>
             {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>SCREENING QUALITÉ BAYE · HEURISTIQUE</small><p>Indicateur non factuel, ne certifie pas la véracité.</p>{message.qualityEvaluation.findings?.length>0&&<ul>{message.qualityEvaluation.findings.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}
             {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
           </div>

@@ -32,6 +32,7 @@ import { inspectBuildTestRequest } from './project-build-test-api.js';
 import { runProjectBuildTest } from './project-build-test-runner.js';
 import { createConfiguredRenderSandboxAdapter } from './render-sandbox-adapter.js';
 import { validateChatMessages } from './chat-contract.js';
+import { resolveLocalChat, buildProviderUnavailableReply } from './local-chat-engine.js';
 import { inspectComputeResources, planComputeDispatch, getComputeWorkerStatus } from './ai/compute-worker-planner.js';
 import { createDurableControlledTaskQueue } from './ai/durable-controlled-task-queue.js';
 import { inspectExecutionGate, getExecutionGateStatus } from './ai/controlled-execution-gate.js';
@@ -422,11 +423,27 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
   try{
     const checked=validateChatMessages(req.body?.messages);
     if(!checked.valid)return res.status(400).json({error:checked.reason});
-    const key=process.env.AI_API_KEY;
-    if(!key)return res.status(503).json({error:'Le moteur IA n’est pas configuré.'});
-    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\/$/,'')+'/chat/completions';
-    const model=process.env.AI_MODEL||'gpt-4o-mini';
     const lastUser=checked.messages.filter(message=>message.role==='user').at(-1);
+
+    // The owned local core gets first refusal for narrowly defined deterministic intents.
+    // Unsupported or open-ended requests continue to the configured generative provider.
+    const localResponse=resolveLocalChat(checked.messages);
+    if(localResponse){
+      return res.json({
+        ...localResponse,
+        conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
+      });
+    }
+
+    const key=process.env.AI_API_KEY;
+    if(!key){
+      return res.status(200).json({
+        ...buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED'),
+        conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
+      });
+    }
+    const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
+    const model=process.env.AI_MODEL||'gpt-4o-mini';
     const instruction=buildStudioInstruction({kind:'Conversation',prompt:lastUser.content,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true}});
     const response=await callAI({key,endpoint,model,messages:[
       {role:'system',content:buildBayeCorePrompt('Conversation')+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
@@ -435,8 +452,19 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     const verification=verifyTextOutput(response.piece,{label:'chat_response',maxLength:50000});
     if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
     const qualityEvaluation=evaluateStudioResponse({prompt:lastUser.content,output:response.piece,context:getBayeFactualContext()});
-    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length},verification:{passed:true,scope:'structural_only'},qualityEvaluation});
-  }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE chat error',err);res.status(502).json({error:'BAYE n’a pas pu répondre. Réessaie plus tard.'});}
+    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},verification:{passed:true,scope:'structural_only'},qualityEvaluation});
+  }catch(err){
+    if(err instanceof AIProviderError){
+      const mapped=getAIProviderErrorResponse(err);
+      if(mapped?.retryAfterSeconds!==null&&mapped?.retryAfterSeconds!==undefined)res.setHeader('Retry-After',String(mapped.retryAfterSeconds));
+      return res.status(200).json({
+        ...buildProviderUnavailableReply(err.code),
+        conversation:{scope:'current-session',messagesAccepted:Array.isArray(req.body?.messages)?req.body.messages.length:0,handledLocally:true}
+      });
+    }
+    console.error('BAYE chat error',err);
+    res.status(502).json({error:'BAYE n’a pas pu répondre. Réessaie plus tard.'});
+  }
 });
 
 app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (req,res)=>{

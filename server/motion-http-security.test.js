@@ -18,6 +18,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
   const imageCalls = [];
   let falSubmissionMode = 'success';
   let falStatusMode = 'IN_PROGRESS';
+  let falResultMode = 'success';
   const fixtures = [];
   let server;
 
@@ -41,6 +42,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
           return Response.json({ request_id: 'fal_mock_' + providerCalls.length });
         }
         if (url.endsWith('/status')) return Response.json({ status: falStatusMode });
+        if (falResultMode === 'error') return Response.json({ detail: 'synthetic model result failure' }, { status: 422 });
         return Response.json({ video: { url: 'https://example.test/mock-video.mp4' } });
       }
       return nativeFetch(input, init);
@@ -270,7 +272,40 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
       [terminalFailedJobId, pro.accountId],
     );
     assert.equal(persistedFailed.rows[0]?.status, 'failed');
+
+    const resultRecoveryJobId = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO baye_media_jobs
+       (id, account_id, media_type, provider, provider_request_id, model, plan_id, status)
+       VALUES ($1, $2, 'video', 'fal', 'fal_result_recovery', 'fal-ai/kling-video/v2.1/standard/text-to-video', 'pro', 'in_progress')`,
+      [resultRecoveryJobId, pro.accountId],
+    );
+    falStatusMode = 'COMPLETED';
+    falResultMode = 'error';
+    const unconfirmedResult = await request(
+      '/api/media/status?type=video&job_id=' + encodeURIComponent(resultRecoveryJobId),
+      { token: pro.token, ip: '198.51.100.203' },
+    );
+    assert.equal(unconfirmedResult.status, 502);
+    assert.equal(unconfirmedResult.body.code, 'MEDIA_RESULT_UNCONFIRMED');
+    assert.equal(unconfirmedResult.body.status, 'unknown',
+      'a completed queue state without a retrievable result must not be reported as a confirmed completion');
+    const persistedUnconfirmed = await pool.query(
+      'SELECT status FROM baye_media_jobs WHERE id = $1 AND account_id = $2',
+      [resultRecoveryJobId, pro.accountId],
+    );
+    assert.equal(persistedUnconfirmed.rows[0]?.status, 'unknown');
+
+    falResultMode = 'success';
+    const recoveredResult = await request(
+      '/api/media/status?type=video&job_id=' + encodeURIComponent(resultRecoveryJobId),
+      { token: pro.token, ip: '198.51.100.204' },
+    );
+    assert.equal(recoveredResult.status, 200);
+    assert.equal(recoveredResult.body.status, 'completed');
+    assert.equal(recoveredResult.body.result.video.url, 'https://example.test/mock-video.mp4');
     falStatusMode = 'IN_PROGRESS';
+    falResultMode = 'success';
 
     const callsBeforeRecentJobs = providerCalls.length;
     const recentOwnerJobs = await request('/api/media/jobs?limit=10', {

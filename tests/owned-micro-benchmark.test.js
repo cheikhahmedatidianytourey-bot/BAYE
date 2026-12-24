@@ -58,10 +58,13 @@ test('benchmark CLI trains only on training data and reports held-out, timing, a
     assert.equal(report.corpora.exactContentsDiffer, true);
     assert.equal(report.corpora.heldOutCorpusUsedForTraining, false);
     assert.ok(report.learning.trainingFinalLossNatsPerByte > 0);
-    assert.ok(report.learning.heldOutBeforeTraining.meanCrossEntropyNatsPerByte > 0);\n    assert.ok(report.learning.heldOutAfterTraining.meanCrossEntropyNatsPerByte > 0);
+    assert.ok(report.learning.heldOutBeforeTraining.meanCrossEntropyNatsPerByte > 0);
+    assert.ok(report.learning.heldOutAfterTraining.meanCrossEntropyNatsPerByte > 0);
     assert.ok(report.performance.trainingWallMs >= 0);
     assert.ok(report.performance.generationMedianMs >= 0);
-    assert.equal(report.performance.generationWarmupRuns, 3);\n    assert.equal(report.performance.generationRuns, 25);\n    assert.equal(report.environment.nodeVersion, process.version);
+    assert.equal(report.performance.generationWarmupRuns, 3);
+    assert.equal(report.performance.generationRuns, 25);
+    assert.equal(report.environment.nodeVersion, process.version);
     assert.equal(report.performance.deterministicWithinRun, true);
     assert.ok(report.resources.rssBeforeBytes > 0);
     assert.ok(report.resources.rssAfterBytes > 0);

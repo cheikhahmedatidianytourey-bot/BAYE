@@ -32,6 +32,8 @@ import { inspectBuildTestRequest } from './project-build-test-api.js';
 import { runProjectBuildTest } from './project-build-test-runner.js';
 import { createConfiguredRenderSandboxAdapter } from './render-sandbox-adapter.js';
 import { validateChatMessages } from './chat-contract.js';
+import { getVisionCapabilityStatus } from './ai/vision-capability.js';
+import { getGlobalCapabilityCatalog, resolveGlobalCapability } from './global-capability-router.js';
 import { resolveLocalChat, buildProviderUnavailableReply } from './local-chat-engine.js';
 import { inspectComputeResources, planComputeDispatch, getComputeWorkerStatus } from './ai/compute-worker-planner.js';
 import { createDurableControlledTaskQueue } from './ai/durable-controlled-task-queue.js';
@@ -53,7 +55,7 @@ app.use((req,res,next)=>{
   res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=()');
   next();
 });
-app.use(express.json({limit:'20kb'}));
+app.use((req,res,next)=>express.json({limit:req.path==='/api/chat'?'8mb':'20kb'})(req,res,next));
 const allowedOrigin = process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
 app.use(cors({origin: allowedOrigin, methods:['POST','GET','DELETE'], allowedHeaders:['Content-Type','Authorization']}));
 app.use('/api/', (req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
@@ -246,7 +248,7 @@ app.post('/api/memory',async(req,res)=>{try{res.status(201).json(await memoryEng
 app.delete('/api/memory/:id',async(req,res)=>{try{const removed=await memoryEngine.remove(req.params.id);res.json({removed});}catch(err){res.status(400).json({error:err.message});}});
 app.delete('/api/memory',async(req,res)=>{try{await memoryEngine.clear();res.json({cleared:true});}catch(_){res.status(500).json({error:'Unable to clear memory.'});}});
 
-app.get('/api/capabilities', (_req,res)=>res.json({ ...getBayeCapabilityCatalog(), providers: getAIProviderStatus(), media: getMediaProviderStatus(), quantum: {...getQuantumRuntimeStatus(), circuitValidationAvailable:true} }));
+app.get('/api/capabilities', (_req,res)=>{const media=getMediaProviderStatus(),vision=getVisionCapabilityStatus(),providers=getAIProviderStatus();res.json({ ...getBayeCapabilityCatalog(), providers, media, vision, global:getGlobalCapabilityCatalog({media,vision,providers}), quantum: {...getQuantumRuntimeStatus(), circuitValidationAvailable:true} });});
 
 
 // BAYE autonomous monitoring: restricted endpoint; secret must be configured in Render.
@@ -423,14 +425,42 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
   try{
     const checked=validateChatMessages(req.body?.messages);
     if(!checked.valid)return res.status(400).json({error:checked.reason});
+    const allowedChatKinds=['Conversation','Texte','Idée de projet','Plan','Code','Message'];
+    const requestedKind=req.body?.kind===undefined?'Conversation':req.body.kind;
+    if(typeof requestedKind!=='string'||!allowedChatKinds.includes(requestedKind))return res.status(400).json({error:'Type de demande invalide. Choisis un mode BAYE autorisé.'});
     const lastUser=checked.messages.filter(message=>message.role==='user').at(-1);
+    const userPrompt=checked.lastUserText || lastUser.content;
+    const visionStatus=getVisionCapabilityStatus();
+    const mediaStatus=getMediaProviderStatus();
+    const handoff=resolveGlobalCapability(userPrompt,{hasAttachments:checked.hasAttachments,media:mediaStatus,providers:getAIProviderStatus()});
+    if(handoff){
+      return res.json({
+        handled:true,
+        result:handoff.message+' La demande n’a pas encore été exécutée. Ouvre le module indiqué, vérifie ses conditions, puis valide toi-même la soumission.',
+        kind:'global_module_handoff',
+        provider:'baye-global-router',
+        generated:false,
+        capability:{id:handoff.id,status:handoff.status,executionStarted:false},
+        handoff
+      });
+    }
 
-    // The owned local core gets first refusal for narrowly defined deterministic intents.
-    // Unsupported or open-ended requests continue to the configured generative provider.
-    const localResponse=resolveLocalChat(checked.messages);
+    if(checked.hasAttachments&&!visionStatus.configured){
+      return res.status(503).json({
+        code:'VISION_NOT_CONFIGURED',
+        error:'La réception des images nécessite un modèle visuel explicitement configuré. Aucun média n’a été transmis à un fournisseur.'
+      });
+    }
+
+    // Multimodal messages bypass text-only local intent handlers. Text-only messages keep
+    // the existing local-first path unchanged.
+    const domainContext=buildDomainSystemPrompt(requestedKind,userPrompt);
+    const localResponse=checked.hasAttachments?null:resolveLocalChat(checked.messages);
     if(localResponse){
       return res.json({
         ...localResponse,
+        domainRouting:domainContext.route,
+        requestKind:requestedKind,
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
       });
     }
@@ -439,26 +469,29 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     if(!key){
       return res.status(200).json({
         ...buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED'),
+        domainRouting:domainContext.route,
+        requestKind:requestedKind,
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
       });
     }
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
-    const model=process.env.AI_MODEL||'gpt-4o-mini';
-    const instruction=buildStudioInstruction({kind:'Conversation',prompt:lastUser.content,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true}});
+    const model=checked.hasAttachments?visionStatus.model:(process.env.AI_MODEL||'gpt-4o-mini');
+    const instruction=buildStudioInstruction({kind:requestedKind,prompt:userPrompt,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true,visionInput:checked.hasAttachments}});
     const response=await callAI({key,endpoint,model,messages:[
-      {role:'system',content:buildBayeCorePrompt('Conversation')+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
+      {role:'system',content:domainContext.systemPrompt+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
       ...checked.messages
     ],max_tokens:5000,temperature:0.65});
     const verification=verifyTextOutput(response.piece,{label:'chat_response',maxLength:50000});
     if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
-    const qualityEvaluation=evaluateStudioResponse({prompt:lastUser.content,output:response.piece,context:getBayeFactualContext()});
-    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},verification:{passed:true,scope:'structural_only'},qualityEvaluation});
+    const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:response.piece,context:getBayeFactualContext()});
+    res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},domainRouting:domainContext.route,requestKind:requestedKind,verification:{passed:true,scope:'structural_only'},qualityEvaluation});
   }catch(err){
     if(err instanceof AIProviderError){
       const mapped=getAIProviderErrorResponse(err);
       if(mapped?.retryAfterSeconds!==null&&mapped?.retryAfterSeconds!==undefined)res.setHeader('Retry-After',String(mapped.retryAfterSeconds));
       return res.status(200).json({
         ...buildProviderUnavailableReply(err.code),
+        requestKind:typeof req.body?.kind==='string'?req.body.kind:'Conversation',
         conversation:{scope:'current-session',messagesAccepted:Array.isArray(req.body?.messages)?req.body.messages.length:0,handledLocally:true}
       });
     }

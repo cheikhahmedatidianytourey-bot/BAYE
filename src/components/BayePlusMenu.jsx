@@ -1,8 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 
-export default function BayePlusMenu({onCreateImage}){
+export default function BayePlusMenu({onCreateImage,onPickMedia}){
   const [open,setOpen]=useState(false);
   const root=useRef(null);
+  const fileInput=useRef(null);
   useEffect(()=>{
     if(!open)return;
     const close=event=>{if(!root.current?.contains(event.target))setOpen(false);};
@@ -11,15 +12,39 @@ export default function BayePlusMenu({onCreateImage}){
     document.addEventListener('keydown',key);
     return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',key);};
   },[open]);
+
+  function pickMedia(){
+    setOpen(false);
+    fileInput.current?.click();
+  }
+
+  function handleFiles(event){
+    const files=Array.from(event.target.files||[]);
+    event.target.value='';
+    if(files.length)onPickMedia?.(files);
+  }
+
   return <div className="bayePlus" ref={root}>
     <button type="button" className="bayePlusTrigger" aria-label="Ouvrir BAYE Plus" aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(value=>!value)}>＋</button>
+    <input
+      ref={fileInput}
+      className="bayeMediaFileInput"
+      type="file"
+      accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+      multiple
+      onChange={handleFiles}
+      tabIndex={-1}
+      aria-label="Importer des images ou des vidéos"
+    />
     {open&&<div className="bayePlusMenu" role="menu" aria-label="BAYE Plus">
-      <div className="bayePlusHeading"><span>BAYE <b>+</b></span><small>CRÉATION</small></div>
+      <div className="bayePlusHeading"><span>BAYE <b>+</b></span><small>CAPACITÉS</small></div>
       <button type="button" role="menuitem" onClick={()=>{setOpen(false);onCreateImage?.();}}>
         <span className="bayePlusIcon">✧</span><span><b>Créer une image</b><small>Ouvrir l’atelier BAYE Motion</small></span><i>↗</i>
       </button>
-      <div className="bayePlusSoon"><span>＋</span><span><b>Importer un fichier</b><small>En préparation — réception sécurisée à intégrer</small></span></div>
-      <p>Les fonctions affichées comme « en préparation » ne sont pas encore disponibles.</p>
+      <button type="button" role="menuitem" onClick={pickMedia}>
+        <span className="bayePlusIcon">＋</span><span><b>Importer un média</b><small>Image ou vidéo depuis cet appareil</small></span><i>↗</i>
+      </button>
+      <p>Les images et les images extraites d’une vidéo sont transmises uniquement si l’analyse visuelle est activée côté serveur.</p>
     </div>}
   </div>;
 }

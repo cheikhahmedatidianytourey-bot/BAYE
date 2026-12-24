@@ -31,6 +31,10 @@ test('gateway starts and exposes G62-G66 routes with safe defaults',async t=>{
  const queueStatus=await apiFetch(base+'/api/controlled-task-queue/status');
  assert.equal(queueStatus.status,503,'Durable queue must fail closed without PostgreSQL migration 031 and HMAC secret');
  assert.match((await queueStatus.json()).error,/PostgreSQL.*migration 031.*secret HMAC/);
+ const capabilityCatalog=await get('/api/capabilities');
+ assert.equal(capabilityCatalog.global.router,'explicit_keyword_handoff');
+ assert.equal(capabilityCatalog.global.routesExecuteAutomatically,false);
+ assert.ok(capabilityCatalog.global.capabilities.some(item=>item.id==='core.calculator'));
  assert.equal((await get('/api/execution-gate/status')).executionEnabled,false);
  const readiness=await get('/api/release-readiness');
  assert.equal(readiness.releaseReady,false);

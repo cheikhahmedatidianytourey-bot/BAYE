@@ -121,3 +121,100 @@ body{background:radial-gradient(ellipse at 78% -10%,#173d62 0,transparent 38%),r
 .chatOrigin.external small{color:#a8bfd4}
 .chatOrigin.warning{border-color:#75613a;background:#2b2518;color:#efd69e}
 .chatOrigin.warning small{color:#d8c79f}
+
+
+/* BAYE NEXT — blue / gold sovereign interface layer */
+:root{
+  --bg:#060b18;
+  --panel:#101a2a;
+  --line:#293a55;
+  --muted:#9aabc4;
+  --mint:#d6b45e;
+  --mint2:#f1d98f;
+}
+body{
+  background:
+    radial-gradient(ellipse at 72% -12%,#173a66 0,transparent 38%),
+    radial-gradient(ellipse at 8% 42%,#172743 0,transparent 28%),
+    var(--bg);
+}
+.sidebar{background:linear-gradient(180deg,#080f20,#090e19);border-right-color:#263653}
+.brandMark{border-color:#b18a3e;background:linear-gradient(145deg,#17345e,#111b33);color:#f0d48a;box-shadow:inset 0 0 20px #82aee51a,0 0 22px #c6a14b12}
+.brand small{color:#c7a65d}
+.navLink:hover{background:#14243d}
+.navLink.active{background:linear-gradient(100deg,#152e52,#17233a);border-color:#9a793b;color:#f2dc9e}
+.sideBottom div{border-color:#7f6738;background:#171f2b;color:#e6c879}
+.topbar{background:#080f1ee8;border-bottom-color:#253653}
+.status{border-color:#80693b;background:#1a2130;color:#f0d997}
+.status i{background:#d8b65f;box-shadow:0 0 9px #d8b65f88}
+.eyebrow{color:#d7b763}
+.primary{border-color:#d5b15d;background:linear-gradient(135deg,#e3c674,#b88d3f);color:#111a2a;box-shadow:0 5px 24px #d3ad4c1b}
+.primary:hover:not(:disabled){background:linear-gradient(135deg,#f4dc98,#d0a54d)}
+.welcome{border-color:#4b6283;background:radial-gradient(ellipse at 80% 50%,#234c7c 0,transparent 42%),linear-gradient(115deg,#14294a,#101a2b 70%,#172238)}
+.welcome h1 em,.pageHead h1 em{color:#e6c56c}
+.orb{border-color:#cfaa5b44;box-shadow:inset 0 0 50px #81b8ef15,0 0 45px #4b7db219}
+.orb:before{border-color:#82a9d455}
+.orb:after{border-color:#e0c27766}
+.orb span{border-color:#dfc27577;background:linear-gradient(145deg,#234a78,#18233d);color:#f5dda0;box-shadow:0 0 55px #81b8ef22}
+.heroFoot{border-top-color:#c4d5f01c;color:#91a8c9}
+.tile{background:linear-gradient(145deg,#14233a,#101827);border-color:#2e4364}
+.tile:hover{border-color:#c2a45b;box-shadow:0 12px 34px #02061188}
+.tile>span,.tile small{color:#e1c475}
+.manifesto,.hint{background:linear-gradient(145deg,#172944,#111b2a);border-color:#42577a}
+.manifesto>b{border-color:#b08e4a;color:#f0d68b}
+.panel{background:linear-gradient(145deg,#14233a,#101827);border-color:#354967}
+.panel textarea,.panel input{background:#0a1221;border-color:#354967}
+.panel textarea:focus,.panel input:focus{outline:1px solid #d6b45e;border-color:#d6b45e}
+.secondary{border-color:#806b3c;background:#1b2637;color:#eedda6}
+.conversationOrb span{color:#f0d88e}
+.conversationOrb i,.welcomePulse{color:#d8b866}
+.conversationFrame{background:linear-gradient(155deg,#101b2d,#0b1220);border-color:#344b6e}
+.conversationTop{border-bottom-color:#283a58}
+.conversationTop span i{background:#d6b45e;box-shadow:0 0 9px #d6b45e88}
+.conversationWelcome h2{color:#eef2fb}
+.conversationWelcome>p,.conversationDisclosure{color:#9cacc4}
+.suggestionPrompts button,.newConversation{border-color:#354b6c;background:#111d30;color:#d8e3f5}
+.suggestionPrompts button:hover,.newConversation:hover{border-color:#c6a454;color:#f0d68a}
+.chatAvatar{background:#1a3152;border-color:#8e7542;color:#eed38a}
+.chatMessage.assistant .chatBubble{background:#14223a;border-color:#354e73}
+.chatMessage.user .chatBubble{background:#1a2536;border-color:#77613a}
+.chatActions button{color:#e0c36e}
+.voiceSettings{border-top-color:#2b3d5c}
+.voiceSettings select{background:#111d31;border-color:#354a6d;color:#dbe5f4}
+.composer{border-color:#455d82;background:#0b1425;box-shadow:0 8px 35px #02061155}
+.composer textarea{color:#f0f4fb}
+.composer textarea::placeholder{color:#8194b1}
+.bayePlusTrigger{border-color:#9b7b3e;background:#18243a;color:#f0d384}
+.bayePlusMenu{background:#101b2c;border-color:#6f603c;box-shadow:0 18px 48px #0009}
+.bayePlusHeading{border-bottom-color:#334765}
+.bayePlusHeading span{color:#efdcaa}
+.bayePlusMenu>button{color:#eef2fa}
+.bayePlusMenu>button:hover{background:#1a2d49}
+.bayePlusIcon{color:#e1c36b}
+.bayePlusMenu p{color:#9caec7}
+.bayeMediaFileInput{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.bayeMediaPending{display:grid;gap:10px;margin:0 0 12px;padding:12px 14px;border:1px solid #78643c;border-radius:12px;background:linear-gradient(135deg,#17233a,#121a29)}
+.bayeMediaPending>div:first-child{display:grid;gap:4px}
+.bayeMediaPending b{color:#f0d994;font-size:11px}
+.bayeMediaPending small{color:#9cadc7;font-size:9px;line-height:1.6}
+.bayeMediaPendingItems,.chatMediaPreviews{display:flex;flex-wrap:wrap;gap:9px}
+.bayeMediaPendingItem,.chatMediaPreview{position:relative;width:94px;overflow:hidden;border:1px solid #425a7d;border-radius:9px;background:#0a1322}
+.bayeMediaPendingItem img,.chatMediaPreview img{display:block;width:100%;height:72px;object-fit:cover}
+.bayeMediaPendingItem span,.chatMediaPreview small{display:block;padding:5px;color:#e2c575;font-size:8px;letter-spacing:.7px}
+.bayeMediaPendingItem button{position:absolute;top:4px;right:4px;width:22px;height:22px;border:1px solid #d4bd83;border-radius:50%;background:#081020e8;color:#f5e2ac}
+.chatMediaPreviews{margin:8px 0}
+.chatMediaPreview{width:120px}
+.chatMediaPreview img{height:88px}
+.chatError{border-color:#88555a;background:#2a1720;color:#f0c2c2}
+@media(max-width:700px){
+  .bayeMediaPendingItem{width:82px}
+  .chatMediaPreview{width:104px}
+}
+
+
+/* BAYE NEXT — capability handoff surface */
+.globalHandoff{display:grid;gap:8px;margin:13px 0 4px;padding:13px;border:1px solid #927540;border-radius:11px;background:linear-gradient(135deg,#192b45,#172033)}
+.globalHandoff>small{color:#e0c779;font-size:8px;letter-spacing:1.2px;font-weight:700}
+.globalHandoff>p{margin:0;color:#aabbd3;font-size:10px;line-height:1.6}
+.globalHandoff>button{justify-self:start;border:1px solid #c5a65c;border-radius:8px;padding:9px 12px;background:linear-gradient(130deg,#e2c575,#b28a42);color:#111b2c;font-size:10px;font-weight:800}
+.globalHandoff>button:hover{filter:brightness(1.08)}

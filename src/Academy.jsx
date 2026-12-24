@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 const API = 'https://baye-ai-gateway.onrender.com';
 const subjects = [
@@ -14,7 +14,7 @@ const levels = [
   ['doctoral','Doctorat et recherche avancée']
 ];
 
-export default function Academy() {
+export default function Academy({ initialPrompt = '' }) {
   const [subject,setSubject] = useState('mathematics');
   const [level,setLevel] = useState('secondary');
   const [program,setProgram] = useState('senegal');
@@ -27,6 +27,14 @@ export default function Academy() {
   const [qualityEvaluation,setQualityEvaluation] = useState(null);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
+
+  useEffect(() => {
+    if (typeof initialPrompt === 'string' && initialPrompt.trim()) {
+      setPrompt(initialPrompt);
+      setResult('');
+      setError('');
+    }
+  }, [initialPrompt]);
 
   async function submit() {
     if (!prompt.trim() || busy) return;

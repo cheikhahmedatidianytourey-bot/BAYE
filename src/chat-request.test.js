@@ -9,6 +9,19 @@ test('requestChat returns a valid response', async () => {
   assert.equal(result.result, 'Bonjour !');
 });
 
+test('requestChat forwards an optional selected Studio kind', async () => {
+  let payload;
+  await requestChat('https://example.test', [{ role: 'user', content: 'Écris un texte' }], {
+    kind: 'Code',
+    fetchImpl: async (_url, options) => {
+      payload = JSON.parse(options.body);
+      return { ok: true, json: async () => ({ result: 'Voici du code.' }) };
+    }
+  });
+  assert.equal(payload.kind, 'Code');
+  assert.equal(payload.messages[0].content, 'Écris un texte');
+});
+
 test('requestChat reports HTTP errors clearly', async () => {
   await assert.rejects(
     requestChat('https://example.test', [{ role: 'user', content: 'Bonjour' }], {

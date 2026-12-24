@@ -1,8 +1,8 @@
-import React,{useState} from 'react';
+import React,{useEffect,useState} from 'react';
 
 const API='https://baye-ai-gateway.onrender.com';
 
-export default function AppBuilder(){
+export default function AppBuilder({initialPrompt=''}){
  const [prompt,setPrompt]=useState('');
  const [files,setFiles]=useState([]);
  const [summary,setSummary]=useState('');
@@ -11,6 +11,7 @@ export default function AppBuilder(){
  const [notice,setNotice]=useState('');
  const [preflight,setPreflight]=useState(null);
  const [selected,setSelected]=useState('');
+ useEffect(()=>{if(typeof initialPrompt==='string'&&initialPrompt.trim()){setPrompt(initialPrompt);setFiles([]);setSummary('');setError('');setNotice('')}},[initialPrompt]);
  async function request(path,body){
   const response=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const data=await response.json().catch(()=>({}));

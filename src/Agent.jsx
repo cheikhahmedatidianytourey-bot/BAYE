@@ -1,15 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 const API = 'https://baye-ai-gateway.onrender.com';
 const kinds = ['Texte', 'Idée de projet', 'Plan', 'Code', 'Message'];
 
-export default function Agent() {
+export default function Agent({ initialPrompt = '' }) {
   const [prompt, setPrompt] = useState('');
   const [kind, setKind] = useState('Texte');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [output, setOutput] = useState(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (typeof initialPrompt === 'string' && initialPrompt.trim()) {
+      setPrompt(initialPrompt);
+      setOutput(null);
+      setError('');
+    }
+  }, [initialPrompt]);
 
   async function runAgent() {
     if (!prompt.trim() || busy) return;

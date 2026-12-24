@@ -218,3 +218,46 @@ Une couche CSS bleu nuit / or a été ajoutée pour harmoniser l'identité visue
 - **Dépendant fournisseur :** analyse réelle des images et images vidéo échantillonnées.
 - **Non intégré dans ce dépôt :** portage du module Android Video Cleaner / watermark remover.
 - **Non revendiqué :** analyse audio vidéo, compréhension native de la vidéo complète, fonctionnement multimodal en production sans configuration et test réel.
+
+
+## 9. G81-B — Contrat central et routage de BAYE Global
+
+La branche ajoute `server/global-capability-router.js` et son test unitaire associé.
+
+### Contrat public
+
+Chaque capacité du catalogue expose un identifiant stable, un module, un statut, un mode d'exécution, l'éventuelle dépendance à un fournisseur et l'absence d'effets externes dans les parcours répertoriés. Le catalogue est disponible sous `GET /api/capabilities`, propriété `global`.
+
+Capacités initialement déclarées :
+- CORE : calculatrice, statistiques textuelles, préparation locale de plans.
+- GLOBAL : conversation textuelle dépendante du fournisseur configuré.
+- VISION : analyse d'image et d'images extraites d'une vidéo, configuration visuelle explicite requise.
+- ACADEMY, AGENT, BUILDER et MOTION : espaces spécialisés et points de soumission existants, dépendants de leurs conditions propres.
+- VIDEO CLEANER : absent du dépôt web audité, non intégré.
+
+### Routage depuis POST /api/chat
+
+Le parcours conversationnel global utilise désormais le routage disciplinaire existant `buildDomainSystemPrompt()` pour préparer les réponses génératives et exposer `domainRouting` dans les métadonnées. Ce routage est lexical/déterministe ; il ne constitue pas une classification sémantique ni une validation scientifique.
+
+Pour les demandes explicitement reconnaissables comme relevant d'un espace spécialisé, `resolveGlobalCapability()` retourne un transfert contrôlé :
+- Création d'image ou de vidéo → Motion.
+- Exercice, cours ou correction pédagogique → Academy.
+- Création d'application, site ou logiciel → Builder.
+- Demande explicite à BAYE Agent → Agent.
+
+Le serveur répond avec `kind: global_module_handoff`, un identifiant de capacité et les champs `executionStarted: false` / `requiresUserAction: true`. Il n'appelle aucune route spécialisée à ce stade.
+
+### Transfert UI
+
+BAYE Global affiche un bouton d'orientation. Le clic ouvre l'espace spécialisé et préremplit la demande ; l'utilisateur doit ensuite vérifier les paramètres et appuyer lui-même sur le bouton de soumission du module.
+
+Les écrans spécialisés existants sont conservés. Le parcours de transfert n'expose aucun secret et ne contourne aucun contrôle de quota, d'authentification ou de fournisseur.
+
+### Limites
+
+- Le routeur s'appuie sur des mots-clés explicites ; les formulations non reconnues restent dans le dialogue ordinaire.
+- Le transfert vers un module n'est pas une exécution, une réservation de quota ni une promesse de disponibilité.
+- Les modules spécialisés n'ont pas encore été fusionnés dans un même moteur d'exécution : ils restent des espaces et des routes distincts.
+- Les contrôles d'intégration et les essais sur téléphone restent nécessaires.
+
+**Statut G81-B :** contrat central documenté et premier routage de transfert intégré ; couverture automatisée ajoutée. L'intégration métier directe des services spécialisés demeure progressive.

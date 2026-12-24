@@ -170,6 +170,25 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(providerCalls.length, callsBeforeForeignRead + 1,
       'only the owner status lookup may contact the provider');
 
+    const callsBeforeRecentJobs = providerCalls.length;
+    const recentOwnerJobs = await request('/api/media/jobs?limit=10', {
+      token: pro.token, ip: '198.51.100.21',
+    });
+    assert.equal(recentOwnerJobs.status, 200);
+    assert.ok(recentOwnerJobs.body.items.some(item => item.job_id === proAccepted.body.job_id));
+    assert.equal(Object.hasOwn(recentOwnerJobs.body.items[0] || {}, 'provider_request_id'), false,
+      'provider identifiers must never be exposed by the recent-jobs API');
+    const recentForeignJobs = await request('/api/media/jobs?limit=10', {
+      token: ultra.token, ip: '198.51.100.22',
+    });
+    assert.equal(recentForeignJobs.status, 200);
+    assert.equal(recentForeignJobs.body.items.some(item => item.job_id === proAccepted.body.job_id), false,
+      'recent-jobs API must not reveal another account jobs');
+    assert.equal(providerCalls.length, callsBeforeRecentJobs,
+      'listing recent jobs must not contact the provider');
+    assert.equal((await request('/api/media/jobs', { ip: '198.51.100.23' })).status, 401,
+      'recent jobs require an authenticated account');
+
     async function videoUsage(accountId) {
       const result = await pool.query(
         `SELECT used FROM baye_usage_ledger

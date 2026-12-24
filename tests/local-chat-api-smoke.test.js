@@ -64,6 +64,8 @@ test('chat uses deterministic local core before requiring a provider', async t =
   const calculationBody = await calculation.json();
   assert.equal(calculationBody.kind, 'calculator');
   assert.match(calculationBody.result, /5/);
+  assert.equal(calculationBody.capability.id, 'core.calculator');
+  assert.equal(calculationBody.capability.externalProviderCalled, false);
 
   const textStats = await fetch(base + '/api/chat', {
     method: 'POST',
@@ -73,6 +75,7 @@ test('chat uses deterministic local core before requiring a provider', async t =
   assert.equal(textStats.status, 200);
   const textStatsBody = await textStats.json();
   assert.equal(textStatsBody.kind, 'text_stats');
+  assert.equal(textStatsBody.capability.id, 'core.text_stats');
   assert.equal(textStatsBody.provider, 'baye-local-core');
   assert.equal(textStatsBody.generated, false);
   assert.equal(textStatsBody.localExecution.externalProviderCalled, false);
@@ -89,6 +92,8 @@ test('chat uses deterministic local core before requiring a provider', async t =
   assert.equal(localPlanBody.generated, false);
   assert.equal(localPlanBody.localExecution.externalProviderCalled, false);
   assert.equal(localPlanBody.localExecution.executionPerformed, false);
+  assert.equal(localPlanBody.capability.id, 'core.mission_plan');
+  assert.equal(localPlanBody.capability.status, 'prepared_locally');
   assert.match(localPlanBody.result, /n'exécute pas les tâches/);
 
   const builderHandoff = await fetch(base + '/api/chat', {

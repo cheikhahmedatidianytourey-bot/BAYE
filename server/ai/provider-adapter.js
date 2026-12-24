@@ -2,6 +2,7 @@ import { readJsonLimited } from './bounded-json.js';
 
 const MAX_PROVIDER_RESPONSE_BYTES = 5 * 1024 * 1024;
 const FALLBACK_ELIGIBLE_STATUSES = new Set([429, 502, 503, 504]);
+const IMAGE_DATA_URL = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 export class AIProviderError extends Error {
   constructor(code, message, { status = null, provider = null, retryAfterMs = null, attempts = [] } = {}) {
@@ -58,13 +59,38 @@ function providerHttpError(provider, response) {
   return new AIProviderError('AI_PROVIDER_HTTP_ERROR', 'The AI provider returned an unsuccessful HTTP response.', { status, provider });
 }
 
+function validateProviderMessageContent(content) {
+  if (typeof content === 'string') return content.length <= 100000;
+  if (!Array.isArray(content) || content.length < 1 || content.length > 6) return false;
+  let totalImageChars = 0;
+  let textCount = 0;
+  let imageCount = 0;
+  for (const part of content) {
+    if (!part || typeof part !== 'object' || Array.isArray(part)) return false;
+    if (part.type === 'text') {
+      textCount++;
+      if (textCount > 1 || typeof part.text !== 'string' || part.text.length > 6000) return false;
+      continue;
+    }
+    if (part.type === 'image_url' && part.image_url && typeof part.image_url.url === 'string') {
+      imageCount++;
+      totalImageChars += part.image_url.url.length;
+      if (imageCount > 5 || part.image_url.url.length > 1_400_000 ||
+          totalImageChars > 6_500_000 || !IMAGE_DATA_URL.test(part.image_url.url)) return false;
+      continue;
+    }
+    return false;
+  }
+  return imageCount > 0;
+}
+
 function validateRequestOptions(messages, max_tokens, temperature, timeoutMs) {
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > 100) {
     throw new Error('AI messages must be a non-empty array with at most 100 entries');
   }
   for (const message of messages) {
     if (!message || !['system', 'user', 'assistant'].includes(message.role) ||
-        typeof message.content !== 'string' || message.content.length > 100000) {
+        !validateProviderMessageContent(message.content)) {
       throw new Error('AI message format is invalid');
     }
   }
@@ -126,8 +152,6 @@ export async function requestAICompletion({
         signal: AbortSignal.timeout(timeoutMs)
       });
     } catch (error) {
-      // A timeout or connection loss can happen after the provider accepted the request.
-      // Do not retry or fail over: that could duplicate a billable generation.
       const timeout = isTimeoutError(error);
       attempts.push({ provider: provider.id, code: timeout ? 'timeout_ambiguous' : 'network_error_ambiguous' });
       throw new AIProviderError(

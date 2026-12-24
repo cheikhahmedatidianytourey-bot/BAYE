@@ -11,10 +11,12 @@ G80 sépare l'apprentissage de l'évaluation :
 
 1. initialiser un modèle avec une graine connue ;
 2. entraîner exclusivement sur le corpus d'entraînement ;
-3. calculer les métriques d'apprentissage ;
-4. mesurer la prédiction du prochain octet sur un corpus tenu à part ;
-5. mesurer temps mur, temps CPU, latence de génération et variation mémoire du processus ;
-6. répéter la génération avec la même graine afin de contrôler la reproductibilité au sein de l'exécution.
+3. mesurer le corpus tenu à part avant apprentissage ;
+4. calculer les métriques d'apprentissage ;
+5. mesurer à nouveau le corpus tenu à part après apprentissage ;
+6. mesurer temps mur, temps CPU, latence de génération et variation mémoire du processus ;
+7. effectuer trois générations d'échauffement puis 25 mesures de latence ;
+8. répéter la génération avec la même graine afin de contrôler la reproductibilité au sein de l'exécution.
 
 Le corpus tenu à part n'est jamais passé à `trainMicroModel`. Le CLI refuse deux fichiers dont le contenu UTF-8 est exactement identique. Cette vérification ne détecte pas les doublons partiels, paraphrases ou fuites sémantiques : la séparation doit être préparée et vérifiée par la personne qui fournit les données.
 
@@ -44,8 +46,9 @@ Arguments : corpus d'entraînement, corpus tenu à part, nombre d'époques (déf
 - `meanCrossEntropyNatsPerByte` : entropie croisée moyenne pour prédire le prochain octet sur les séquences évaluées.
 - `perplexityPerByte` : exponentielle de cette entropie croisée. Elle mesure la difficulté prédictive au niveau octet, pas la qualité d'une réponse.
 - `trainingInitialLossNatsPerByte` et `trainingFinalLossNatsPerByte` : évolution sur le corpus d'entraînement.
-- `heldOutEvaluation` : métriques calculées sur les exemples tenus à part après entraînement.
-- `trainingWallMs`, `trainingCpuMs`, `evaluationWallMs`, `generationMedianMs`, `generationP95Ms` : durées observées dans le processus.
+- `heldOutBeforeTraining` et `heldOutAfterTraining` : métriques calculées sur les mêmes exemples tenus à part avant et après entraînement. Une variation favorable n'est pas garantie et doit être rapportée telle quelle.
+- `trainingWallMs`, `trainingCpuMs`, `evaluationWallMs`, `generationMedianMs`, `generationP95Ms` : durées observées dans le processus. La génération est échauffée trois fois avant 25 mesures ; le P95 reste une estimation descriptive, pas un SLA.
+- `environment` : version Node, plateforme et architecture pour documenter l'environnement de mesure.
 - `rssDeltaBytes` et `heapUsedDeltaBytes` : variation de mémoire observée entre deux instantanés du processus, pas le pic mémoire exact.
 
 Aucune valeur seuil de performance n'est imposée dans la CI : CPU, charge système, runtime Node et architecture matérielle modifient les mesures. Pour comparer deux versions, employer le même appareil, la même version Node, les mêmes corpus, le même seed et le même nombre d'époques. Répéter les campagnes et rapporter les variations. Une diminution de perplexité sur données tenues à part est un signal prédictif, pas une preuve de compréhension ou de qualité conversationnelle.

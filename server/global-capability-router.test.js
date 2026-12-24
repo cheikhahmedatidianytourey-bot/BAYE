@@ -8,6 +8,8 @@ test('global catalog discloses local, provider-dependent and unavailable capabil
     media: { image: { configured: true }, video: { configured: false } }
   });
   const find = id => catalog.capabilities.find(item => item.id === id);
+  assert.equal(find('core.greeting').status, 'operational_local');
+  assert.equal(find('core.identity').status, 'operational_local');
   assert.equal(find('core.calculator').status, 'operational_local');
   assert.equal(find('vision.image').status, 'explicit_configuration_required');
   assert.equal(find('motion.video').status, 'provider_dependent_and_potentially_paid');

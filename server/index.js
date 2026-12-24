@@ -594,7 +594,7 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, mediaQuotaGat
     const falKey=process.env.FAL_KEY;
     if(!falKey) return res.status(503).json({code:'VIDEO_PROVIDER_NOT_CONFIGURED',error:'La génération vidéo nécessite la configuration d’un fournisseur vidéo. Aucun coût ne sera déclenché automatiquement.'});
     if(!req.bayeAccount || !['pro','ultra'].includes(req.bayeAccount.plan_id))return res.status(429).json({code:'VIDEO_SUBSCRIPTION_REQUIRED',error:'La génération vidéo est réservée aux abonnements PRO et ULTRA vérifiés.',quota:{allowed:false,reason:'feature_not_included',plan:req.bayeAccount?.plan_id||'free',usageType:'video',limit:0,used:0,remaining:0}});
-    if(!mediaJobStore)return res.status(503).json({code:'MEDIA_JOB_STORE_UNAVAILABLE',error:'Le registre sécurisé des tâches vidéo nécessite PostgreSQL et la migration 032.'});
+    if(!mediaJobStore)return res.status(503).json({code:'MEDIA_JOB_STORE_UNAVAILABLE',error:'Le registre sécurisé des tâches vidéo nécessite PostgreSQL et les migrations 032/033.'});
     if(image_url){
       if(typeof image_url!=='string'||image_url.length>2048||!(await validatePublicImageUrl(image_url)))return res.status(400).json({error:'L’image doit utiliser une URL HTTPS publique valide, sans port ni adresse locale.'});
     }

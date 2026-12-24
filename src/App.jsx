@@ -30,7 +30,39 @@ export default function App(){
  const [humanFocus,setHumanFocus]=useState(true),[characterConsistency,setCharacterConsistency]=useState(true),[videoLook,setVideoLook]=useState('live-action');
  const openStudio=(k='Texte')=>{setKind(k);setTab('Studio');setError('')};
  async function generate(){if(!prompt.trim()||busy)return;setBusy(true);setError('');setResult('');try{const r=await fetch(API+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt.trim(),kind})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Erreur HTTP '+r.status);if(!d.result)throw Error('Réponse vide du moteur IA.');setResult(d.result)}catch(e){setError(e.message||'Connexion impossible.')}finally{setBusy(false)}}
- async function mediaGenerate(){if(!mediaPrompt.trim()||busy)return;setBusy(true);setMediaError('');setMediaStatus('Envoi de la demande…');setMediaId('');setMediaResult(null);try{const headers={'Content-Type':'application/json'};if(mediaType==='video'){const token=window.sessionStorage.getItem('baye.account.session');if(!token)throw Error('Connectez-vous à votre compte BAYE avant de lancer une vidéo.');headers.Authorization='Bearer '+token;}const r=await fetch(API+'/api/media/generate',{method:'POST',headers,body:JSON.stringify({prompt:mediaType==='video'?buildVideoPrompt({prompt:mediaPrompt,humanFocus,characterConsistency,videoLook}):mediaPrompt.trim(),type:mediaType,...(mediaType==='video'&&imageUrl.trim()?{image_url:imageUrl.trim()}: {})})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Service indisponible (HTTP '+r.status+').');if(mediaType==='image'){if(!d.result?.images?.[0]?.url)throw Error('Le fournisseur n’a retourné aucune image exploitable.');setMediaResult(d.result);setMediaStatus('Image générée. Vous pouvez l’afficher et l’enregistrer.')}else{if(!d.job_id)throw Error('Identifiant de tâche BAYE absent.');setMediaId(d.job_id);setMediaStatus('Demande vidéo reçue. Vous pouvez suivre son avancement.')}}catch(e){setMediaStatus('');setMediaError(e.message||'Service média indisponible.')}finally{setBusy(false)}}
+ async function mediaGenerate(){
+    if(!mediaPrompt.trim()||busy)return;
+    setBusy(true);setMediaError('');setMediaStatus('Envoi de la demande…');setMediaId('');setMediaResult(null);
+    let recoverableJobId='';
+    try{
+      const headers={'Content-Type':'application/json'};
+      if(mediaType==='video'){
+        const token=window.sessionStorage.getItem('baye.account.session');
+        if(!token)throw Error('Connectez-vous à votre compte BAYE avant de lancer une vidéo.');
+        headers.Authorization='Bearer '+token;
+      }
+      const r=await fetch(API+'/api/media/generate',{method:'POST',headers,body:JSON.stringify({prompt:mediaType==='video'?buildVideoPrompt({prompt:mediaPrompt,humanFocus,characterConsistency,videoLook}):mediaPrompt.trim(),type:mediaType,...(mediaType==='video'&&imageUrl.trim()?{image_url:imageUrl.trim()}: {})})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){
+        if(mediaType==='video'&&d.job_id&&d.status==='unknown'){
+          recoverableJobId=d.job_id;
+          setMediaId(d.job_id);
+          setMediaStatus('Résultat fournisseur incertain. BAYE a conservé la tâche pour vérification.');
+        }
+        throw Error(d.error||'Service indisponible (HTTP '+r.status+').');
+      }
+      if(mediaType==='image'){
+        if(!d.result?.images?.[0]?.url)throw Error('Le fournisseur n’a retourné aucune image exploitable.');
+        setMediaResult(d.result);setMediaStatus('Image générée. Vous pouvez l’afficher et l’enregistrer.');
+      }else{
+        if(!d.job_id)throw Error('Identifiant de tâche BAYE absent.');
+        setMediaId(d.job_id);setMediaStatus('Demande vidéo reçue. Vous pouvez suivre son avancement.');
+      }
+    }catch(e){
+      if(!recoverableJobId)setMediaStatus('');
+      setMediaError(e.message||'Service média indisponible.');
+    }finally{setBusy(false);}
+  }
  async function mediaCheck(){if(!mediaId||busy)return;setBusy(true);setMediaError('');try{const token=window.sessionStorage.getItem('baye.account.session');if(!token)throw Error('Votre session BAYE a expiré. Reconnectez-vous pour suivre cette vidéo.');const r=await fetch(API+'/api/media/status?type='+encodeURIComponent(mediaType)+'&job_id='+encodeURIComponent(mediaId),{headers:{Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'HTTP '+r.status);if(d.status==='completed'||d.status==='COMPLETED'){setMediaResult(d.result||d);setMediaStatus('Génération terminée.')}else setMediaStatus('État : '+(d.status||'en cours')+'. Vérifiez à nouveau dans quelques instants.')}catch(e){setMediaError(e.message)}finally{setBusy(false)}}
  async function copy(){try{await navigator.clipboard.writeText(result);setCopied(true)}catch{setError('Copie indisponible sur cet appareil.')}}
  const openImageComposer=(prompt='')=>{setMediaType('image');setMediaPrompt(prompt);setMediaId('');setMediaStatus('');setMediaResult(null);setMediaError('');setTab('Motion')};

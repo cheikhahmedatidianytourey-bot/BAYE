@@ -68,6 +68,13 @@ export function createMediaJobStore({ pool, idFactory = () => crypto.randomUUID(
     const result = await pool.query(
       `UPDATE baye_media_jobs SET status = $3, updated_at = NOW()
        WHERE id = $1 AND account_id = $2
+         AND (
+           status = $3
+           OR (status = 'submitting' AND $3 IN ('queued', 'failed', 'unknown'))
+           OR (status = 'queued' AND $3 IN ('in_progress', 'completed', 'failed', 'unknown'))
+           OR (status = 'in_progress' AND $3 IN ('completed', 'failed', 'unknown'))
+           OR (status = 'unknown' AND $3 IN ('queued', 'in_progress', 'completed', 'failed'))
+         )
        RETURNING id, account_id, media_type, provider, provider_request_id, model, plan_id, status, created_at, updated_at`,
       [jobId, accountId, status],
     );

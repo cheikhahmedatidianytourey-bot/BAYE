@@ -48,7 +48,7 @@ export default function App(){
       }
       const r=await fetch(API+'/api/media/generate',{method:'POST',headers,body:JSON.stringify({prompt:mediaType==='video'?buildVideoPrompt({prompt:mediaPrompt,humanFocus,characterConsistency,videoLook}):mediaPrompt.trim(),type:mediaType,...(mediaType==='video'&&imageUrl.trim()?{image_url:imageUrl.trim()}: {})})});
       const d=await r.json().catch(()=>({}));
-      if(mediaType==='video')idempotencyKeyRef.current=null;
+      if(mediaType==='video'&&!(d.job_id&&d.status==='unknown'))idempotencyKeyRef.current=null;
       if(!r.ok){
         if(mediaType==='video'&&d.job_id&&d.status==='unknown'){
           recoverableJobId=d.job_id;

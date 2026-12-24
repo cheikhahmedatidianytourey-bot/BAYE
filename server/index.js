@@ -465,6 +465,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     if(!key){
       return res.status(200).json({
         ...buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED'),
+        domainRouting:domainContext.route,
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
       });
     }

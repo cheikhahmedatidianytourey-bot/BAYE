@@ -53,3 +53,10 @@ Aucun changement de `main`, aucune migration appliquée, aucun secret Render mod
 ## Conditions de sortie
 
 La consolidation ne sera pas déclarée opérationnelle tant que les tests d'accès Motion, les tests de cycle de vie abonnement/paiement et la vérification de propriété des jobs ne passent pas. Une intégration de paiement simulée n'est pas une preuve d'encaissement réel.
+
+## Précision après revue approfondie de `server/index.js`
+
+- La route de génération est enveloppée par `enforceFreeQuota`: les requêtes sans session utilisent un compteur gratuit en mémoire indexé par IP. Le quota vidéo FREE étant nul, elles sont refusées par ce chemin; il ne s'agit toutefois pas d'une authentification.
+- Les requêtes avec un Bearer valide sont authentifiées et leur quota est consommé depuis `baye_usage_ledger`, mais le plan est directement lu depuis `baye_accounts.plan_id`. Ce mécanisme ne prouve pas qu'un abonnement correspondant est actif, payé et non expiré.
+- La route de statut reste sans authentification de compte et utilise le `request_id` reçu du client pour interroger directement fal.ai. Elle ne vérifie donc aucune appartenance.
+- Conséquence: la correction doit exiger une identité authentifiée pour la génération vidéo et le statut, résoudre un plan effectif depuis l'état d'abonnement serveur, et lier chaque job à son propriétaire avant toute interrogation fournisseur. Le comportement image existant doit être conservé et testé séparément.

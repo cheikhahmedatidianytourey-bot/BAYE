@@ -5,7 +5,7 @@ export const CHAT_MEDIA_LIMITS = Object.freeze({
   videoFrames: 4,
   maxFramesPerMessage: 5,
   frameEdgePixels: 1024,
-  maxFrameDataUrlChars: 1_400_000
+  maxFrameDataUrlChars: 1_200_000
 });
 
 function createCanvasFrame(source, width, height) {
@@ -61,7 +61,7 @@ async function seekVideo(video, time) {
 
 async function prepareVideo(file) {
   if (file.size > CHAT_MEDIA_LIMITS.videoBytes) throw new Error('Vidéo trop volumineuse : maximum 20 Mo.');
-  if (typeof document === 'undefined' || typeof URL?.createObjectURL !== 'function') {
+  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') {
     throw new Error('La lecture locale des vidéos n’est pas disponible dans ce navigateur.');
   }
   const objectUrl = URL.createObjectURL(file);
@@ -71,8 +71,8 @@ async function prepareVideo(file) {
   video.playsInline = true;
   video.src = objectUrl;
   try {
-    await waitForMediaEvent(video, 'loadedmetadata', 'Format vidéo illisible ou non pris en charge.');
-    if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error('Durée vidéo invalide.');
+    if (video.readyState < 1) await waitForMediaEvent(video, 'loadedmetadata', 'Format vidéo illisible ou non pris en charge.');
+    if (!Number.isFinite(video.duration) || video.duration < 0.15) throw new Error('Durée vidéo invalide.');
     if (video.duration > CHAT_MEDIA_LIMITS.videoDurationSeconds) {
       throw new Error('Pour cette première version, la vidéo doit durer au maximum 90 secondes.');
     }

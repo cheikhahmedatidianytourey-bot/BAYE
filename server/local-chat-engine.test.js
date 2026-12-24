@@ -22,6 +22,8 @@ test('executes safe arithmetic locally', () => {
   assert.equal(result.kind, 'calculator');
   assert.match(result.result, /5/);
   assert.equal(result.localExecution.deterministicCheck, true);
+  assert.match(result.localExecution.workflowReceipt, /^[a-f0-9]{64}$/);
+  assert.match(result.localExecution.verificationScope, /independent deterministic recomputation/);
 });
 
 test('rejects unsafe calculator syntax without evaluating it', () => {
@@ -34,12 +36,16 @@ test('computes text statistics locally', () => {
   const result = resolveLocalChat([{ role: 'user', content: 'Compte les mots dans: BAYE construit un moteur local' }]);
   assert.equal(result.kind, 'text_stats');
   assert.match(result.result, /5 mots/);
+  assert.equal(result.localExecution.deterministicCheck, true);
+  assert.match(result.localExecution.workflowReceipt, /^[a-f0-9]{64}$/);
 });
 
 test('creates a deterministic mission plan but does not claim execution', () => {
   const result = resolveLocalChat([{ role: 'user', content: 'Planifie le lancement de BAYE' }]);
   assert.equal(result.kind, 'mission_plan');
   assert.equal(result.localExecution.executionPerformed, false);
+  assert.equal(result.localExecution.domainRoute.domain, 'business');
+  assert.equal(result.localExecution.ownedRuntime, 'BAYE Owned Runtime');
   assert.match(result.result, /n'exécute pas les tâches/);
 });
 

@@ -11,15 +11,24 @@ const enabled = typeof process.env.DATABASE_URL === 'string' && process.env.DATA
 test('Motion HTTP security: authentication, plan matrix and cross-account job isolation', { skip: !enabled }, async () => {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const previousFalKey = process.env.FAL_KEY;
+  const previousCloudflareAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const previousCloudflareToken = process.env.CLOUDFLARE_API_TOKEN;
   const nativeFetch = globalThis.fetch;
   const providerCalls = [];
+  const imageCalls = [];
   const fixtures = [];
   let server;
 
   try {
     process.env.FAL_KEY = 'test-only-fal-key-never-sent-to-a-real-provider';
+    process.env.CLOUDFLARE_ACCOUNT_ID = 'test-only-cloudflare-account';
+    process.env.CLOUDFLARE_API_TOKEN = 'test-only-cloudflare-token-never-sent';
     globalThis.fetch = async (input, init = {}) => {
       const url = typeof input === 'string' ? input : input.url;
+      if (url.startsWith('https://api.cloudflare.com/client/v4/accounts/')) {
+        imageCalls.push({ url, method: init.method || 'GET' });
+        return Response.json({ success: true, result: { image: 'YWJj' } });
+      }
       if (url.startsWith('https://queue.fal.run/')) {
         providerCalls.push({ url, method: init.method || 'GET' });
         if (init.method === 'POST') {
@@ -156,10 +165,75 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(ownerRead.body.status, 'in_progress');
     assert.equal(providerCalls.length, callsBeforeForeignRead + 1,
       'only the owner status lookup may contact the provider');
+
+    const period = new Date().toISOString().slice(0, 7) + '-01';
+    await pool.query(
+      `INSERT INTO baye_usage_ledger (account_id, period_month, usage_type, used)
+       VALUES ($1, $2::date, 'video', 20)
+       ON CONFLICT (account_id, period_month, usage_type)
+       DO UPDATE SET used = EXCLUDED.used, updated_at = NOW()`,
+      [pro.accountId, period],
+    );
+    await pool.query(
+      `INSERT INTO baye_usage_ledger (account_id, period_month, usage_type, used)
+       VALUES ($1, $2::date, 'video', 100)
+       ON CONFLICT (account_id, period_month, usage_type)
+       DO UPDATE SET used = EXCLUDED.used, updated_at = NOW()`,
+      [ultra.accountId, period],
+    );
+    const callsAtVideoLimit = providerCalls.length;
+    const proExhausted = await request('/api/media/generate', {
+      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.21',
+    });
+    assert.equal(proExhausted.status, 429, 'PRO must be denied after 20 video jobs');
+    assert.equal(proExhausted.body.quota?.reason, 'quota_exceeded');
+    assert.equal(proExhausted.body.quota?.used, 20);
+    const ultraExhausted = await request('/api/media/generate', {
+      method: 'POST', token: ultra.token, body: videoRequest, ip: '198.51.100.22',
+    });
+    assert.equal(ultraExhausted.status, 429, 'ULTRA must be denied after 100 video jobs');
+    assert.equal(ultraExhausted.body.quota?.reason, 'quota_exceeded');
+    assert.equal(ultraExhausted.body.quota?.used, 100);
+    assert.equal(providerCalls.length, callsAtVideoLimit,
+      'exhausted video quotas must be rejected before any fal.ai request');
+
+    const imageSuccess = await request('/api/media/generate', {
+      method: 'POST', token: pro.token,
+      body: { prompt: 'BAYE image regression test', type: 'image' },
+      ip: '198.51.100.23',
+    });
+    assert.equal(imageSuccess.status, 200, 'image generation must remain available independently of exhausted video quota');
+    assert.equal(imageSuccess.body.status, 'COMPLETED');
+    assert.equal(imageSuccess.body.result.images[0].url, 'data:image/jpeg;base64,YWJj');
+    assert.equal(imageCalls.length, 1, 'image path must call only the Cloudflare mock');
+    assert.equal(providerCalls.length, callsAtVideoLimit, 'image generation must not call the video provider');
+
+    await pool.query(
+      `INSERT INTO baye_usage_ledger (account_id, period_month, usage_type, used)
+       VALUES ($1, $2::date, 'image', 100)
+       ON CONFLICT (account_id, period_month, usage_type)
+       DO UPDATE SET used = EXCLUDED.used, updated_at = NOW()`,
+      [pro.accountId, period],
+    );
+    const imageCallsAtLimit = imageCalls.length;
+    const imageExhausted = await request('/api/media/generate', {
+      method: 'POST', token: pro.token,
+      body: { prompt: 'BAYE image quota limit test', type: 'image' },
+      ip: '198.51.100.24',
+    });
+    assert.equal(imageExhausted.status, 429, 'image quota must still be enforced independently');
+    assert.equal(imageExhausted.body.quota?.reason, 'quota_exceeded');
+    assert.equal(imageExhausted.body.quota?.used, 100);
+    assert.equal(imageCalls.length, imageCallsAtLimit,
+      'exhausted image quota must be rejected before Cloudflare is contacted');
   } finally {
     globalThis.fetch = nativeFetch;
     if (previousFalKey === undefined) delete process.env.FAL_KEY;
     else process.env.FAL_KEY = previousFalKey;
+    if (previousCloudflareAccount === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = previousCloudflareAccount;
+    if (previousCloudflareToken === undefined) delete process.env.CLOUDFLARE_API_TOKEN;
+    else process.env.CLOUDFLARE_API_TOKEN = previousCloudflareToken;
     if (fixtures.length) {
       await pool.query('DELETE FROM baye_media_jobs WHERE account_id = ANY($1::uuid[])', [fixtures]);
       await pool.query('DELETE FROM baye_payment_transactions WHERE account_id = ANY($1::uuid[])', [fixtures]);

@@ -51,6 +51,8 @@ const MODULE_ROUTES = Object.freeze([
 ]);
 
 const CAPABILITIES = Object.freeze([
+  { id: 'core.greeting', module: 'BAYE CORE', status: 'operational_local', execution: 'deterministic_response', providerRequired: false, externalSideEffects: false },
+  { id: 'core.identity', module: 'BAYE CORE', status: 'operational_local', execution: 'server_owned_identity', providerRequired: false, externalSideEffects: false },
   { id: 'core.calculator', module: 'BAYE CORE', status: 'operational_local', execution: 'deterministic', providerRequired: false, externalSideEffects: false },
   { id: 'core.text_stats', module: 'BAYE CORE', status: 'operational_local', execution: 'deterministic', providerRequired: false, externalSideEffects: false },
   { id: 'core.mission_plan', module: 'BAYE CORE', status: 'local_preparation_only', execution: 'deterministic_plan', providerRequired: false, externalSideEffects: false },

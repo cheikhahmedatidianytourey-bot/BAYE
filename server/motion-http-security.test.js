@@ -16,6 +16,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
   const nativeFetch = globalThis.fetch;
   const providerCalls = [];
   const imageCalls = [];
+  let falSubmissionMode = 'success';
   const fixtures = [];
   let server;
 
@@ -32,6 +33,9 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
       if (url.startsWith('https://queue.fal.run/')) {
         providerCalls.push({ url, method: init.method || 'GET' });
         if (init.method === 'POST') {
+          if (falSubmissionMode === 'reject') return Response.json({ detail: 'synthetic rejection' }, { status: 422 });
+          if (falSubmissionMode === 'timeout') throw Object.assign(new Error('synthetic network timeout'), { code: 'ETIMEDOUT' });
+          if (falSubmissionMode === 'missing_request_id') return Response.json({ accepted: true });
           return Response.json({ request_id: 'fal_mock_' + providerCalls.length });
         }
         return Response.json({ status: 'IN_PROGRESS' });
@@ -165,6 +169,64 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(ownerRead.body.status, 'in_progress');
     assert.equal(providerCalls.length, callsBeforeForeignRead + 1,
       'only the owner status lookup may contact the provider');
+
+    async function videoUsage(accountId) {
+      const result = await pool.query(
+        `SELECT used FROM baye_usage_ledger
+         WHERE account_id = $1 AND period_month = $2::date AND usage_type = 'video'`,
+        [accountId, new Date().toISOString().slice(0, 7) + '-01'],
+      );
+      return Number(result.rows[0]?.used || 0);
+    }
+    async function waitForVideoUsage(accountId, expected) {
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        if (await videoUsage(accountId) === expected) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.equal(await videoUsage(accountId), expected, 'video quota counter must reach expected value');
+    }
+
+    falSubmissionMode = 'reject';
+    const rejectedSubmission = await request('/api/media/generate', {
+      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.25',
+    });
+    assert.equal(rejectedSubmission.status, 502);
+    assert.equal(rejectedSubmission.body.code, 'MEDIA_PROVIDER_REJECTED');
+    await waitForVideoUsage(pro.accountId, 1);
+    const rejectedJob = await pool.query(
+      `SELECT status FROM baye_media_jobs WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [pro.accountId],
+    );
+    assert.equal(rejectedJob.rows[0]?.status, 'failed', 'explicit provider rejection must mark the job failed');
+
+    falSubmissionMode = 'timeout';
+    const timedOutSubmission = await request('/api/media/generate', {
+      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.26',
+    });
+    assert.equal(timedOutSubmission.status, 502);
+    assert.equal(timedOutSubmission.body.code, 'MEDIA_SUBMISSION_UNKNOWN');
+    assert.equal(timedOutSubmission.body.status, 'unknown');
+    assert.match(timedOutSubmission.body.job_id, /^[0-9a-f-]{36}$/i);
+    await waitForVideoUsage(pro.accountId, 2);
+    const callsBeforeUnknownRead = providerCalls.length;
+    const unknownStatus = await request(
+      '/api/media/status?type=video&job_id=' + encodeURIComponent(timedOutSubmission.body.job_id),
+      { token: pro.token, ip: '198.51.100.27' },
+    );
+    assert.equal(unknownStatus.status, 200);
+    assert.equal(unknownStatus.body.status, 'unknown');
+    assert.equal(providerCalls.length, callsBeforeUnknownRead,
+      'an unknown job without provider id must never trigger an arbitrary provider lookup');
+
+    falSubmissionMode = 'missing_request_id';
+    const acceptedWithoutId = await request('/api/media/generate', {
+      method: 'POST', token: pro.token, body: videoRequest, ip: '198.51.100.28',
+    });
+    assert.equal(acceptedWithoutId.status, 502);
+    assert.equal(acceptedWithoutId.body.code, 'MEDIA_SUBMISSION_UNKNOWN');
+    assert.equal(acceptedWithoutId.body.status, 'unknown');
+    await waitForVideoUsage(pro.accountId, 3);
+    falSubmissionMode = 'success';
 
     const period = new Date().toISOString().slice(0, 7) + '-01';
     await pool.query(

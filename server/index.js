@@ -600,6 +600,7 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, mediaQuotaGat
     }
     const model=falModels.video;
     const idempotencyKey=req.get('Idempotency-Key')||'';
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey))return res.status(400).json({code:'MEDIA_IDEMPOTENCY_KEY_REQUIRED',error:'Une clé Idempotency-Key UUID v4 est requise pour chaque demande vidéo.'});
     const reservation=await mediaJobStore.reserveIdempotentPending({
       accountId:req.bayeAccount.id,planId:req.bayeAccount.plan_id,model,idempotencyKey,
       prompt:prompt.trim(),imageUrl:image_url||null,

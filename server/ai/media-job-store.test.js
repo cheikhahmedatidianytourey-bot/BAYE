@@ -8,6 +8,15 @@ const JOB_ID = '33333333-3333-4333-8333-333333333333';
 
 function fakePool() {
   const calls = [];
+  let currentStatus = 'submitting';
+  const allowed = {
+    submitting: new Set(['queued', 'failed', 'unknown']),
+    queued: new Set(['in_progress', 'completed', 'failed', 'unknown']),
+    in_progress: new Set(['completed', 'failed', 'unknown']),
+    unknown: new Set(['queued', 'in_progress', 'completed', 'failed']),
+    completed: new Set(),
+    failed: new Set(),
+  };
   const row = {
     id: JOB_ID, account_id: ACCOUNT_A, media_type: 'video', provider: 'fal',
     provider_request_id: null, model: 'fal-ai/kling-video/v2.1/standard/text-to-video',
@@ -20,13 +29,17 @@ function fakePool() {
       calls.push({ sql, values });
       if (/INSERT INTO baye_media_jobs/.test(sql)) return { rows: [{ ...row }] };
       if (/UPDATE baye_media_jobs SET provider_request_id/.test(sql)) {
-        return { rows: values[1] === ACCOUNT_A ? [{ ...row, provider_request_id: values[2], status: 'queued' }] : [] };
+        if (values[1] !== ACCOUNT_A || currentStatus !== 'submitting') return { rows: [] };
+        currentStatus = 'queued';
+        return { rows: [{ ...row, provider_request_id: values[2], status: currentStatus }] };
       }
       if (/SELECT[\s\S]*FROM baye_media_jobs WHERE id/.test(sql)) {
         return { rows: values[1] === ACCOUNT_A ? [{ ...row }] : [] };
       }
       if (/UPDATE baye_media_jobs SET status/.test(sql)) {
-        return { rows: values[1] === ACCOUNT_A ? [{ ...row, status: values[2] }] : [] };
+        if (values[1] !== ACCOUNT_A || (values[2] !== currentStatus && !allowed[currentStatus]?.has(values[2]))) return { rows: [] };
+        currentStatus = values[2];
+        return { rows: [{ ...row, status: currentStatus }] };
       }
       throw new Error('Unexpected SQL in fake pool');
     },
@@ -75,5 +88,14 @@ test('status update is owner-scoped and accepts only known states', async () => 
   const store = createMediaJobStore({ pool });
   assert.equal(await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_B, status: 'completed' }), null);
   assert.equal(await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_A, status: 'arbitrary' }), null);
+  assert.equal((await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_A, status: 'queued' })).status, 'queued');
+  assert.equal((await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_A, status: 'in_progress' })).status, 'in_progress');
   assert.equal((await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_A, status: 'completed' })).status, 'completed');
+  assert.equal(await store.updateStatus({ jobId: JOB_ID, accountId: ACCOUNT_A, status: 'in_progress' }), null,
+    'a stale provider poll must not move a completed job backwards');
+  const updateSql = pool.calls.filter(call => /UPDATE baye_media_jobs SET status/.test(call.sql)).at(-1).sql;
+  assert.match(updateSql, /status = 'submitting'/);
+  assert.match(updateSql, /status = 'queued'/);
+  assert.match(updateSql, /status = 'in_progress'/);
+  assert.match(updateSql, /status = 'unknown'/);
 });

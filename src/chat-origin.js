@@ -1,4 +1,7 @@
 export function describeChatOrigin(response={}) {
+  if(response.kind==='global_module_handoff' || response.provider==='baye-global-router') {
+    return {label:'BAYE CORE · orientation de module',detail:'BAYE a identifié un espace spécialisé. Aucune action ni génération n’a été lancée.',tone:'local'};
+  }
   if(response.fallback || response.kind==='provider_unavailable_fallback') {
     return {
       label:'BAYE CORE · continuité locale',

@@ -85,3 +85,15 @@ La consolidation ne sera pas déclarée opérationnelle tant que les tests d'acc
 - Des tests unitaires et HTTP couvrent le filtrage propriétaire, la limite maximale, l'absence d'exposition de l'identifiant fournisseur et l'absence d'appel fournisseur pendant la lecture.
 - Ces ajouts sont en attente de validation CI sur le commit `0c217645b39e7565a34774c96c4ac027ea163edc`.
 - L'idempotence de soumission (clé unique, empreinte de payload, concurrence et absence de double appel fournisseur) n'est pas encore implémentée ni prouvée. La liste des jobs récents améliore la récupération après perte de réponse, mais ne doit jamais déclencher une nouvelle soumission automatiquement.
+
+
+## Complément — idempotence des soumissions Motion (branche PR #284)
+
+- La génération vidéo exige désormais un en-tête `Idempotency-Key` au format UUID v4. L'interface crée une clé pour une tentative et la conserve en mémoire tant qu'aucune réponse HTTP n'a été reçue; une erreur réseau sans réponse conserve donc la même clé pour la nouvelle tentative dans la session de page.
+- La migration `033_media_job_idempotency.sql` ajoute une clé par compte, l'empreinte SHA-256 du contenu normalisé et un marqueur de remboursement unique. Elle est exécutée uniquement dans la base PostgreSQL jetable du workflow CI; elle n'a pas été appliquée sur Render.
+- La réservation du job et l'incrément du quota vidéo sont réalisés dans une transaction PostgreSQL. La contrainte unique `(account_id, idempotency_key)` sérialise les requêtes concurrentes; une même clé et un même contenu retrouvent le job existant sans nouveau quota ni nouvel appel fal.ai.
+- Une même clé associée à un contenu différent retourne HTTP 409. Une demande sans clé UUID v4 retourne HTTP 400. Les comptes FREE/PLUS restent refusés avant réservation; les quotas PRO/ULTRA sont vérifiés dans la transaction.
+- Un refus HTTP explicite du fournisseur marque le job `failed` et le quota est remboursé une seule fois grâce au marqueur `quota_refunded`. Après le début de l'appel fournisseur, un résultat ambigu conserve le quota et le job reste `unknown`; aucun retry automatique n'est effectué.
+- Les tests HTTP couvrent le retry identique, le conflit d'empreinte, deux soumissions concurrentes avec la même clé, l'unicité du job et de l'appel fournisseur simulé, et la consommation unique du quota. Les fournisseurs restent simulés: aucun appel fal.ai réel ni coût n'est déclenché.
+- Limite: l'idempotence prouvée est celle du côté BAYE pour une clé identique. Elle ne garantit pas exactement un appel fournisseur après perte réseau si le client perd sa clé (par exemple rechargement de page) ou crée volontairement une nouvelle clé. La prise en charge d'une clé d'idempotence ou d'une réconciliation par fal.ai n'est pas présumée et reste à vérifier séparément.
+- La migration 033 est CI-only. Aucune migration de production, activation fournisseur, publication, fusion ou mise en production n'a été effectuée.

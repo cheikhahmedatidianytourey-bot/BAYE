@@ -166,6 +166,13 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
       'concurrent duplicate requests must converge on one BAYE job');
     assert.equal(providerCalls.length, callsBeforeConcurrent + 1,
       'concurrent duplicate requests must produce exactly one provider submission');
+    const quotaAfterDuplicates = await pool.query(
+      `SELECT used FROM baye_usage_ledger
+       WHERE account_id = $1 AND period_month = $2::date AND usage_type = 'video'`,
+      [pro.accountId, new Date().toISOString().slice(0, 7) + '-01'],
+    );
+    assert.equal(Number(quotaAfterDuplicates.rows[0]?.used || 0), 2,
+      'duplicate and concurrent requests must consume only one quota unit per unique key');
 
     const ultraAccepted = await request('/api/media/generate', {
       method: 'POST', token: ultra.token, body: videoRequest, ip: '198.51.100.16',

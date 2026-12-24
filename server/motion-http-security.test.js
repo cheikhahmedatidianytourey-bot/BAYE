@@ -171,7 +171,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
       method: 'POST', token: ultra.token, body: videoRequest, ip: '198.51.100.16',
     });
     assert.equal(ultraAccepted.status, 202, 'verified ULTRA account may submit video');
-    assert.equal(providerCalls.length, 2);
+    assert.equal(providerCalls.length, 3);
 
     const callsBeforeForeignRead = providerCalls.length;
     const foreignRead = await request(
@@ -244,7 +244,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     });
     assert.equal(rejectedSubmission.status, 502);
     assert.equal(rejectedSubmission.body.code, 'MEDIA_PROVIDER_REJECTED');
-    await waitForVideoUsage(pro.accountId, 1);
+    await waitForVideoUsage(pro.accountId, 2);
     const rejectedJob = await pool.query(
       `SELECT status FROM baye_media_jobs WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1`,
       [pro.accountId],
@@ -259,7 +259,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(timedOutSubmission.body.code, 'MEDIA_SUBMISSION_UNKNOWN');
     assert.equal(timedOutSubmission.body.status, 'unknown');
     assert.match(timedOutSubmission.body.job_id, /^[0-9a-f-]{36}$/i);
-    await waitForVideoUsage(pro.accountId, 2);
+    await waitForVideoUsage(pro.accountId, 3);
     const callsBeforeUnknownRead = providerCalls.length;
     const unknownStatus = await request(
       '/api/media/status?type=video&job_id=' + encodeURIComponent(timedOutSubmission.body.job_id),
@@ -297,7 +297,7 @@ test('Motion HTTP security: authentication, plan matrix and cross-account job is
     assert.equal(acceptedWithoutId.status, 502);
     assert.equal(acceptedWithoutId.body.code, 'MEDIA_SUBMISSION_UNKNOWN');
     assert.equal(acceptedWithoutId.body.status, 'unknown');
-    await waitForVideoUsage(pro.accountId, 3);
+    await waitForVideoUsage(pro.accountId, 4);
     falSubmissionMode = 'success';
 
     const period = new Date().toISOString().slice(0, 7) + '-01';

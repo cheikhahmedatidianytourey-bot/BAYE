@@ -14,7 +14,8 @@ test('chat route exposes module handoffs without starting module execution', () 
   assert.match(server, /resolveGlobalCapability\(userPrompt/);
   assert.match(server, /kind:'global_module_handoff'/);
   assert.match(server, /executionStarted:false/);
-  assert.match(server, /requiresUserAction:true/);
+  assert.match(server, /capability:\{id:handoff\.id,status:handoff\.status,executionStarted:false\}/);
+  assert.match(router, /requiresUserAction: true/);
 });
 
 test('BAYE Global displays and invokes explicit handoff actions', () => {

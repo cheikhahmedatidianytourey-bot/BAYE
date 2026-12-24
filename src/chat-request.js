@@ -1,10 +1,12 @@
-export async function requestChat(api, messages, { timeoutMs = 25000, fetchImpl = globalThis.fetch } = {}) {
+export async function requestChat(api, messages, { timeoutMs, fetchImpl = globalThis.fetch } = {}) {
+  const containsImages = messages.some(message => Array.isArray(message?.content) && message.content.some(part => part?.type === 'image_url'));
+  const effectiveTimeoutMs = Number.isSafeInteger(timeoutMs) ? timeoutMs : (containsImages ? 90000 : 25000);
   const controller = new AbortController();
   let timedOut = false;
   const timeout = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, timeoutMs);
+  }, effectiveTimeoutMs);
 
   try {
     const response = await fetchImpl(api + '/api/chat', {

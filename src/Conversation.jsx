@@ -24,8 +24,9 @@ export default function Conversation({api,onCreateImage}){
   const recognitionRef=useRef(null);
   const draftBaseRef=useRef('');
   const endRef=useRef(null);
+  const sendingRef=useRef(false);
 
-  useEffect(()=>{endRef.current?.scrollIntoView({behavior:'smooth',block:'end'});},[messages,busy]);
+  useEffect(()=>{endRef.current?.scrollIntoView({behavior:'auto',block:'end'});},[messages,busy]);
 
   useEffect(()=>()=>{recognitionRef.current?.stop?.();if('speechSynthesis' in window)window.speechSynthesis.cancel();},[]);
 
@@ -58,7 +59,8 @@ export default function Conversation({api,onCreateImage}){
 
   async function send(){
     const content=draft.trim();
-    if(!content||busy)return;
+    if(!content||busy||sendingRef.current)return;
+    sendingRef.current=true;
     recognitionRef.current?.stop?.();
     setVoiceState('idle');
     stopSpeaking();
@@ -73,7 +75,7 @@ export default function Conversation({api,onCreateImage}){
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,origin:describeChatOrigin(data)}].slice(-16));
       if(autoRead)speakText(data.result);
     }catch(err){setDraft(content);setError((err.message||'Connexion impossible.')+' Ton message a été conservé pour réessayer.');}
-    finally{setBusy(false);}
+    finally{sendingRef.current=false;setBusy(false);}
   }
 
   function startVoice(){
@@ -169,7 +171,7 @@ export default function Conversation({api,onCreateImage}){
         <BayePlusMenu onCreateImage={()=>onCreateImage?.(draft.trim())}/>
         <button className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>{voiceState==='listening'?'■':'🎙'}</button>
         <textarea value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écris ton message à BAYE…'} aria-label="Message à BAYE"/>
-        <button className="sendButton" onClick={send} disabled={!draft.trim()||busy} aria-label="Envoyer le message">↑</button>
+        <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={!draft.trim()||busy} aria-label="Envoyer le message">↑</button>
       </div>
       <div className="composerFoot"><span>{voiceState==='listening'?'MICROPHONE ACTIF · PARLE MAINTENANT':'ENTRÉE POUR ENVOYER · MAJ + ENTRÉE POUR UNE LIGNE'}</span><span>VOIX DU NAVIGATEUR · QUALITÉ SELON APPAREIL ET LANGUE</span></div>
     </div>

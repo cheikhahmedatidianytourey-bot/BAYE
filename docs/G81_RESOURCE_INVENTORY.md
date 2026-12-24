@@ -261,3 +261,15 @@ Les écrans spécialisés existants sont conservés. Le parcours de transfert n'
 - Les contrôles d'intégration et les essais sur téléphone restent nécessaires.
 
 **Statut G81-B :** contrat central documenté et premier routage de transfert intégré ; couverture automatisée ajoutée. L'intégration métier directe des services spécialisés demeure progressive.
+
+
+## 10. G81-C — Raccordement des raccourcis Outils au mode de demande
+
+Les cinq raccourcis `Texte`, `Idée de projet`, `Plan`, `Code` et `Message` continuent d'ouvrir Studio, mais leur type est désormais transmis à `POST /api/chat`.
+
+- Le transport client ajoute `kind` uniquement lorsqu'il est fourni.
+- Le serveur accepte une liste fermée de types et rejette les valeurs inconnues avec HTTP 400.
+- Le type validé est utilisé par le routeur disciplinaire `buildDomainSystemPrompt()` et par les consignes Studio.
+- Le mode sélectionné est visible dans l'interface Studio ; le parcours Global standard conserve le type `Conversation` par défaut.
+
+Cette intégration corrige la perte du type sélectionné sans modifier les routes spécialisées, les quotas ou la logique de paiement. Les tests de contrat transport/UI et le smoke test API couvrent le transfert et le refus d'un type invalide.

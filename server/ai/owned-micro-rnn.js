@@ -2,8 +2,9 @@ import { Buffer } from 'node:buffer';
 
 export const MICRO_MODEL_FORMAT = 'baye-owned-micro-rnn-v1';
 export const BYTE_VOCAB_SIZE = 256;
-const MAX_HIDDEN_SIZE = 64;
-const MAX_CORPUS_BYTES = 250_000;
+const MAX_HIDDEN_SIZE = 32;
+const MAX_CORPUS_BYTES = 10_000;
+const MAX_TRAINING_TOKENS = 20_000;
 
 function assertInteger(value, name, min, max) {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -223,11 +224,15 @@ export function trainMicroModel(model, text, {
 } = {}) {
   validateMicroModel(model);
   if (typeof text !== 'string') throw new TypeError('Training corpus must be a string');
-  const bytes = Buffer.from(text, 'utf8');
-  if (bytes.length < 2 || bytes.length > MAX_CORPUS_BYTES) {
+  const corpusBytes = Buffer.byteLength(text, 'utf8');
+  if (corpusBytes < 2 || corpusBytes > MAX_CORPUS_BYTES) {
     throw new RangeError('Training corpus must contain 2 to ' + MAX_CORPUS_BYTES + ' UTF-8 bytes');
   }
   assertInteger(epochs, 'epochs', 1, 100);
+  if ((corpusBytes - 1) * epochs > MAX_TRAINING_TOKENS) {
+    throw new RangeError('Training run exceeds the ' + MAX_TRAINING_TOKENS + ' token-update budget');
+  }
+  const bytes = Buffer.from(text, 'utf8');
   assertInteger(sequenceLength, 'sequenceLength', 2, 128);
   if (!Number.isFinite(learningRate) || learningRate < 0.0001 || learningRate > 0.5) {
     throw new RangeError('learningRate must be between 0.0001 and 0.5');

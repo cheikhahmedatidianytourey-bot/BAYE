@@ -575,6 +575,7 @@ const falModels = {image:'fal-ai/flux/schnell',video:'fal-ai/kling-video/v2.1/st
 function requireVideoAccount(req,res,next){if(req.body?.type!=='video')return next();return authenticateAccount(req,res,next);}
 app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQuota(req=>req.body?.type==='video'?'video':'image'), async (req,res)=>{
   let pendingJob=null;
+  let submissionStarted=false;
   try {
     const {prompt,type='image',image_url}=req.body||{};
     if(typeof prompt!=='string'||!prompt.trim()) return res.status(400).json({error:'Prompt requis.'});
@@ -597,6 +598,7 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQu
     // Once the provider request starts, its outcome may be ambiguous (timeout/network loss).
     // Keep the quota consumed unless the provider explicitly rejects the submission.
     req.quotaDoNotRefund=true;
+    submissionStarted=true;
     const upstream=await fetch('https://queue.fal.run/'+model,{method:'POST',headers:{Authorization:'Key '+falKey,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
     if(!upstream.ok){
       req.quotaDoNotRefund=false;
@@ -606,17 +608,27 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, enforceFreeQu
     }
     const data=await readJsonLimited(upstream);
     if(typeof data?.request_id!=='string'||! /^[a-zA-Z0-9_-]{1,200}$/.test(data.request_id)){
-      await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});
-      return res.status(502).json({error:'Le fournisseur vidéo a retourné un identifiant invalide.'});
+      await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'unknown'});
+      return res.status(502).json({code:'MEDIA_SUBMISSION_UNKNOWN',job_id:pendingJob.id,status:'unknown',error:'Le fournisseur a peut-être accepté la demande, mais BAYE n’a pas reçu un identifiant de suivi exploitable.'});
     }
     const linkedJob=await mediaJobStore.attachProviderRequest({jobId:pendingJob.id,accountId:req.bayeAccount.id,requestId:data.request_id});
     if(!linkedJob){
-      await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});
-      return res.status(503).json({code:'MEDIA_JOB_LINK_FAILED',error:'La tâche a été soumise mais BAYE n’a pas pu enregistrer son suivi sécurisé. Contacte le support avec cet incident.'});
+      await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'unknown'});
+      return res.status(503).json({code:'MEDIA_SUBMISSION_UNKNOWN',job_id:pendingJob.id,status:'unknown',error:'La tâche a été soumise, mais son suivi n’a pas pu être enregistré. Conserve cet identifiant BAYE et contacte le support.'});
     }
     return res.status(202).json({job_id:linkedJob.id,model,type,status:'queued',status_url:'/api/media/status?type=video&job_id='+encodeURIComponent(linkedJob.id)});
   }catch(err){
-    if(pendingJob&&req.bayeAccount){try{await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'failed'});}catch(updateError){console.error('BAYE media job failure status could not be persisted',updateError?.message||updateError);}}
+    if(pendingJob&&req.bayeAccount){
+      const localStatus=submissionStarted?'unknown':'failed';
+      try{await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:localStatus});}
+      catch(updateError){console.error('BAYE media job status could not be persisted',updateError?.message||updateError);}
+      if(submissionStarted)return res.status(502).json({
+        code:'MEDIA_SUBMISSION_UNKNOWN',
+        job_id:pendingJob.id,
+        status:'unknown',
+        error:'La réponse du fournisseur est incertaine. Le quota est conservé pour éviter une double soumission. Conserve cet identifiant BAYE et vérifie son état ou contacte le support.',
+      });
+    }
     if(err?.code==='MEDIA_NOT_CONFIGURED')return res.status(503).json({code:err.code,error:err.message});
     if(err?.code==='MEDIA_INVALID_PROMPT')return res.status(400).json({code:err.code,error:err.message});
     if(err?.code==='MEDIA_QUOTA_EXHAUSTED')return res.status(429).json({code:err.code,error:err.message});
@@ -640,7 +652,11 @@ app.get('/api/media/status', mediaStatusLimiter, authenticateAccount, async (req
     if(type!=='video'||typeof job_id!=='string')return res.status(400).json({error:'Paramètres invalides.'});
     if(!mediaJobStore)return res.status(503).json({error:'Registre sécurisé des tâches indisponible.'});
     const job=await mediaJobStore.getOwned({jobId:job_id,accountId:req.bayeAccount.id});
-    if(!job || job.type!=='video' || job.provider!=='fal' || !job.providerRequestId)return res.status(404).json({error:'Tâche vidéo introuvable.'});
+    if(!job || job.type!=='video' || job.provider!=='fal')return res.status(404).json({error:'Tâche vidéo introuvable.'});
+    if(!job.providerRequestId){
+      if(job.status==='submitting')await mediaJobStore.updateStatus({jobId:job.id,accountId:req.bayeAccount.id,status:'unknown'});
+      return res.json({job_id:job.id,status:job.status==='submitting'?'unknown':job.status});
+    }
     const model=job.model;
     const statusRes=await fetch('https://queue.fal.run/'+model+'/requests/'+job.providerRequestId+'/status',{headers:{Authorization:'Key '+falKey},signal:AbortSignal.timeout(20000)});
     if(!statusRes.ok)return res.status(502).json({error:'Impossible de vérifier la génération.'});

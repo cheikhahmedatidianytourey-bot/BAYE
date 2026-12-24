@@ -36,7 +36,7 @@ async function readBoundedCorpus(filePath, label) {
 }
 
 if (!trainingPath || !validationPath) {
-  process.stderr.write('Usage: node server/scripts/benchmark-owned-micro-model.js <training-corpus.txt> <held-out-corpus.txt> [epochs=2] [seed=20261224]\\n');
+  process.stderr.write('Usage: node server/scripts/benchmark-owned-micro-model.js <training-corpus.txt> <held-out-corpus.txt> [epochs=2] [seed=20261224]\n');
   process.exitCode = 2;
 } else {
   try {
@@ -148,9 +148,9 @@ if (!trainingPath || !validationPath) {
         corpusPolicy: 'caller-supplied local corpora only; no corpus content is printed or saved',
       },
     };
-    process.stdout.write(JSON.stringify(report, null, 2) + '\\n');
+    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } catch (error) {
-    process.stderr.write('BAYE G80 benchmark failed: ' + error.message + '\\n');
+    process.stderr.write('BAYE G80 benchmark failed: ' + error.message + '\n');
     process.exitCode = 1;
   }
 }

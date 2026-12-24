@@ -27,7 +27,7 @@ export default function App(){
  const imageConfigured=capabilities?.media?.image?.configured===true;
  const videoConfigured=capabilities?.media?.video?.configured===true;
  const [mediaType,setMediaType]=useState('image'),[mediaPrompt,setMediaPrompt]=useState(''),[imageUrl,setImageUrl]=useState(''),[mediaId,setMediaId]=useState(''),[mediaStatus,setMediaStatus]=useState(''),[mediaResult,setMediaResult]=useState(null),[mediaError,setMediaError]=useState('');
- const [humanFocus,setHumanFocus]=useState(true),[characterConsistency,setCharacterConsistency]=useState(true),[videoLook,setVideoLook]=useState('live-action');const [recentMediaJobs,setRecentMediaJobs]=useState([]),[recentMediaJobsError,setRecentMediaJobsError]=useState(''),[recentMediaJobsBusy,setRecentMediaJobsBusy]=useState(false);
+ const [humanFocus,setHumanFocus]=useState(true),[characterConsistency,setCharacterConsistency]=useState(true),[videoLook,setVideoLook]=useState('live-action');const idempotencyKeyRef=React.useRef(null);const [recentMediaJobs,setRecentMediaJobs]=useState([]),[recentMediaJobsError,setRecentMediaJobsError]=useState(''),[recentMediaJobsBusy,setRecentMediaJobsBusy]=useState(false);
  const openStudio=(k='Texte')=>{setKind(k);setTab('Studio');setError('')};
  async function generate(){if(!prompt.trim()||busy)return;setBusy(true);setError('');setResult('');try{const r=await fetch(API+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt.trim(),kind})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Erreur HTTP '+r.status);if(!d.result)throw Error('Réponse vide du moteur IA.');setResult(d.result)}catch(e){setError(e.message||'Connexion impossible.')}finally{setBusy(false)}}
  async function mediaGenerate(){
@@ -40,9 +40,15 @@ export default function App(){
         const token=window.sessionStorage.getItem('baye.account.session');
         if(!token)throw Error('Connectez-vous à votre compte BAYE avant de lancer une vidéo.');
         headers.Authorization='Bearer '+token;
+        if(!idempotencyKeyRef.current){
+          if(typeof window.crypto?.randomUUID!=='function')throw Error('Ce navigateur ne permet pas de sécuriser les demandes vidéo. Mettez-le à jour avant de continuer.');
+          idempotencyKeyRef.current=window.crypto.randomUUID();
+        }
+        headers['Idempotency-Key']=idempotencyKeyRef.current;
       }
       const r=await fetch(API+'/api/media/generate',{method:'POST',headers,body:JSON.stringify({prompt:mediaType==='video'?buildVideoPrompt({prompt:mediaPrompt,humanFocus,characterConsistency,videoLook}):mediaPrompt.trim(),type:mediaType,...(mediaType==='video'&&imageUrl.trim()?{image_url:imageUrl.trim()}: {})})});
       const d=await r.json().catch(()=>({}));
+      if(mediaType==='video')idempotencyKeyRef.current=null;
       if(!r.ok){
         if(mediaType==='video'&&d.job_id&&d.status==='unknown'){
           recoverableJobId=d.job_id;

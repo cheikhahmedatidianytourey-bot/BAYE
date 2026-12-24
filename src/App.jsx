@@ -61,28 +61,30 @@ export default function App(){
       }
       const r=await fetch(API+'/api/media/generate',{method:'POST',headers,body:JSON.stringify({prompt:mediaType==='video'?buildVideoPrompt({prompt:mediaPrompt,humanFocus,characterConsistency,videoLook}):mediaPrompt.trim(),type:mediaType,...(mediaType==='video'&&imageUrl.trim()?{image_url:imageUrl.trim()}: {})})});
       const d=await r.json().catch(()=>({}));
-      if(mediaType==='video'&&!(d.job_id&&d.status==='unknown')){idempotencyKeyRef.current=null;clearVideoIdempotencyKey();}
-      if(!r.ok){
-        if(mediaType==='video'&&d.job_id&&d.status==='unknown'){
-          recoverableJobId=d.job_id;
-          setMediaId(d.job_id);
-          setMediaStatus('Résultat fournisseur incertain. BAYE a conservé la tâche pour vérification.');
-        }
-        throw Error(d.error||'Service indisponible (HTTP '+r.status+').');
+      const videoStatusUnknown=mediaType==='video'&&d.status==='unknown';
+      if(mediaType==='video'&&!videoStatusUnknown){idempotencyKeyRef.current=null;clearVideoIdempotencyKey();}
+      if(videoStatusUnknown){
+        recoverableJobId=d.job_id||'unknown';
+        if(d.job_id)setMediaId(d.job_id);
+        setMediaStatus(d.job_id
+          ? 'ÉTAT INCERTAIN — BAYE a conservé cette tâche, mais le fournisseur n’a pas confirmé son résultat. Vérifiez à nouveau avant de lancer une autre demande.'
+          : 'ÉTAT INCERTAIN — BAYE ne peut pas confirmer le résultat ni afficher un identifiant de tâche. Ne relancez pas une nouvelle demande avant vérification de l’historique.');
       }
+      if(!r.ok)throw Error(d.error||'Service indisponible (HTTP '+r.status+').');
       if(mediaType==='image'){
         if(!d.result?.images?.[0]?.url)throw Error('Le fournisseur n’a retourné aucune image exploitable.');
         setMediaResult(d.result);setMediaStatus('Image générée. Vous pouvez l’afficher et l’enregistrer.');
       }else{
         if(!d.job_id)throw Error('Identifiant de tâche BAYE absent.');
-        setMediaId(d.job_id);setMediaStatus('Demande vidéo reçue. Vous pouvez suivre son avancement.');
+        setMediaId(d.job_id);
+        if(!videoStatusUnknown)setMediaStatus('Demande vidéo reçue. Vous pouvez suivre son avancement.');
       }
     }catch(e){
       if(!recoverableJobId)setMediaStatus('');
       setMediaError(e.message||'Service média indisponible.');
     }finally{setBusy(false);}
   }
- async function mediaCheck(){if(!mediaId||busy)return;setBusy(true);setMediaError('');try{const token=window.sessionStorage.getItem('baye.account.session');if(!token)throw Error('Votre session BAYE a expiré. Reconnectez-vous pour suivre cette vidéo.');const r=await fetch(API+'/api/media/status?type='+encodeURIComponent(mediaType)+'&job_id='+encodeURIComponent(mediaId),{headers:{Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'HTTP '+r.status);if(d.status==='completed'||d.status==='COMPLETED'){setMediaResult(d.result||d);setMediaStatus('Génération terminée.')}else setMediaStatus('État : '+(d.status||'en cours')+'. Vérifiez à nouveau dans quelques instants.')}catch(e){setMediaError(e.message)}finally{setBusy(false)}}
+ async function mediaCheck(){if(!mediaId||busy)return;setBusy(true);setMediaError('');try{const token=window.sessionStorage.getItem('baye.account.session');if(!token)throw Error('Votre session BAYE a expiré. Reconnectez-vous pour suivre cette vidéo.');const r=await fetch(API+'/api/media/status?type='+encodeURIComponent(mediaType)+'&job_id='+encodeURIComponent(mediaId),{headers:{Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'HTTP '+r.status);if(d.status==='completed'||d.status==='COMPLETED'){setMediaResult(d.result||d);setMediaStatus('Génération terminée.')}else if(d.status==='unknown'){setMediaResult(null);setMediaStatus('ÉTAT INCERTAIN — BAYE ne peut pas confirmer le résultat du fournisseur. La vidéo n’est pas déclarée terminée. Réessayez la vérification plus tard.')}else setMediaStatus('État : '+(d.status||'en cours')+'. Vérifiez à nouveau dans quelques instants.')}catch(e){setMediaError(e.message)}finally{setBusy(false)}}
  async function mediaLoadRecentJobs(){
    setRecentMediaJobsBusy(true);setRecentMediaJobsError('');
    try{

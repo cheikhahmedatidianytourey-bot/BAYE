@@ -53,5 +53,9 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/031_durable_controlled_task_queue.sql
       - name: Verify durable task queue constraints and nonce uniqueness
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/031_durable_controlled_task_queue.test.sql
+      - name: Apply durable media job ownership migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/032_media_job_ownership.sql
+      - name: Verify media job ownership and provider request uniqueness
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/032_media_job_ownership.test.sql
       - name: Run tests
         run: node --test

@@ -60,3 +60,11 @@ La consolidation ne sera pas déclarée opérationnelle tant que les tests d'acc
 - Les requêtes avec un Bearer valide sont authentifiées et leur quota est consommé depuis `baye_usage_ledger`, mais le plan est directement lu depuis `baye_accounts.plan_id`. Ce mécanisme ne prouve pas qu'un abonnement correspondant est actif, payé et non expiré.
 - La route de statut reste sans authentification de compte et utilise le `request_id` reçu du client pour interroger directement fal.ai. Elle ne vérifie donc aucune appartenance.
 - Conséquence: la correction doit exiger une identité authentifiée pour la génération vidéo et le statut, résoudre un plan effectif depuis l'état d'abonnement serveur, et lier chaque job à son propriétaire avant toute interrogation fournisseur. Le comportement image existant doit être conservé et testé séparément.
+## Revue de sécurité — corrections complémentaires (24 décembre 2026)
+
+- Le plan effectif exige désormais un plan de catalogue actif (baye_billing_plans.active = TRUE) et une transaction succeeded vérifiée dont le montant et la devise correspondent exactement à l'instantané tarifaire de l'abonnement (amount_minor = price_amount_minor, currency = currency). Une vérification future est rejetée.
+- Les identifiants de compte sont validés comme UUID canoniques avant interrogation SQL.
+- Pour une soumission vidéo, le quota est conservé après le début de l'appel fournisseur lorsque son résultat est ambigu (timeout, perte réseau, réponse acceptée mais liaison du job impossible). Le quota n'est remboursé que si le fournisseur retourne explicitement un refus HTTP.
+- Le périmètre implémenté de cette PR est limité aux comptes BAYE authentifiés par session. Le parcours OWNER n'est pas pris en charge dans cette version : il nécessitera un modèle de propriétaire distinct et des tests d'autorisation dédiés avant activation.
+- La migration 032 est appliquée et vérifiée uniquement dans la base PostgreSQL jetable du workflow CI. Elle n'a pas été appliquée à la base Render de production.
+- Les tests actuels couvrent la résolution du plan au niveau du store, les contraintes SQL et le filtrage propriétaire au niveau du registre. Les tests HTTP de bout en bout (anonyme, session invalide, matrice des plans et accès inter-comptes via les routes Express) restent à ajouter avant approbation finale.

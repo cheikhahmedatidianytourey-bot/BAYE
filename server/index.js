@@ -295,6 +295,8 @@ app.get('/api/subscription-usage', async (req,res)=>{
   return res.json(quotaUsage(req.ip));
 });
 function enforceFreeQuota(type){return async(req,res,next)=>{
+  // Owner-only video requests are authenticated before this middleware and use provider-side billing, not visitor free quotas.
+  if(req.bayePrincipal?.role==='owner')return next();
   const quotaType=typeof type==='function'?type(req):type;
   const token=accountBearer(req);
   if(token)return authenticateAccount(req,res,async()=>{

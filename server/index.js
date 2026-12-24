@@ -653,7 +653,7 @@ app.post('/api/media/generate', mediaLimiter, requireVideoAccount, mediaQuotaGat
       await mediaJobStore.updateStatus({jobId:pendingJob.id,accountId:req.bayeAccount.id,status:'unknown'});
       return res.status(503).json({code:'MEDIA_SUBMISSION_UNKNOWN',job_id:pendingJob.id,status:'unknown',error:'La tâche a été soumise, mais son suivi n’a pas pu être enregistré. Conserve cet identifiant BAYE et contacte le support.'});
     }
-    return res.status(202).json({job_id:linkedJob.id,model,type,status:'queued',status_url:'/api/media/status?type=video&job_id='+encodeURIComponent(linkedJob.id)});
+    return res.status(202).json({job_id:linkedJob.id,model,type,status:linkedJob.status,status_url:'/api/media/status?type=video&job_id='+encodeURIComponent(linkedJob.id)});
   }catch(err){
     if(pendingJob&&req.bayeAccount){
       const localStatus=submissionStarted?'unknown':'failed';

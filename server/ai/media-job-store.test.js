@@ -115,5 +115,5 @@ test('recent jobs are strictly owner-scoped and limit is bounded', async () => {
   assert.deepEqual(query.values, [ACCOUNT_A, 50]);
   assert.match(query.sql, /WHERE account_id = \$1/);
   assert.match(query.sql, /ORDER BY created_at DESC, id DESC/);
-  assert.equal(await store.listRecentOwned({ accountId: 'invalid' }), []);
+  assert.deepEqual(await store.listRecentOwned({ accountId: 'invalid' }), []);
 });

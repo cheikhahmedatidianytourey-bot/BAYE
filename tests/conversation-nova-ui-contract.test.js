@@ -36,7 +36,7 @@ test('starting a new discussion protects pending work and cannot interrupt an ac
   assert.match(conversation, /setAttachments\(\[\]\)/);
   assert.match(conversation, /onClick=\{startNewConversation\} disabled=\{busy\}/);
   assert.match(conversation, /Les messages, le brouillon et les médias en attente seront effacés/);
-});;
+});
 
 test('BAYE NOVA adapts to mobile viewports and reduced-motion preferences', () => {
   assert.match(styles, /@media\(max-width:740px\)/);

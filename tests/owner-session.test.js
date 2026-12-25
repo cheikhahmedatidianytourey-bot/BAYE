@@ -18,57 +18,34 @@ function responseRecorder() {
   };
 }
 
-test('legacy phrase verification authorizes migration without issuing a session', async () => {
+test('legacy OWNER phrase may verify migration proof but cannot create any session', async () => {
   const manager = createOwnerSessionManager({ credentialHash });
+  assert.equal(manager.configured, true);
   assert.equal(await manager.verifyPhrase(phrase), true);
-  assert.equal(manager.resolveSession('Bearer ' + 'a'.repeat(43)), null);
   assert.equal(await manager.verifyPhrase('incorrect phrase with enough length'), false);
+  assert.equal(await manager.verifyPhrase('short'), false);
+  assert.equal('createSession' in manager, false);
+  assert.equal('resolveSession' in manager, false);
+  assert.equal('revokeSession' in manager, false);
 });
 
-test('OWNER sessions expire exactly at the 15-minute boundary', async () => {
-  let now = 1_000_000;
-  const manager = createOwnerSessionManager({ credentialHash, clock: () => now });
-  const session = await manager.createSession(phrase);
-  const authorization = 'Bearer ' + session.sessionToken;
-
-  assert.equal(session.expiresInSeconds, 900);
-  assert.equal(session.expiresAt, now + 900_000);
-  assert.equal(manager.resolveSession(authorization)?.role, 'owner');
-
-  now = session.expiresAt - 1;
-  assert.equal(manager.resolveSession(authorization)?.role, 'owner');
-
-  now = session.expiresAt;
-  assert.equal(manager.resolveSession(authorization), null);
-
-  const res = responseRecorder();
-  let advanced = false;
-  createOwnerAuthenticator({ sessionManager: manager })(
-    { get: () => authorization }, res, () => { advanced = true; },
-  );
-  assert.equal(res.statusCode, 401);
-  assert.equal(advanced, false);
-});
-
-test('OWNER session revocation immediately invalidates only the selected session', async () => {
+test('legacy OWNER authenticator rejects even a correctly configured phrase verifier', async () => {
   const manager = createOwnerSessionManager({ credentialHash });
-  const first = await manager.createSession(phrase);
-  const second = await manager.createSession(phrase);
-  const firstAuthorization = 'Bearer ' + first.sessionToken;
-  const secondAuthorization = 'Bearer ' + second.sessionToken;
-
-  assert.equal(manager.revokeSession('Bearer malformed'), false);
-  assert.equal(manager.revokeSession('Bearer ' + 'z'.repeat(43)), false);
-  assert.equal(manager.revokeSession(firstAuthorization), true);
-  assert.equal(manager.revokeSession(firstAuthorization), false);
-  assert.equal(manager.resolveSession(firstAuthorization), null);
-  assert.equal(manager.resolveSession(secondAuthorization)?.role, 'owner');
-
   const res = responseRecorder();
   let advanced = false;
   createOwnerAuthenticator({ sessionManager: manager })(
-    { get: () => firstAuthorization }, res, () => { advanced = true; },
+    { get: () => 'Bearer ' + 'a'.repeat(43) }, res, () => { advanced = true; },
   );
-  assert.equal(res.statusCode, 401);
+  assert.equal(res.statusCode, 503);
   assert.equal(advanced, false);
+  assert.equal(await manager.verifyPhrase(phrase), true);
+});
+
+test('missing or malformed legacy phrase verifier fails closed', async () => {
+  const missing = createOwnerSessionManager({});
+  assert.equal(missing.configured, false);
+  assert.equal(await missing.verifyPhrase(phrase), false);
+  const malformed = createOwnerSessionManager({ credentialHash: 'scrypt$1$2$3$bad$bad' });
+  assert.equal(malformed.configured, false);
+  assert.equal(await malformed.verifyPhrase(phrase), false);
 });

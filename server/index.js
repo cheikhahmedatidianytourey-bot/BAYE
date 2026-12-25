@@ -126,6 +126,10 @@ const ownerSecurityStore = ownerAdminPool
 const ownerEnrollmentLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false });
 const ownerLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
 const ownerCeremonyLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
+const ownerCodeChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Trop de tentatives de changement du code OWNER. Réessaie dans 15 minutes.' },
+});
 function ownerSecurityUnavailable(res) {
   return res.status(503).json({ error: 'La sécurité OWNER nécessite PostgreSQL et la migration 032.' });
 }
@@ -260,7 +264,7 @@ app.delete('/api/owner/security/passkeys/:id', authenticateBayeOwner, async (req
   } catch { return res.status(503).json({ error: 'Révocation de l’appareil indisponible.' }); }
 });
 
-app.post('/api/owner/security/passphrase', authenticateBayeOwner, async (req,res) => {
+app.post('/api/owner/security/passphrase', authenticateBayeOwner, ownerCodeChangeLimiter, async (req,res) => {
   try {
     const authorization = typeof req.get === 'function' ? req.get('authorization') : req.headers?.authorization;
     const result = await ownerSecurityStore.changePassphrase(authorization, req.body?.currentCode, req.body?.newCode);

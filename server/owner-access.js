@@ -1,5 +1,3 @@
-import crypto from 'node:crypto';
-
 export const OWNER_PERMISSIONS = Object.freeze([
   'system:manage', 'billing:manage', 'plans:manage', 'users:manage',
   'providers:manage', 'deployments:manage', 'security:manage',
@@ -13,10 +11,6 @@ export const ADMIN_ASSIGNABLE_PERMISSIONS = Object.freeze([
 ]);
 const ADMIN_PERMISSION_SET = new Set(ADMIN_ASSIGNABLE_PERMISSIONS);
 
-function validHash(value) {
-  return typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
-}
-
 export function createVerifiedOwnerPrincipal(ownerId = 'primary-owner') {
   const principal = Object.freeze({
     id: typeof ownerId === 'string' && ownerId.trim() ? ownerId : 'primary-owner',
@@ -27,14 +21,9 @@ export function createVerifiedOwnerPrincipal(ownerId = 'primary-owner') {
   return principal;
 }
 
-export function resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId = 'primary-owner' } = {}) {
-  if (!validHash(ownerTokenHash) || typeof authorization !== 'string') return null;
-  const match = /^Bearer ([^\s]+)$/.exec(authorization);
-  if (!match || match[1].length < 32) return null;
-  const suppliedHash = crypto.createHash('sha256').update(match[1], 'utf8').digest();
-  const expectedHash = Buffer.from(ownerTokenHash, 'hex');
-  if (!crypto.timingSafeEqual(suppliedHash, expectedHash)) return null;
-  return createVerifiedOwnerPrincipal(ownerId);
+// The former static owner bearer-token path is deliberately disabled.
+export function resolveOwnerPrincipal() {
+  return null;
 }
 
 // Called only by trusted server code with an active row read from PostgreSQL.

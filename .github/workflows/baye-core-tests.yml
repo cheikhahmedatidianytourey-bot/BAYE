@@ -53,5 +53,9 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/031_durable_controlled_task_queue.sql
       - name: Verify durable task queue constraints and nonce uniqueness
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/031_durable_controlled_task_queue.test.sql
+      - name: Apply OWNER passkey security migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/032_owner_passkey_security.sql
+      - name: Verify OWNER passkey security constraints and revocation behavior
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/032_owner_passkey_security.test.sql
       - name: Run tests
         run: node --test

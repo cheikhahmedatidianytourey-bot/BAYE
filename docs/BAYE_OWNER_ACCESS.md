@@ -1,37 +1,35 @@
 # BAYE OWNER access and authorization
 
-BAYE OWNER is the protected top-level role. Its credential is independent from monitoring, memory, and task-queue credentials.
+BAYE OWNER uses a private passphrase to create a short-lived server-side session. The passphrase is never sent to browser storage, committed to Git, or configured in plaintext on Render.
 
-## Configure the owner credential
+## Configure the owner passphrase verifier
 
-1. Generate a private token on a trusted device. In Termux:
-
-   ```sh
-   openssl rand -hex 32
-   ```
-
-2. Keep the generated token private. Do not commit it, paste it into issues, or send it in chat.
-3. Calculate its SHA-256 fingerprint locally:
+1. Choose a unique passphrase of at least 32 UTF-8 bytes. Do not share it in chat, issues, source files, or screenshots.
+2. On a trusted device with Node.js, check out this branch and run the local verifier generator. In Termux, from the repository directory:
 
    ```sh
-   printf '%s' 'PASTE_TOKEN_LOCALLY' | sha256sum
+   read -r -s -p "Phrase secrète OWNER : " BAYE_OWNER_PHRASE; echo
+   printf '%s' "$BAYE_OWNER_PHRASE" | node scripts/generate-owner-passphrase-hash.js
+   unset BAYE_OWNER_PHRASE
    ```
 
-4. In the BAYE gateway Render service, add `BAYE_OWNER_TOKEN_SHA256` with only the 64-character hexadecimal fingerprint. Optionally set `BAYE_OWNER_ID` to a stable non-secret owner identifier.
-5. Restart/redeploy the gateway after setting the variable.
+3. Copy only the generated `scrypt$16384$8$1$...` verifier output. It is not the passphrase.
+4. Configure Render environment variable `BAYE_OWNER_PASSPHRASE_SCRYPT` with that verifier. Keep `BAYE_OWNER_ID` optional. Do not remove the previous `BAYE_OWNER_TOKEN_SHA256` variable during this branch's validation.
+5. The new variable must not be added to frontend code or committed to Git. Render changes and deployment are intentionally outside this branch-only implementation step.
 
-The raw owner token is supplied only as an HTTP bearer credential. It is never stored in the repository or as a Render environment variable.
+## Login and sessions
 
-## Authentication and authorization
+- The frontend sends the passphrase only to `POST /api/owner/session` over HTTPS.
+- The server verifies it with scrypt and a per-verifier random salt.
+- A successful login returns a cryptographically random bearer session token.
+- OWNER sessions are held only in server memory and expire after 15 minutes. A server restart invalidates all sessions.
+- Login attempts are limited to five per 15-minute window per client IP.
+- All OWNER access, administrator, and audit routes require the short-lived session bearer token.
+- Invalid credentials and expired sessions fail closed. The passphrase itself is not logged or persisted.
 
-- `createOwnerAuthenticator` fails closed with `503` when the owner fingerprint is not configured.
-- An invalid bearer credential receives `401`.
-- A valid credential attaches a server-verified `req.bayePrincipal`.
-- `requireBayePermission(permission)` checks the authenticated principal and returns `403` when the permission is absent.
-- Owner permissions are defined by the server allowlist in `server/owner-access.js`; request bodies and profile fields cannot grant the owner role.
+## Validation and migration safety
 
-## Current scope and remaining work
-
-The owner access endpoint confirms identity and lists the owner's permission set. The authorization middleware is the foundation for protecting future owner-only routes.
-
-This is **not yet a complete owner dashboard**. Persistent administrator identities, admin invitation/revocation, billing and plan mutation endpoints, user-management actions, provider/deployment controls, and durable owner audit events must each be implemented with explicit permission checks, database transactions, and tests before being exposed. No payment, account, provider, or deployment action is activated by this foundation.
+- Run `npm test` and `npm run build` on this branch before considering deployment.
+- Confirm valid phrase login, invalid phrase rejection, missing configuration, malformed/expired session rejection, and owner permission checks.
+- Confirm administrator creation/revocation and audit routes still require the verified owner session.
+- Do not remove the legacy Render verifier or change production configuration until the new branch has been reviewed and explicitly approved for deployment.

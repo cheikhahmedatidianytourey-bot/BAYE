@@ -42,6 +42,7 @@ export default function OwnerDashboard() {
   async function connect(event) {
     event.preventDefault();
     if (!phrase || loading) return;
+    let temporarySessionToken = '';
     setLoading(true); setError(''); setNotice('');
     try {
       const response = await fetch(API + '/api/owner/session', {
@@ -55,20 +56,34 @@ export default function OwnerDashboard() {
       if (!response.ok) throw new Error(authentication.error || 'Authentification impossible.');
       if (typeof authentication.sessionToken !== 'string') throw new Error('Session OWNER non reçue.');
       const sessionToken = authentication.sessionToken;
+      temporarySessionToken = sessionToken;
       const access = await api('/api/owner/access', sessionToken);
       const registry = await api('/api/owner/admins', sessionToken);
       const auditLog = await api('/api/owner/audit?page=1&pageSize=25', sessionToken);
       setToken(sessionToken);
+      temporarySessionToken = '';
       setOwner(access); setAdmins(registry.admins || []); setAudit(auditLog);
     } catch (err) {
+      if (temporarySessionToken) {
+        try { await api('/api/owner/session', temporarySessionToken, { method: 'DELETE' }); } catch {}
+      }
       setToken(''); setOwner(null); setAdmins([]);
       setError(err.message || 'Authentification impossible.');
     } finally { setPhrase(''); setLoading(false); }
   }
 
-  function disconnect() {
-    setToken(''); setOwner(null); setAdmins([]); setAudit({ items: [], page: 1, pageSize: 25, total: 0 }); setNewCredential('');
+  async function disconnect() {
+    const activeToken = token.trim();
+    setToken(''); setOwner(null); setAdmins([]);
+    setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+    setNewCredential('');
     setError(''); setNotice('');
+    try {
+      if (activeToken) await api('/api/owner/session', activeToken, { method: 'DELETE' });
+      setNotice('Session OWNER révoquée côté serveur et fermée dans le navigateur.');
+    } catch (err) {
+      setError('Session fermée dans le navigateur, mais révocation côté serveur non confirmée. Elle expirera au plus tard dans 15 minutes. ' + (err.message || ''));
+    }
   }
 
   async function refreshAdmins() {

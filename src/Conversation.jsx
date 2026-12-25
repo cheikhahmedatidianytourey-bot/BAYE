@@ -93,7 +93,8 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     }catch(err){
       setDraft(content);
       setAttachments(selectedAttachments);
-      setError((err.message||'Connexion impossible.')+' Ton message et ses médias ont été conservés pour réessayer.');
+      const reason=err instanceof TypeError?'Connexion au moteur indisponible. Vérifie ton réseau puis réessaie.':(err.message||'Connexion impossible.');
+      setError(reason+' Ton message et ses médias ont été conservés pour réessayer.');
     }
     finally{sendingRef.current=false;setBusy(false);}
   }

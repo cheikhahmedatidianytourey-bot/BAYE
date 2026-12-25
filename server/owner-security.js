@@ -415,18 +415,33 @@ export function createOwnerSecurityStore({
   async function resolveSession(authorization) {
     const token = readBearer(authorization);
     if (!token) return null;
-    const result = await pool.query(
-      'SELECT s.passkey_id FROM baye_owner_sessions s ' +
-      'JOIN baye_owner_passkeys p ON p.id = s.passkey_id AND p.owner_id = s.owner_id AND p.status = \'active\' ' +
-      'WHERE s.token_hash = $1 AND s.owner_id = $2 AND s.revoked_at IS NULL AND s.expires_at > NOW()',
-      [tokenHash(token), ownerId],
-    );
-    if (!result.rows.length) return null;
-    await pool.query(
-      'UPDATE baye_owner_sessions SET last_used_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL',
-      [tokenHash(token)],
-    );
-    return principal();
+    const sessionHash = tokenHash(token);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        'SELECT s.passkey_id FROM baye_owner_sessions s ' +
+        'JOIN baye_owner_passkeys p ON p.id = s.passkey_id AND p.owner_id = s.owner_id AND p.status = \'active\' ' +
+        'WHERE s.token_hash = $1 AND s.owner_id = $2 AND s.revoked_at IS NULL AND s.expires_at > NOW() ' +
+        'FOR UPDATE OF s, p',
+        [sessionHash, ownerId],
+      );
+      if (!result.rows.length) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      await client.query(
+        'UPDATE baye_owner_sessions SET last_used_at = NOW() WHERE token_hash = $1 AND owner_id = $2 AND revoked_at IS NULL',
+        [sessionHash, ownerId],
+      );
+      await client.query('COMMIT');
+      return principal();
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async function revokeSession(authorization) {

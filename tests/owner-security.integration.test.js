@@ -286,16 +286,19 @@ test('OWNER PostgreSQL lifecycle: enrollment, code, WebAuthn gate, sessions, dev
       challengesDeleted: 2,
     });
 
-    const remainingPreAuth = await pool.query(
-      'SELECT COUNT(*)::int AS count FROM baye_owner_preauth WHERE owner_id = $1',
-      [ownerId],
+    const cleanupRows = await pool.query(
+      'SELECT ' +
+      'EXISTS (SELECT 1 FROM baye_owner_preauth WHERE token_hash = $1) AS live_preauth, ' +
+      'EXISTS (SELECT 1 FROM baye_owner_preauth WHERE token_hash IN ($2, $3)) AS stale_preauth, ' +
+      'EXISTS (SELECT 1 FROM baye_owner_challenges WHERE id = $4) AS live_challenge, ' +
+      'EXISTS (SELECT 1 FROM baye_owner_challenges WHERE id IN ($5, $6)) AS stale_challenges',
+      [livePreAuthHash, stalePreAuthHash, oldConsumedPreAuthHash,
+        liveChallengeId, staleChallengeId, oldConsumedChallengeId],
     );
-    const remainingChallenges = await pool.query(
-      'SELECT COUNT(*)::int AS count FROM baye_owner_challenges WHERE owner_id = $1',
-      [ownerId],
-    );
-    assert.equal(Number(remainingPreAuth.rows[0].count), 1);
-    assert.equal(Number(remainingChallenges.rows[0].count), 1);
+    assert.equal(cleanupRows.rows[0].live_preauth, true);
+    assert.equal(cleanupRows.rows[0].stale_preauth, false);
+    assert.equal(cleanupRows.rows[0].live_challenge, true);
+    assert.equal(cleanupRows.rows[0].stale_challenges, false);
 
     const sessionsRemain = await pool.query(
       'SELECT COUNT(*)::int AS count FROM baye_owner_sessions WHERE owner_id = $1',

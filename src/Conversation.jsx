@@ -72,7 +72,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       : content;
     let history=messages.slice(-14);
     if(history.at(-1)?.role==='user')history=history.slice(0,-1);
-    while(history[0]?.role!=='user')history=history.slice(1);
+    while(history.length>0&&history[0]?.role!=='user')history=history.slice(1);
     const apiHistory=history.map(message=>{
       const content=message.apiContent||message.content;
       // Do not resend previously attached binary data URLs on every subsequent turn.

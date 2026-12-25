@@ -1,38 +1,78 @@
-# BAYE OWNER access and authorization
+# BAYE OWNER — authentification à deux facteurs
 
-BAYE OWNER uses a private passphrase to create a short-lived server-side session. The passphrase is never sent to browser storage, committed to Git, or configured in plaintext on Render.
+BAYE OWNER utilise désormais deux facteurs obligatoires :
+1. un code secret personnel choisi par le propriétaire ;
+2. une passkey WebAuthn avec vérification de l’utilisateur par l’authentificateur de l’appareil.
 
-## Configure the owner passphrase verifier
+Le code personnel est dérivé avec scrypt et un sel aléatoire dans PostgreSQL. Le serveur ne reçoit jamais de donnée d’empreinte digitale ou de modèle biométrique. Il reçoit uniquement la preuve cryptographique WebAuthn, vérifie la signature, l’origine, le RP ID, le défi et l’indicateur de vérification utilisateur, puis enregistre la clé publique et les métadonnées de la passkey.
 
-1. Choose a unique passphrase of at least 32 UTF-8 bytes. Do not share it in chat, issues, source files, or screenshots.
-2. On a trusted device with Node.js, check out this branch and run the local verifier generator. In Termux, from the repository directory:
+> WebAuthn garantit une vérification locale de l’utilisateur (« user verification »), pas le type de geste biométrique. Selon le téléphone et les réglages Android/Samsung, l’appareil peut demander l’empreinte ou utiliser son code/PIN de verrouillage comme solution de secours.
 
-   ```sh
-   read -r -s -p "Phrase secrète OWNER : " BAYE_OWNER_PHRASE; echo
-   printf '%s' "$BAYE_OWNER_PHRASE" | node scripts/generate-owner-passphrase-hash.js
-   unset BAYE_OWNER_PHRASE
-   ```
+## 1. Déploiement technique requis avant activation
 
-3. Copy only the generated `scrypt$16384$8$1$...` verifier output. It is not the passphrase.
-4. Configure Render environment variable `BAYE_OWNER_PASSPHRASE_SCRYPT` with that verifier. Keep `BAYE_OWNER_ID` optional. Do not remove the previous `BAYE_OWNER_TOKEN_SHA256` variable during this branch's validation.
-5. The new variable must not be added to frontend code or committed to Git. Render changes and deployment are intentionally outside this branch-only implementation step.
+- Utiliser Node.js 24.
+- Installer les dépendances de ce dépôt avec `npm install` (ou `npm ci` si le lockfile est présent).
+- Appliquer les migrations existantes jusqu’à `server/migrations/031_durable_controlled_task_queue.sql`.
+- Appliquer ensuite `server/migrations/032_owner_passkey_security.sql` sur la base PostgreSQL BAYE.
+- Exécuter `npm test`, `npm run build` et les tests SQL de migration 032.
+- Ne pas lancer l’authentification OWNER sur une base non migrée : les routes renvoient 503 et échouent de manière fermée.
 
-## Login and sessions
+La migration 032 n’est volontairement pas exécutée automatiquement au démarrage du serveur. Elle doit être appliquée par le processus de migration contrôlé.
 
-- The frontend sends the passphrase only to `POST /api/owner/session` over HTTPS.
-- The server verifies it with scrypt and a per-verifier random salt.
-- A successful login returns a cryptographically random bearer session token.
-- OWNER sessions are held only in server memory and expire after 15 minutes. A server restart invalidates all sessions.
-- Login attempts are limited to five per 15-minute window per client IP.
-- All OWNER access, administrator, and audit routes require the short-lived session bearer token.
-- `DELETE /api/owner/session` requires the active session bearer token and immediately revokes that session on the server.
-- The dashboard calls the revocation endpoint when closing a session. If the network call fails, local credentials are cleared, but server-side revocation is not confirmed; the session then remains valid only until expiry or server restart.
-- If login succeeds but a subsequent dashboard initialization request fails, the frontend attempts to revoke the temporary session.
-- Invalid credentials, revoked sessions, and expired sessions fail closed. The passphrase itself is not logged or persisted.
+## 2. Origine WebAuthn approuvée
 
-## Validation and migration safety
+Par défaut :
+- RP ID : `baye-app.onrender.com`
+- origine exacte : `https://baye-app.onrender.com`
 
-- Run `npm test` and `npm run build` on this branch before considering deployment.
-- Confirm valid phrase login, invalid phrase rejection, missing configuration, malformed/expired session rejection, and owner permission checks.
-- Confirm administrator creation/revocation and audit routes still require the verified owner session.
-- Do not remove the legacy Render verifier or change production configuration until the new branch has been reviewed and explicitly approved for deployment.
+Les variables optionnelles `BAYE_OWNER_RP_ID` et `BAYE_OWNER_ORIGIN` ne sont nécessaires que si le domaine officiel change. Elles doivent correspondre exactement au domaine réel et à son origine HTTPS. Le serveur ne déduit jamais l’origine du header Host de la requête.
+
+Si `BAYE_ORIGIN` est déjà configuré pour l’interface, `BAYE_OWNER_ORIGIN` utilise cette origine par défaut. Vérifier les valeurs effectives avant tout enrôlement.
+
+## 3. Première activation — une seule fois
+
+La migration initiale doit prouver le contrôle de l’accès OWNER historique déjà configuré. Cette phrase historique n’est pas le nouveau code personnel.
+
+1. Ouvrir le tableau OWNER dans l’application BAYE sur le téléphone Samsung.
+2. Sur l’écran « Première activation », saisir la phrase OWNER historique dans le champ sécurisé de l’application. Ne jamais l’envoyer dans une conversation, un ticket ou un fichier.
+3. Choisir un nouveau code personnel (8 à 128 octets) et le confirmer dans le tableau OWNER.
+4. Lancer l’enregistrement de la passkey et confirmer la vérification demandée par Android/Samsung.
+5. Vérifier que l’application affiche la configuration active, puis se connecter avec le nouveau code et la passkey.
+
+L’activation est refusée si la base est déjà initialisée, si la phrase historique ne correspond pas, si la passkey ne prouve pas l’utilisateur, si l’origine/RP ID ne correspondent pas ou si le défi a expiré/rejoué.
+
+Le serveur a besoin de l’ancien vérificateur `BAYE_OWNER_PASSPHRASE_SCRYPT` uniquement pour autoriser cette première migration. Il ne contient pas le nouveau code personnel. Après activation réussie, le nouveau flux de connexion ne lit plus ce vérificateur. Ne le supprimer de Render qu’après confirmation de l’enrôlement et revue de la politique de récupération.
+
+## 4. Connexion et sessions
+
+- `POST /api/owner/login/code` vérifie le code personnel et ne renvoie qu’un jeton de pré-authentification limité à cinq minutes.
+- `POST /api/owner/login/options` génère des options WebAuthn pour les appareils actifs.
+- `POST /api/owner/login/verify` vérifie l’assertion, le défi à usage unique, la signature, l’origine, le RP ID et la vérification utilisateur obligatoire.
+- Une session OWNER complète est créée uniquement après validation des deux facteurs.
+- Les sessions complètes expirent après 15 minutes et sont conservées sous forme de hachage dans PostgreSQL.
+- Les défis et pré-authentifications sont également persistants et expirent ; ils ne peuvent être consommés qu’une fois.
+- Les échecs répétés du code déclenchent un verrouillage temporaire enregistré dans PostgreSQL.
+- Le mécanisme historique de session par phrase seule est désactivé et n’est plus exposé par l’API.
+
+## 5. Appareils, code et révocation
+
+Depuis le tableau OWNER :
+- Enregistrer un deuxième appareil de secours avant de révoquer le téléphone principal.
+- Révoquer un appareil perdu : ses sessions liées sont invalidées.
+- Le dernier appareil actif ne peut pas être révoqué par le parcours courant.
+- Changer le code exige une session OWNER valide et le code actuel ; le changement invalide toutes les sessions OWNER ouvertes.
+- Fermer la session révoque le jeton côté serveur.
+
+La récupération après perte de tous les appareils n’est pas un contournement automatique. Aucun mécanisme « code seul » ne doit rétablir l’accès. Une récupération distincte nécessitera une procédure d’identité/propriété vérifiable et auditée.
+
+## 6. Données conservées et garanties
+
+PostgreSQL conserve uniquement :
+- le sel et le dérivé scrypt du code secret ;
+- l’identifiant et la clé publique de chaque passkey ;
+- le compteur WebAuthn, les transports et les métadonnées de l’appareil ;
+- les défis, pré-authentifications, sessions hachées, états de révocation et événements d’audit.
+
+Aucune empreinte, image biométrique, gabarit biométrique ou code PIN n’est stocké par BAYE.
+
+Cette conception apporte une authentification forte et des contrôles vérifiables, mais aucune application ne peut garantir une « sécurité absolue ». La fermeture complète exige aussi les tests réels sur le Samsung cible, la validation du domaine de production, l’application contrôlée de la migration et l’exercice de la procédure de secours.

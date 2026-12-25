@@ -1,8 +1,8 @@
 import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSCRIPTION_PLANS } from './subscription-policy.js';
 import { createAccountQuotaStore } from './account-quota-store.js';
 import { OWNER_PERMISSIONS } from './owner-access.js';
-import { createOwnerAuthenticator } from './owner-middleware.js';
 import { createOwnerSessionManager } from './owner-session.js';
+import { createOwnerSecurityStore, createOwnerSecurityAuthenticator } from './owner-security.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
 import { Pool } from 'pg';
 import express from 'express';
@@ -56,7 +56,7 @@ app.use((req,res,next)=>{
   res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=()');
   next();
 });
-app.use((req,res,next)=>express.json({limit:req.path==='/api/chat'?'8mb':'20kb'})(req,res,next));
+app.use((req,res,next)=>express.json({limit:req.path==='/api/chat'?'8mb':(req.path.startsWith('/api/owner/')?'64kb':'20kb')})(req,res,next));
 const allowedOrigin = process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
 app.use(cors({origin: allowedOrigin, methods:['POST','GET','DELETE'], allowedHeaders:['Content-Type','Authorization']}));
 app.use('/api/', (req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
@@ -106,58 +106,171 @@ function secureBearerMatch(req,secret){
   return supplied.length===expected.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
 }
 
-// BAYE OWNER: phrase verification creates a short-lived, in-memory bearer session.
-const ownerSessionManager = createOwnerSessionManager({
-  credentialHash: process.env.BAYE_OWNER_PASSPHRASE_SCRYPT,
-  ownerId: process.env.BAYE_OWNER_ID,
-});
-const ownerSessionLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Trop de tentatives OWNER. Réessaie dans 15 minutes.' },
-});
-app.post('/api/owner/session', ownerSessionLimiter, async (req,res) => {
-  if (!ownerSessionManager.configured) {
-    return res.status(503).json({ error: 'L’accès par phrase secrète OWNER n’est pas configuré.' });
-  }
-  try {
-    const session = await ownerSessionManager.createSession(req.body?.phrase);
-    if (!session) return res.status(401).json({ error: 'Phrase secrète incorrecte.' });
-    res.setHeader('Cache-Control', 'no-store');
-    return res.json({
-      authenticated: true,
-      sessionToken: session.sessionToken,
-      expiresInSeconds: session.expiresInSeconds,
-    });
-  } catch {
-    return res.status(503).json({ error: 'Authentification OWNER momentanément indisponible.' });
-  }
-});
-const authenticateBayeOwner=createOwnerAuthenticator({ sessionManager: ownerSessionManager });
-app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
-  res.setHeader('Cache-Control','no-store');
-  return res.json({
-    authenticated:true,
-    principal:{id:req.bayePrincipal.id,role:req.bayePrincipal.role},
-    permissions:OWNER_PERMISSIONS
-  });
-});
-
-app.delete('/api/owner/session', authenticateBayeOwner, (req,res)=>{
-  const authorization = typeof req.get === 'function'
-    ? req.get('authorization')
-    : req.headers?.authorization;
-  const revoked = ownerSessionManager.revokeSession(authorization);
-  res.setHeader('Cache-Control','no-store');
-  return res.json({ revoked });
-});
-
-// Persistent admin access stays disabled until DATABASE_URL is configured.
+// BAYE OWNER: PostgreSQL-backed two-factor authentication (personal code + WebAuthn user verification).
+// The legacy phrase only authorizes the one-time migration to the owner-selected code.
 const ownerAdminPool = process.env.DATABASE_URL
   ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 })
   : null;
+const ownerLegacyPhraseVerifier = createOwnerSessionManager({
+  credentialHash: process.env.BAYE_OWNER_PASSPHRASE_SCRYPT,
+  ownerId: process.env.BAYE_OWNER_ID,
+});
+const ownerSecurityStore = ownerAdminPool
+  ? createOwnerSecurityStore({
+      pool: ownerAdminPool,
+      ownerId: process.env.BAYE_OWNER_ID || 'primary-owner',
+      rpID: process.env.BAYE_OWNER_RP_ID || 'baye-app.onrender.com',
+      expectedOrigin: process.env.BAYE_OWNER_ORIGIN || allowedOrigin,
+    })
+  : null;
+const ownerEnrollmentLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false });
+const ownerLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
+const ownerCeremonyLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
+function ownerSecurityUnavailable(res) {
+  return res.status(503).json({ error: 'La sécurité OWNER nécessite PostgreSQL et la migration 032.' });
+}
+function ownerStatusCode(status) {
+  return ({
+    unauthorized: 401, invalid: 401, 'invalid-input': 400, 'invalid-current-code': 401,
+    locked: 429, 'not-enrolled': 409, 'no-active-passkey': 409, 'already-initialized': 409,
+    'challenge-invalid': 401, 'preauth-expired': 401, 'verification-failed': 401,
+    'user-verification-required': 401, 'credential-invalid': 400, 'credential-not-found': 401,
+    'credential-exists': 409, 'counter-conflict': 409, 'last-passkey': 409, 'not-found': 404,
+  })[status] || 400;
+}
+const authenticateBayeOwner = ownerSecurityStore
+  ? createOwnerSecurityAuthenticator({ store: ownerSecurityStore })
+  : (_req, res) => ownerSecurityUnavailable(res);
+
+app.get('/api/owner/security/status', async (_req,res) => {
+  if (!ownerSecurityStore) return ownerSecurityUnavailable(res);
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(await ownerSecurityStore.getSecurityStatus());
+  } catch { return res.status(503).json({ error: 'État de sécurité OWNER indisponible.' }); }
+});
+
+app.post('/api/owner/enroll/options', ownerEnrollmentLimiter, async (req,res) => {
+  if (!ownerSecurityStore || !ownerLegacyPhraseVerifier.configured) return ownerSecurityUnavailable(res);
+  try {
+    const result = await ownerSecurityStore.startInitialEnrollment({
+      legacyPhrase: req.body?.legacyPhrase,
+      verifyLegacyPhrase: value => ownerLegacyPhraseVerifier.verifyPhrase(value),
+      label: req.body?.label,
+    });
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Configuration initiale OWNER refusée.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ceremonyId: result.ceremonyId, options: result.options, label: result.label });
+  } catch { return res.status(503).json({ error: 'Initialisation biométrique OWNER indisponible.' }); }
+});
+
+app.post('/api/owner/enroll/verify', ownerEnrollmentLimiter, async (req,res) => {
+  if (!ownerSecurityStore) return ownerSecurityUnavailable(res);
+  try {
+    const result = await ownerSecurityStore.finishInitialEnrollment({
+      ceremonyId: req.body?.ceremonyId, response: req.body?.response,
+      newPassphrase: req.body?.newPassphrase, label: req.body?.label,
+    });
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Enregistrement du propriétaire refusé.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(201).json({ enrolled: true, passkeyId: result.passkeyId, label: result.label });
+  } catch { return res.status(503).json({ error: 'Enregistrement sécurisé OWNER indisponible.' }); }
+});
+
+app.post('/api/owner/login/code', ownerLoginLimiter, async (req,res) => {
+  if (!ownerSecurityStore) return ownerSecurityUnavailable(res);
+  try {
+    const result = await ownerSecurityStore.beginLogin(req.body?.code);
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Première vérification OWNER refusée.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ preAuthToken: result.preAuthToken, expiresInSeconds: result.expiresInSeconds, next: 'webauthn' });
+  } catch { return res.status(503).json({ error: 'Vérification du code OWNER indisponible.' }); }
+});
+
+app.post('/api/owner/login/options', ownerCeremonyLimiter, async (req,res) => {
+  if (!ownerSecurityStore) return ownerSecurityUnavailable(res);
+  try {
+    const result = await ownerSecurityStore.startAuthentication(req.body?.preAuthToken);
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Vérification biométrique OWNER impossible.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ceremonyId: result.ceremonyId, options: result.options });
+  } catch { return res.status(503).json({ error: 'Préparation de la vérification biométrique indisponible.' }); }
+});
+
+app.post('/api/owner/login/verify', ownerCeremonyLimiter, async (req,res) => {
+  if (!ownerSecurityStore) return ownerSecurityUnavailable(res);
+  try {
+    const result = await ownerSecurityStore.finishAuthentication({
+      preAuthToken: req.body?.preAuthToken, ceremonyId: req.body?.ceremonyId, response: req.body?.response,
+    });
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Authentification OWNER complète refusée.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ authenticated: true, sessionToken: result.sessionToken, expiresInSeconds: result.expiresInSeconds });
+  } catch { return res.status(503).json({ error: 'Authentification OWNER indisponible.' }); }
+});
+
+app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  return res.json({ authenticated:true, principal:{id:req.bayePrincipal.id,role:req.bayePrincipal.role}, permissions:OWNER_PERMISSIONS });
+});
+
+app.delete('/api/owner/session', authenticateBayeOwner, async (req,res)=>{
+  try {
+    const authorization = typeof req.get === 'function' ? req.get('authorization') : req.headers?.authorization;
+    const revoked = await ownerSecurityStore.revokeSession(authorization);
+    res.setHeader('Cache-Control','no-store');
+    return res.json({ revoked });
+  } catch { return res.status(503).json({ error: 'Révocation de session OWNER indisponible.' }); }
+});
+
+app.get('/api/owner/security/passkeys', authenticateBayeOwner, async (_req,res) => {
+  try { res.setHeader('Cache-Control', 'no-store'); return res.json({ passkeys: await ownerSecurityStore.listPasskeys() }); }
+  catch { return res.status(503).json({ error: 'Registre des appareils OWNER indisponible.' }); }
+});
+
+app.post('/api/owner/security/passkeys/options', authenticateBayeOwner, ownerCeremonyLimiter, async (req,res) => {
+  try {
+    const authorization = typeof req.get === 'function' ? req.get('authorization') : req.headers?.authorization;
+    const result = await ownerSecurityStore.startAdditionalRegistration(authorization, req.body?.label);
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Ajout d’appareil refusé.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ceremonyId: result.ceremonyId, options: result.options, label: result.label });
+  } catch { return res.status(503).json({ error: 'Préparation de l’ajout d’appareil indisponible.' }); }
+});
+
+app.post('/api/owner/security/passkeys/verify', authenticateBayeOwner, ownerCeremonyLimiter, async (req,res) => {
+  try {
+    const authorization = typeof req.get === 'function' ? req.get('authorization') : req.headers?.authorization;
+    const result = await ownerSecurityStore.finishAdditionalRegistration(authorization, {
+      ceremonyId: req.body?.ceremonyId, response: req.body?.response, label: req.body?.label,
+    });
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Enregistrement de l’appareil refusé.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(201).json({ passkeyId: result.passkeyId, label: result.label });
+  } catch { return res.status(503).json({ error: 'Enregistrement de l’appareil indisponible.' }); }
+});
+
+app.delete('/api/owner/security/passkeys/:id', authenticateBayeOwner, async (req,res) => {
+  try {
+    const authorization = typeof req.get === 'function' ? req.get('authorization') : req.headers?.authorization;
+    const result = await ownerSecurityStore.revokePasskey(authorization, req.params.id);
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Révocation de l’appareil refusée.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ revoked: true });
+  } catch { return res.status(503).json({ error: 'Révocation de l’appareil indisponible.' }); }
+});
+
+app.post('/api/owner/security/passphrase', authenticateBayeOwner, async (req,res) => {
+  try {
+    const authorization = typeof req.get === 'function' ? req.get('authorization') : req.headers?.authorization;
+    const result = await ownerSecurityStore.changePassphrase(authorization, req.body?.currentCode, req.body?.newCode);
+    if (result.status !== 'ok') return res.status(ownerStatusCode(result.status)).json({ error: 'Modification du code secret refusée.', status: result.status });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ changed: true, sessionsRevoked: true });
+  } catch { return res.status(503).json({ error: 'Modification du code secret indisponible.' }); }
+});
+
+// Persistent admin access stays disabled until DATABASE_URL is configured.
 const ownerAdminStore = ownerAdminPool ? createOwnerAdminStore({ pool: ownerAdminPool }) : null;
 const accountQuotaStore = ownerAdminPool ? createAccountQuotaStore({ pool: ownerAdminPool }) : null;
 durableTaskQueue = ownerAdminPool && typeof process.env.BAYE_TASK_QUEUE_HMAC_SECRET==='string' && Buffer.byteLength(process.env.BAYE_TASK_QUEUE_HMAC_SECRET,'utf8')>=32

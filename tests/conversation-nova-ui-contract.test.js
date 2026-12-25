@@ -30,9 +30,13 @@ test('BAYE NOVA preserves media, voice and mode integrations', () => {
   assert.match(conversation, /onOpenModule\?\./);
 });
 
-test('starting a new discussion asks before clearing the active in-memory thread', () => {
-  assert.match(conversation, /window\.confirm\('Commencer une nouvelle discussion \? Exporte d’abord cette discussion pour en garder une copie\.'/);
-});
+test('starting a new discussion protects pending work and cannot interrupt an active response', () => {
+  assert.match(conversation, /function startNewConversation\(\)/);
+  assert.match(conversation, /if\(busy\|\|sendingRef\.current\)return/);
+  assert.match(conversation, /setAttachments\(\[\]\)/);
+  assert.match(conversation, /onClick=\{startNewConversation\} disabled=\{busy\}/);
+  assert.match(conversation, /Les messages, le brouillon et les médias en attente seront effacés/);
+});;
 
 test('BAYE NOVA adapts to mobile viewports and reduced-motion preferences', () => {
   assert.match(styles, /@media\(max-width:740px\)/);

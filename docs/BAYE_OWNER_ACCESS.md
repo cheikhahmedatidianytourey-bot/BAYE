@@ -25,7 +25,10 @@ BAYE OWNER uses a private passphrase to create a short-lived server-side session
 - OWNER sessions are held only in server memory and expire after 15 minutes. A server restart invalidates all sessions.
 - Login attempts are limited to five per 15-minute window per client IP.
 - All OWNER access, administrator, and audit routes require the short-lived session bearer token.
-- Invalid credentials and expired sessions fail closed. The passphrase itself is not logged or persisted.
+- `DELETE /api/owner/session` requires the active session bearer token and immediately revokes that session on the server.
+- The dashboard calls the revocation endpoint when closing a session. If the network call fails, local credentials are cleared, but server-side revocation is not confirmed; the session then remains valid only until expiry or server restart.
+- If login succeeds but a subsequent dashboard initialization request fails, the frontend attempts to revoke the temporary session.
+- Invalid credentials, revoked sessions, and expired sessions fail closed. The passphrase itself is not logged or persisted.
 
 ## Validation and migration safety
 

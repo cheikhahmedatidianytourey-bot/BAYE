@@ -6,15 +6,17 @@ const conversation = await readFile(new URL('../src/Conversation.jsx', import.me
 const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../src/style.css', import.meta.url), 'utf8');
 
-test('BAYE NOVA renders the redesigned futuristic conversation surface', () => {
-  assert.match(conversation, /conversationWorkspace futureConversation/);
-  assert.match(conversation, /conversationHero futureHero/);
-  assert.match(conversation, /conversationFrame futureFrame/);
-  assert.match(conversation, /futureWelcome/);
-  assert.match(conversation, /futureComposerDock/);
-  assert.match(styles, /BAYE NOVA — refonte premium de l’espace conversationnel/);
-  assert.match(styles, /futureOrb/);
-  assert.match(styles, /novaOrbit/);
+test('BAYE INFINITY renders the rebuilt immersive conversation experience', () => {
+  assert.match(conversation, /conversationWorkspace futureConversation infinityExperience/);
+  assert.match(conversation, /infinityHeader/);
+  assert.match(conversation, /infinityStage/);
+  assert.match(conversation, /infinityWelcome/);
+  assert.match(conversation, /infinityComposer/);
+  assert.match(conversation, /infinityPreferences/);
+  assert.doesNotMatch(conversation, /conversationHero futureHero/);
+  assert.match(styles, /BAYE INFINITY — experience redesign, not a cosmetic reskin/);
+  assert.match(styles, /infinityWelcomeOrb/);
+  assert.match(styles, /infinitySuggestions/);
 });
 
 test('BAYE NOVA keeps Chat and Studio on the same shared conversation component', () => {

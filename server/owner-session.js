@@ -35,12 +35,18 @@ export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-o
     if (!credential || typeof phrase !== 'string') return null;
     const phraseBytes = Buffer.from(phrase, 'utf8');
     if (phraseBytes.length < MIN_PHRASE_BYTES || phraseBytes.length > MAX_PHRASE_BYTES) return null;
-    const supplied = await scrypt(phraseBytes, credential.salt, credential.expected.length, {
-      N: credential.N, r: credential.r, p: credential.p, maxmem: 128 * 1024 * 1024,
-    });
+    let supplied;
+    try {
+      supplied = await scrypt(phraseBytes, credential.salt, credential.expected.length, {
+        N: credential.N, r: credential.r, p: credential.p, maxmem: 128 * 1024 * 1024,
+      });
+    } finally {
+      phraseBytes.fill(0);
+    }
     if (!crypto.timingSafeEqual(supplied, credential.expected)) return null;
 
     pruneExpired();
+    if (sessions.size >= 10000) return null;
     const sessionToken = crypto.randomBytes(32).toString('base64url');
     const sessionKey = crypto.createHash('sha256').update(sessionToken).digest('hex');
     const expiresAt = Date.now() + SESSION_TTL_MS;

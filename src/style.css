@@ -750,3 +750,65 @@ body{
 @media(prefers-reduced-motion:reduce){
   .futureComposer .sendButton[aria-busy="true"]{animation:none}
 }
+
+
+/* BAYE NOVA — correction Android issue 01: no clipped hero actions */
+@media(max-width:740px){
+  .futureHero{
+    position:relative;
+    display:grid;
+    grid-template-columns:64px minmax(0,1fr);
+    grid-template-rows:auto auto;
+    align-items:center;
+    min-height:0;
+    height:auto;
+    padding:18px 14px 14px;
+    gap:12px;
+    overflow:hidden;
+  }
+  .futureOrb{grid-column:1;grid-row:1;width:62px;height:62px;flex-basis:62px}
+  .futureHeroCopy{grid-column:2;grid-row:1;min-width:0}
+  .futureHeaderActions{
+    position:static;
+    grid-column:1/-1;
+    grid-row:2;
+    display:flex;
+    width:100%;
+    min-width:0;
+    flex-direction:row;
+    justify-content:flex-end;
+    align-items:center;
+    padding:0;
+    gap:8px;
+  }
+  .futureHeaderActions .newConversation{
+    position:static;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    max-width:100%;
+    min-width:0;
+    white-space:normal;
+    text-align:center;
+    line-height:1.25;
+    overflow-wrap:anywhere;
+  }
+  .futureHeaderActions .futureActionPrimary{margin-left:auto}
+  .futureHero h1{overflow-wrap:anywhere}
+  .futureHeroCopy>p:not(.eyebrow){color:#c0d2e4}
+  .futureHeroMeta{color:#a9c2d9}
+  .futureTop{color:#c2e7fb}
+  .futureTop small{color:#b2c7db}
+  .futureMessages{min-height:250px;max-height:58vh}
+  .futureMessages:has(.futureWelcome){min-height:390px}
+  .futureMessages:has(.futureMessage){min-height:220px}
+  .futureWelcome>p:not(.futureKicker){color:#b6c9dc}
+  .futureBubble .chatContent{color:#f1f6ff}
+  .futureComposerLabel small{color:#a7bdd3}
+}
+@media(max-width:380px){
+  .futureHero{grid-template-columns:52px minmax(0,1fr);padding:14px 10px 12px;gap:9px}
+  .futureOrb{width:52px;height:52px;flex-basis:52px}
+  .futureHeaderActions .newConversation{font-size:8px;padding:7px 8px}
+  .futureMessages:has(.futureWelcome){min-height:360px}
+}

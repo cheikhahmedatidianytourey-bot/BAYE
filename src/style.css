@@ -648,3 +648,89 @@ body{
   .futureOrb:before,.futureOrb:after,.futureMessage{animation:none}
   .futureSuggestions button,.futureHeaderActions .newConversation{transition:none}
 }
+
+
+/* BAYE INFINITY — finition visuelle, profondeur et confort d’usage */
+.futureHero{
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
+}
+.futureHeroCopy,.futureOrb,.futureHeaderActions{z-index:2}
+.futureOrb{
+  position:relative;
+  transform:translateZ(0);
+  animation:novaCoreBreath 7s ease-in-out infinite;
+}
+.futureOrb:before,.futureOrb:after{pointer-events:none}
+.futureOrb span{animation:novaGoldPulse 5s ease-in-out infinite}
+.futureFrame{position:relative;overflow:hidden}
+.futureTop{position:relative;z-index:3}
+.futureMessages{
+  scroll-behavior:smooth;
+  overscroll-behavior:contain;
+}
+.futureMessage{transition:filter .2s ease}
+.futureMessage:hover{filter:brightness(1.07)}
+.futureBubble{
+  position:relative;
+  overflow:hidden;
+}
+.futureBubble:before{
+  content:"";
+  position:absolute;
+  top:0;
+  left:18px;
+  right:18px;
+  height:1px;
+  pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(151,224,255,.42),rgba(230,196,119,.32),transparent);
+}
+.futureMessage.user .futureBubble:before{
+  background:linear-gradient(90deg,transparent,rgba(174,180,255,.42),transparent);
+}
+.futureComposerDock{
+  position:sticky;
+  bottom:0;
+  z-index:5;
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+.futureComposerDock:before{
+  content:"";
+  display:block;
+  height:1px;
+  margin:-15px -18px 14px;
+  background:linear-gradient(90deg,transparent,rgba(105,201,255,.38),rgba(230,196,119,.42),transparent);
+  pointer-events:none;
+}
+.futureComposer .sendButton{
+  position:relative;
+  overflow:hidden;
+  transition:transform .18s ease,box-shadow .18s ease,filter .18s ease;
+}
+.futureComposer .sendButton:not(:disabled):hover{
+  transform:translateY(-2px);
+  box-shadow:0 8px 24px rgba(205,171,93,.34);
+  filter:brightness(1.06);
+}
+.futureComposer .sendButton:not(:disabled):active{transform:translateY(0) scale(.96)}
+.futureComposer textarea{resize:vertical;max-height:180px}
+.futureConversation button:disabled{cursor:not-allowed}
+@keyframes novaCoreBreath{
+  0%,100%{box-shadow:0 0 0 8px rgba(230,196,119,.035),0 0 42px rgba(64,177,233,.22),inset 0 0 27px rgba(85,190,239,.17)}
+  50%{box-shadow:0 0 0 11px rgba(230,196,119,.055),0 0 54px rgba(64,177,233,.3),inset 0 0 34px rgba(85,190,239,.23)}
+}
+@keyframes novaGoldPulse{
+  0%,100%{text-shadow:0 0 16px rgba(230,196,119,.34)}
+  50%{text-shadow:0 0 27px rgba(230,196,119,.72),0 0 48px rgba(105,201,255,.2)}
+}
+@media(max-width:740px){
+  .futureComposerDock:before{margin:-11px -9px 10px}
+  .futureMessage:hover{filter:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .futureOrb,.futureOrb span{animation:none}
+  .futureMessages{scroll-behavior:auto}
+  .futureMessage,.futureComposer .sendButton{transition:none}
+}

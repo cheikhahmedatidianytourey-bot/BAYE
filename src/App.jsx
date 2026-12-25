@@ -11,7 +11,7 @@ import {buildVideoPrompt} from './media-prompt.js';
 import {describeChatOrigin} from './chat-origin.js';
 import {isImageGenerationReady} from './media-availability.js';
 import {requestChat} from './chat-request.js';
-const API='https://baye-ai-gateway.onrender.com';
+const API=(import.meta.env.VITE_BAYE_API_URL||'https://baye-ai-gateway.onrender.com').replace(/\/+$/,'');
 const kinds=['Texte','Idée de projet','Plan','Code','Message'];
 
 function Status({tone='good',children}){return <span className={'status '+tone}><i/>{children}</span>}

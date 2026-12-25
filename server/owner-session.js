@@ -7,6 +7,13 @@ const SESSION_TTL_MS = 15 * 60 * 1000;
 const MIN_PHRASE_BYTES = 32;
 const MAX_PHRASE_BYTES = 1024;
 
+function parseSessionKey(authorization) {
+  if (typeof authorization !== 'string') return null;
+  const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization);
+  if (!match) return null;
+  return crypto.createHash('sha256').update(match[1]).digest('hex');
+}
+
 function parseCredentialHash(value) {
   if (typeof value !== 'string') return null;
   const parts = value.split('$');
@@ -22,11 +29,11 @@ function parseCredentialHash(value) {
   return { N, r, p, salt: Buffer.from(saltHex, 'hex'), expected: Buffer.from(hashHex, 'hex') };
 }
 
-export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-owner' } = {}) {
+export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-owner', clock = () => Date.now() } = {}) {
   const credential = parseCredentialHash(credentialHash);
   const sessions = new Map();
 
-  function pruneExpired(now = Date.now()) {
+  function pruneExpired(now = clock()) {
     for (const [key, session] of sessions) {
       if (session.expiresAt <= now) sessions.delete(key);
     }
@@ -50,7 +57,7 @@ export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-o
     if (sessions.size >= 10000) return null;
     const sessionToken = crypto.randomBytes(32).toString('base64url');
     const sessionKey = crypto.createHash('sha256').update(sessionToken).digest('hex');
-    const expiresAt = Date.now() + SESSION_TTL_MS;
+    const expiresAt = clock() + SESSION_TTL_MS;
     sessions.set(sessionKey, {
       principal: createVerifiedOwnerPrincipal(ownerId),
       expiresAt,
@@ -59,23 +66,30 @@ export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-o
   }
 
   function resolveSession(authorization) {
-    if (typeof authorization !== 'string') return null;
-    const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization);
-    if (!match) return null;
-    pruneExpired();
-    const sessionKey = crypto.createHash('sha256').update(match[1]).digest('hex');
+    const sessionKey = parseSessionKey(authorization);
+    if (!sessionKey) return null;
+    const currentTime = clock();
+    pruneExpired(currentTime);
     const session = sessions.get(sessionKey);
-    if (!session || session.expiresAt <= Date.now()) {
+    if (!session || session.expiresAt <= currentTime) {
       sessions.delete(sessionKey);
       return null;
     }
     return session.principal;
   }
 
+  function revokeSession(authorization) {
+    const sessionKey = parseSessionKey(authorization);
+    if (!sessionKey) return false;
+    pruneExpired();
+    return sessions.delete(sessionKey);
+  }
+
   return Object.freeze({
     configured: Boolean(credential),
     createSession,
     resolveSession,
+    revokeSession,
   });
 }
 

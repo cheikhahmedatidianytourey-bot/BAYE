@@ -10,17 +10,17 @@ VALUES
    decode('aabbcc', 'hex'), 0, ARRAY['internal']::text[], 'singleDevice', false, 'Test device');
 
 INSERT INTO baye_owner_preauth (token_hash, owner_id, expires_at)
-VALUES (repeat('33', 64), 'owner-security-test', NOW() + INTERVAL '5 minutes');
+VALUES (repeat('3', 64), 'owner-security-test', NOW() + INTERVAL '5 minutes');
 
 INSERT INTO baye_owner_challenges
   (id, owner_id, challenge, purpose, context_hash, expires_at)
 VALUES
   ('00000000-0000-4000-8000-000000000002', 'owner-security-test', 'test-challenge',
-   'authentication', repeat('33', 64), NOW() + INTERVAL '5 minutes');
+   'authentication', repeat('3', 64), NOW() + INTERVAL '5 minutes');
 
 INSERT INTO baye_owner_sessions (token_hash, owner_id, passkey_id, expires_at)
 VALUES (
-  repeat('44', 64), 'owner-security-test', '00000000-0000-4000-8000-000000000001',
+  repeat('4', 64), 'owner-security-test', '00000000-0000-4000-8000-000000000001',
   NOW() + INTERVAL '15 minutes'
 );
 
@@ -50,7 +50,7 @@ BEGIN
   SELECT COUNT(*) INTO authorized_count
     FROM baye_owner_sessions s
     JOIN baye_owner_passkeys p ON p.id = s.passkey_id
-   WHERE s.token_hash = repeat('44', 64)
+   WHERE s.token_hash = repeat('4', 64)
      AND s.revoked_at IS NULL AND s.expires_at > NOW()
      AND p.status = 'active';
   IF authorized_count <> 1 THEN
@@ -64,7 +64,7 @@ BEGIN
   SELECT COUNT(*) INTO authorized_count
     FROM baye_owner_sessions s
     JOIN baye_owner_passkeys p ON p.id = s.passkey_id
-   WHERE s.token_hash = repeat('44', 64)
+   WHERE s.token_hash = repeat('4', 64)
      AND s.revoked_at IS NULL AND s.expires_at > NOW()
      AND p.status = 'active';
   IF authorized_count <> 0 THEN

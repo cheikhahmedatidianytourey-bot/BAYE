@@ -664,12 +664,25 @@ export function createOwnerSecurityStore({
     const session = await resolveSession('Bearer ' + token);
     if (!session) return { status: 'unauthorized' };
     const current = await pool.query(
-      'SELECT passphrase_salt, passphrase_hash FROM baye_owner_security WHERE owner_id = $1',
+      'SELECT passphrase_salt, passphrase_hash, failed_attempts, locked_until ' +
+      'FROM baye_owner_security WHERE owner_id = $1',
       [ownerId],
     );
     const row = current.rows[0];
-    if (!row || !(await verifyCode(currentPassphrase, row.passphrase_salt, row.passphrase_hash))) {
-      return { status: 'invalid-current-code' };
+    if (!row) return { status: 'unauthorized' };
+    if (row.locked_until && new Date(row.locked_until).getTime() > clock()) {
+      return { status: 'locked' };
+    }
+    if (!(await verifyCode(currentPassphrase, row.passphrase_salt, row.passphrase_hash))) {
+      const failure = await pool.query(
+        'UPDATE baye_owner_security SET failed_attempts = failed_attempts + 1, ' +
+        'locked_until = CASE WHEN failed_attempts + 1 >= 5 THEN NOW() + INTERVAL \'15 minutes\' ELSE locked_until END, ' +
+        'updated_at = NOW() WHERE owner_id = $1 RETURNING failed_attempts',
+        [ownerId],
+      );
+      return Number(failure.rows[0]?.failed_attempts || 0) >= 5
+        ? { status: 'locked' }
+        : { status: 'invalid-current-code' };
     }
     const replacement = await hashCode(newPassphrase);
     const client = await pool.connect();

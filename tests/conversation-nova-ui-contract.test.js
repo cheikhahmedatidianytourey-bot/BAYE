@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const conversation = await readFile(new URL('../src/Conversation.jsx', import.meta.url), 'utf8');
+const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const styles = await readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+
+test('BAYE NOVA renders the redesigned futuristic conversation surface', () => {
+  assert.match(conversation, /conversationWorkspace futureConversation/);
+  assert.match(conversation, /conversationHero futureHero/);
+  assert.match(conversation, /conversationFrame futureFrame/);
+  assert.match(conversation, /futureWelcome/);
+  assert.match(conversation, /futureComposerDock/);
+  assert.match(styles, /BAYE NOVA — refonte premium de l’espace conversationnel/);
+  assert.match(styles, /futureOrb/);
+  assert.match(styles, /novaOrbit/);
+});
+
+test('BAYE NOVA keeps Chat and Studio on the same shared conversation component', () => {
+  assert.match(app, /tab==='Studio'\|\|tab==='Chat'\?null/);
+  assert.match(app, /<Conversation api=\{API\} kind=\{kind\} onKindChange=\{setKind\}/);
+  assert.match(conversation, /requestChat\(api,next,\{kind\}\)/);
+});
+
+test('BAYE NOVA preserves media, voice and mode integrations', () => {
+  assert.match(conversation, /prepareChatMediaFile/);
+  assert.match(conversation, /startVoice\(\)/);
+  assert.match(conversation, /bayeConversationMode/);
+  assert.match(conversation, /onOpenModule\?\./);
+});
+
+test('starting a new discussion asks before clearing the active in-memory thread', () => {
+  assert.match(conversation, /window\.confirm\('Commencer une nouvelle discussion \? Exporte d’abord cette discussion pour en garder une copie\.'/);
+});
+
+test('BAYE NOVA adapts to mobile viewports and reduced-motion preferences', () => {
+  assert.match(styles, /@media\(max-width:740px\)/);
+  assert.match(styles, /@media\(max-width:380px\)/);
+  assert.match(styles, /@media\(prefers-reduced-motion:reduce\)/);
+});

@@ -51,3 +51,13 @@ test('sending the first message with empty history cannot enter a non-terminatin
   while (history.length > 0 && history[0]?.role !== 'user') history = history.slice(1);
   assert.deepEqual(history, []);
 });
+
+test('send preparation failures are covered by the same finally that releases the send lock', () => {
+  const sendStart = conversation.indexOf('async function send()');
+  const sendEnd = conversation.indexOf('\n  async function pickMedia', sendStart);
+  const send = conversation.slice(sendStart, sendEnd);
+  assert.ok(send.indexOf('setBusy(true)') < send.indexOf('try{'));
+  assert.ok(send.indexOf('try{') < send.indexOf('recognitionRef.current?.stop?.()'));
+  assert.match(send, /finally\{sendingRef\.current=false;setBusy\(false\);\}/);
+  assert.match(send, /catch\(err\)\{[\s\S]*setDraft\(content\);[\s\S]*setAttachments\(selectedAttachments\)/);
+});

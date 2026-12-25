@@ -39,19 +39,25 @@ export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-o
     }
   }
 
-  async function createSession(phrase) {
-    if (!credential || typeof phrase !== 'string') return null;
+  async function verifyPhrase(phrase) {
+    if (!credential || typeof phrase !== 'string') return false;
     const phraseBytes = Buffer.from(phrase, 'utf8');
-    if (phraseBytes.length < MIN_PHRASE_BYTES || phraseBytes.length > MAX_PHRASE_BYTES) return null;
-    let supplied;
+    if (phraseBytes.length < MIN_PHRASE_BYTES || phraseBytes.length > MAX_PHRASE_BYTES) {
+      phraseBytes.fill(0);
+      return false;
+    }
     try {
-      supplied = await scrypt(phraseBytes, credential.salt, credential.expected.length, {
+      const supplied = await scrypt(phraseBytes, credential.salt, credential.expected.length, {
         N: credential.N, r: credential.r, p: credential.p, maxmem: 128 * 1024 * 1024,
       });
+      return crypto.timingSafeEqual(supplied, credential.expected);
     } finally {
       phraseBytes.fill(0);
     }
-    if (!crypto.timingSafeEqual(supplied, credential.expected)) return null;
+  }
+
+  async function createSession(phrase) {
+    if (!(await verifyPhrase(phrase))) return null;
 
     pruneExpired();
     if (sessions.size >= 10000) return null;
@@ -88,6 +94,7 @@ export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-o
   return Object.freeze({
     configured: Boolean(credential),
     createSession,
+    verifyPhrase,
     resolveSession,
     revokeSession,
   });

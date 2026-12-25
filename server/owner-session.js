@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import { createVerifiedOwnerPrincipal } from './owner-access.js';
 
 const scrypt = promisify(crypto.scrypt);
 const SESSION_TTL_MS = 15 * 60 * 1000;
@@ -51,7 +52,7 @@ export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-o
     const sessionKey = crypto.createHash('sha256').update(sessionToken).digest('hex');
     const expiresAt = Date.now() + SESSION_TTL_MS;
     sessions.set(sessionKey, {
-      principal: Object.freeze({ id: ownerId, role: 'owner' }),
+      principal: createVerifiedOwnerPrincipal(ownerId),
       expiresAt,
     });
     return { sessionToken, expiresInSeconds: SESSION_TTL_MS / 1000, expiresAt };

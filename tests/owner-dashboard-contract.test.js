@@ -7,6 +7,11 @@ const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
 const navigation = await readFile(new URL('../src/navigation.js', import.meta.url), 'utf8');
 
 test('OWNER dashboard uses server-authenticated endpoints', () => {
+  assert.match(dashboard, /\/api\/owner\/login\/code/);
+  assert.match(dashboard, /\/api\/owner\/login\/options/);
+  assert.match(dashboard, /\/api\/owner\/login\/verify/);
+  assert.match(dashboard, /\/api\/owner\/enroll\/options/);
+  assert.match(dashboard, /\/api\/owner\/enroll\/verify/);
   assert.match(dashboard, /\/api\/owner\/session/);
   assert.match(dashboard, /\/api\/owner\/access/);
   assert.match(dashboard, /\/api\/owner\/admins/);
@@ -17,13 +22,19 @@ test('OWNER dashboard uses server-authenticated endpoints', () => {
 test('OWNER credential is not persisted in browser storage', () => {
   assert.doesNotMatch(dashboard, /localStorage|sessionStorage/);
   assert.match(dashboard, /useState\(''\)/);
-  assert.match(dashboard, /Phrase secrète du propriétaire/);
-  assert.match(dashboard, /setPhrase\(''\)/);
+  assert.match(dashboard, /Code secret personnel/);
+  assert.match(dashboard, /setCode\(''\)/);
+  assert.match(dashboard, /startAuthentication/);
+  assert.match(dashboard, /startRegistration/);
+  assert.match(dashboard, /browserSupportsWebAuthn/);
   assert.match(dashboard, /Fermer la session/);
+  assert.doesNotMatch(dashboard, /app\.post\(['"]\/api\/owner\/session/);
 });
 
 test('dashboard does not expose unsupported management actions as active', () => {
   assert.match(dashboard, /Journal d’audit/);
+  assert.match(dashboard, /Appareils et code personnel/);
+  assert.match(dashboard, /Changer mon code et fermer les sessions/);
   assert.match(dashboard, /Aucune action exposée ici/);
   assert.match(dashboard, /En attente des routes sécurisées/);
 });

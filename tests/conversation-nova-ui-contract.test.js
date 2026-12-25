@@ -43,7 +43,7 @@ test('conversation controls cannot mutate pending media or draft during submissi
   assert.match(conversation, /<BayePlusMenu disabled=\{busy\}/);
   assert.match(conversation, /<textarea disabled=\{busy\} value=\{draft\}/);
   assert.match(conversation, /className=\{'voiceButton '[\s\S]*disabled=\{busy\}/);
-  assert.match(conversation, /aria-label="Retirer le média" disabled=\{busy\}/);
+  assert.match(conversation, /disabled=\{busy\} aria-label="Retirer le média"/);
   assert.match(conversation, /aria-busy=\{busy\}/);
 });
 

@@ -218,3 +218,13 @@ body{
 .globalHandoff>p{margin:0;color:#aabbd3;font-size:10px;line-height:1.6}
 .globalHandoff>button{justify-self:start;border:1px solid #c5a65c;border-radius:8px;padding:9px 12px;background:linear-gradient(130deg,#e2c575,#b28a42);color:#111b2c;font-size:10px;font-weight:800}
 .globalHandoff>button:hover{filter:brightness(1.08)}
+
+
+/* BAYE CONVERSATION INFINITY — unified mode controls */
+.conversationSettings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;gap:9px 12px;padding:12px 16px;border-top:1px solid #203945;background:linear-gradient(90deg,#0c1a27,#101827)}
+.conversationSettings label{color:#9bb7c3;font-size:10px;letter-spacing:.35px}
+.conversationSettings select{min-width:0;width:100%;border:1px solid #315465;border-radius:10px;background:#0c1b28;color:#d8f5fb;padding:9px 10px;font-size:11px;outline:none}
+.conversationSettings select:focus{border-color:#65d5e9;box-shadow:0 0 0 2px #65d5e922}
+.conversationHero{background:radial-gradient(ellipse at 18% 50%,#176a8299,transparent 46%),radial-gradient(ellipse at 88% 10%,#46316b66,transparent 42%),linear-gradient(115deg,#071522,#0d1c2d 58%,#19152d)}
+.conversationHero h1 em{background:linear-gradient(90deg,#8ce9fa,#d7b6ff);background-clip:text;-webkit-background-clip:text;color:transparent}
+@media(max-width:700px){.conversationSettings{grid-template-columns:1fr 1fr}.conversationHero{gap:14px;padding:18px;min-height:170px}.conversationOrb{flex-basis:76px;width:76px;height:76px}.conversationOrb span{font-size:32px}}

@@ -448,7 +448,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     if(checked.hasAttachments&&!visionStatus.configured){
       return res.status(503).json({
         code:'VISION_NOT_CONFIGURED',
-        error:'La réception des images nécessite un modèle visuel explicitement configuré. Aucun média n’a été transmis à un fournisseur.'
+        error:'Le module Vision n’est pas encore activé dans BAYE. Aucun média n’a été transmis au moteur BAYE.'
       });
     }
 

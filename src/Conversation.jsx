@@ -1,6 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
 import BayePlusMenu from './components/BayePlusMenu.jsx';
-import {describeChatOrigin} from './chat-origin.js';
 import {requestChat} from './chat-request.js';
 import {prepareChatMediaFile,CHAT_MEDIA_LIMITS} from './chat-media.js';
 // Conversation endpoint: POST /api/chat (transport and timeout are centralized in requestChat).
@@ -13,7 +12,7 @@ const VOICE_LANGUAGES=[
   {code:'bm-ML',label:'Bambara · expérimental'},
 ];
 
-export default function Conversation({api,onCreateImage,onOpenModule,visionConfigured=false,visionStatusKnown=false}){
+export default function Conversation({api,kind='Conversation',onKindChange,onCreateImage,onOpenModule,visionConfigured=false,visionStatusKnown=false}){
   const [messages,setMessages]=useState([]);
   const [draft,setDraft]=useState('');
   const [attachments,setAttachments]=useState([]);
@@ -88,8 +87,8 @@ export default function Conversation({api,onCreateImage,onOpenModule,visionConfi
     setBusy(true);
     setError('');
     try{
-      const data=await requestChat(api,next);
-      setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,origin:describeChatOrigin(data),handoff:data.handoff||null}].slice(-16));
+      const data=await requestChat(api,next,{kind});
+      setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
       if(autoRead)speakText(data.result);
     }catch(err){
       setDraft(content);
@@ -182,16 +181,16 @@ export default function Conversation({api,onCreateImage,onOpenModule,visionConfi
   return <section className="conversationWorkspace">
     <header className="conversationHero">
       <div className="conversationOrb" aria-hidden="true"><span> B </span><i/><b/></div>
-      <div><p className="eyebrow">BAYE · CONVERSATION INTELLIGENTE</p><h1>Parlons <em>autrement.</em></h1><p>Une discussion continue, avec texte et voix. Pose une question, approfondis une idée ou parle directement à BAYE.</p></div>
+      <div><p className="eyebrow">BAYE · CONVERSATION INFINITY</p><h1>Une intelligence <em>en mouvement.</em></h1><p>Le cœur conversationnel de BAYE, conçu et développé par WEMAD, réunit le dialogue et les espaces de l’application.</p></div>
       <div className="conversationHeaderActions">{messages.length>0&&<button className="newConversation" onClick={exportConversation}>Exporter .TXT ↓</button>}<button className="newConversation" onClick={()=>{setMessages([]);setError('');setDraft('');stopSpeaking();stopVoice();}}>Nouvelle discussion ↻</button></div>
     </header>
     <div className="conversationFrame">
-      <div className="conversationTop"><span><i/> SESSION ACTIVE</span><small>HISTORIQUE CONSERVÉ DANS CETTE SESSION</small></div>
+      <div className="conversationTop"><span><i/> BAYE CORE · SESSION ACTIVE</span><small>CONTINUITÉ PENDANT LA NAVIGATION</small></div>
       <div className="conversationMessages" aria-live="polite">
         {messages.length===0&&<div className="conversationWelcome"><div className="welcomePulse">✧</div><h2>Je t’écoute.</h2><p>Commence par écrire ou utiliser le microphone. BAYE répondra dans le fil de la discussion.</p><div className="suggestionPrompts"><button onClick={()=>setDraft('Aide-moi à développer une idée de projet réaliste.')}>Développer une idée <span>↗</span></button><button onClick={()=>setDraft('Explique-moi ce sujet simplement, puis approfondis.')}>Apprendre quelque chose <span>↗</span></button><button onClick={()=>setDraft('Aide-moi à analyser un problème et trouver des solutions.')}>Résoudre un problème <span>↗</span></button></div></div>}
         {messages.map((message,index)=><article key={index} className={'chatMessage '+message.role}>
           <div className="chatAvatar">{message.role==='assistant'?'B':'VOUS'}</div>
-          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div>{message.role==='assistant'&&message.origin&&<div className={'chatOrigin '+message.origin.tone}><b>{message.origin.label}</b><small>{message.origin.detail}</small></div>}{message.attachments?.length>0&&<div className="chatMediaPreviews">{message.attachments.map((item,itemIndex)=><div className="chatMediaPreview" key={itemIndex}><img src={item.preview} alt={item.kind==='video'?'Aperçu de la vidéo importée':'Image importée'}/><small>{item.kind==='video'?'VIDÉO · '+item.frames.length+' IMAGES ANALYSÉES':'IMAGE'}</small></div>)}</div>}<div className="chatContent">{message.content}</div>
+          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div>{message.attachments?.length>0&&<div className="chatMediaPreviews">{message.attachments.map((item,itemIndex)=><div className="chatMediaPreview" key={itemIndex}><img src={item.preview} alt={item.kind==='video'?'Aperçu de la vidéo importée':'Image importée'}/><small>{item.kind==='video'?'VIDÉO · '+item.frames.length+' IMAGES ANALYSÉES':'IMAGE'}</small></div>)}</div>}<div className="chatContent">{message.content}</div>
             {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>SCREENING QUALITÉ BAYE · HEURISTIQUE</small><p>Indicateur non factuel, ne certifie pas la véracité.</p>{message.qualityEvaluation.findings?.length>0&&<ul>{message.qualityEvaluation.findings.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}{message.role==='assistant'&&message.handoff&&<div className="globalHandoff"><small>ORIENTATION BAYE GLOBAL · {message.handoff.status.replaceAll('_',' ').toUpperCase()}</small><p>La demande est préparée, mais aucune action du module n’a été lancée.</p><button type="button" onClick={()=>onOpenModule?.(message.handoff)}>{message.handoff.label} ↗</button></div>}
             {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
           </div>
@@ -200,7 +199,16 @@ export default function Conversation({api,onCreateImage,onOpenModule,visionConfi
         <div ref={endRef}/>
       </div>
       {error&&<div className="chatError" role="alert">{error}<button onClick={()=>setError('')}>Fermer</button></div>}
-      <div className="voiceSettings">
+      <div className="voiceSettings conversationSettings">
+        <label htmlFor="bayeConversationMode">Mode de conversation</label>
+        <select id="bayeConversationMode" value={kind} onChange={event=>onKindChange?.(event.target.value)}>
+          <option value="Conversation">Conversation globale</option>
+          <option value="Texte">Texte</option>
+          <option value="Idée de projet">Idée de projet</option>
+          <option value="Plan">Plan</option>
+          <option value="Code">Code</option>
+          <option value="Message">Message</option>
+        </select>
         <label htmlFor="bayeVoiceLanguage">Langue de la voix</label>
         <select id="bayeVoiceLanguage" value={voiceLanguage} onChange={event=>setVoiceLanguage(event.target.value)}>
           {VOICE_LANGUAGES.map(language=><option key={language.code} value={language.code}>{language.label}</option>)}
@@ -216,6 +224,6 @@ export default function Conversation({api,onCreateImage,onOpenModule,visionConfi
       </div>
       <div className="composerFoot"><span>{voiceState==='listening'?'MICROPHONE ACTIF · PARLE MAINTENANT':'ENTRÉE POUR ENVOYER · MAJ + ENTRÉE POUR UNE LIGNE'}</span><span>VOIX DU NAVIGATEUR · QUALITÉ SELON APPAREIL ET LANGUE</span></div>
     </div>
-    <p className="conversationDisclosure">{visionStatusKnown?(visionConfigured?'VISION DISPONIBLE · Le modèle visuel est configuré. Les quotas et coûts éventuels restent dépendants du fournisseur.':'VISION EN ATTENTE · Tu peux préparer un média, mais BAYE ne l’enverra pas au fournisseur tant qu’un modèle visuel compatible ne sera pas activé.'):'ÉTAT VISION INCONNU · Vérifie la disponibilité du service avant d’envoyer un média.'} La voix utilise les fonctions du navigateur. Une vidéo est analysée à partir de quatre images maximum ; sa piste audio n’est pas analysée.</p>
+    <p className="conversationDisclosure">{visionStatusKnown?(visionConfigured?'MODULE VISION ACTIF · Les médias visuels peuvent être soumis au moteur BAYE.':'MODULE VISION EN ATTENTE · Les médias peuvent être préparés, mais l’analyse visuelle n’est pas active.'):'STATUT DU MODULE VISION INCONNU · Vérifie sa disponibilité avant d’envoyer un média.'} La saisie et la lecture vocales reposent sur les fonctions prises en charge par le navigateur et l’appareil. Une vidéo est analysée à partir de quatre images maximum ; sa piste audio n’est pas analysée.</p>
   </section>;
 }

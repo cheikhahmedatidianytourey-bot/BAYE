@@ -65,5 +65,6 @@ test('provider outage fallback is explicit and does not fabricate task completio
   assert.equal(result.fallback, true);
   assert.equal(result.errorCode, 'AI_PROVIDER_RATE_LIMITED');
   assert.equal(result.generated, false);
-  assert.match(result.result, /Je n’ai pas simulé de réponse/);
+  assert.match(result.result, /je préfère ne pas inventer/);
+  assert.doesNotMatch(result.result, /service externe|fournisseur externe|moteur génératif/iu);
 });

@@ -11,7 +11,7 @@ test('Studio instructions demand evidence and distinguish capability from aspira
 });
 test('Studio context cannot claim external execution or live inspection',()=>{
   const prompt=buildStudioInstruction({kind:'Code'});
-  assert.match(prompt,/No browsing, code execution, external actions/);
+  assert.match(prompt,/Module execution, live retrieval, code execution and consequential external actions are available only when the corresponding BAYE capability is explicitly integrated, active and invoked/);
   assert.match(prompt,/ne prétends pas exécuter/i);
 });
 test('Studio safely bounds request type in context',()=>{

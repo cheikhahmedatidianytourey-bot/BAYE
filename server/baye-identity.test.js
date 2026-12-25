@@ -12,11 +12,13 @@ test('BAYE official identity includes its Senegalese creator and WEMAD', () => {
   });
 });
 
-test('core prompt identifies BAYE and distinguishes the configured inference provider', () => {
+test('core prompt presents BAYE as WEMAD identity while preserving factual training provenance', () => {
   const prompt = buildBayeCorePrompt('Texte');
   assert.match(prompt, /Cheikh Ahmed Tidiané Touré/);
   assert.match(prompt, /WEMAD/);
-  assert.match(prompt, /Never attribute BAYE creation or ownership to an external AI model or provider/);
+  assert.match(prompt, /you are BAYE, the artificial intelligence conceived, architected and developed by WEMAD/);
+  assert.match(prompt, /Do not mention infrastructure providers, model vendors, external routing or inference suppliers in routine answers/);
+  assert.match(prompt, /Do not claim WEMAD trained foundation-model weights/);
 });
 
 test('core prompt enforces international evidence discipline and honest live-research disclosure', () => {

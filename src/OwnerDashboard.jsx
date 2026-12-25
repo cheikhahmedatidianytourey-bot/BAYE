@@ -29,6 +29,7 @@ async function api(path, token, options = {}) {
 
 export default function OwnerDashboard() {
   const [token, setToken] = useState('');
+  const [phrase, setPhrase] = useState('');
   const [owner, setOwner] = useState(null);
   const [admins, setAdmins] = useState([]);
   const [audit, setAudit] = useState({ items: [], page: 1, pageSize: 25, total: 0 });
@@ -40,17 +41,29 @@ export default function OwnerDashboard() {
 
   async function connect(event) {
     event.preventDefault();
-    if (!token.trim() || loading) return;
+    if (!phrase || loading) return;
     setLoading(true); setError(''); setNotice('');
     try {
-      const access = await api('/api/owner/access', token.trim());
-      const registry = await api('/api/owner/admins', token.trim());
-      const auditLog = await api('/api/owner/audit?page=1&pageSize=25', token.trim());
+      const response = await fetch(API + '/api/owner/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phrase }),
+        cache: 'no-store',
+      });
+      const authentication = await response.json().catch(() => ({}));
+      setPhrase('');
+      if (!response.ok) throw new Error(authentication.error || 'Authentification impossible.');
+      if (typeof authentication.sessionToken !== 'string') throw new Error('Session OWNER non reçue.');
+      const sessionToken = authentication.sessionToken;
+      const access = await api('/api/owner/access', sessionToken);
+      const registry = await api('/api/owner/admins', sessionToken);
+      const auditLog = await api('/api/owner/audit?page=1&pageSize=25', sessionToken);
+      setToken(sessionToken);
       setOwner(access); setAdmins(registry.admins || []); setAudit(auditLog);
     } catch (err) {
-      setOwner(null); setAdmins([]);
+      setToken(''); setOwner(null); setAdmins([]);
       setError(err.message || 'Authentification impossible.');
-    } finally { setLoading(false); }
+    } finally { setPhrase(''); setLoading(false); }
   }
 
   function disconnect() {
@@ -125,12 +138,12 @@ export default function OwnerDashboard() {
     {!owner ? <form className="panel ownerLogin" onSubmit={connect}>
       <p className="eyebrow">AUTHENTIFICATION PROPRIÉTAIRE</p>
       <h2>Accès sécurisé</h2>
-      <p>Utilisez le jeton OWNER configuré côté serveur. Il reste uniquement en mémoire pendant cette session et n’est pas enregistré dans le navigateur.</p>
-      <label htmlFor="owner-token">Jeton OWNER</label>
-      <input id="owner-token" type="password" autoComplete="off" value={token}
-        onChange={event => setToken(event.target.value)} placeholder="Coller le jeton propriétaire" required />
-      <button className="primary wide" type="submit" disabled={loading || !token.trim()}>{loading ? 'Vérification…' : 'Authentifier le propriétaire ↗'}</button>
-      <small className="ownerHint">Le serveur doit disposer de BAYE_OWNER_TOKEN_SHA256 et de DATABASE_URL. Aucun secret ne doit être placé dans le code frontend.</small>
+      <p>Entre ta phrase secrète personnelle. Elle est vérifiée par le serveur et n’est pas conservée dans le navigateur.</p>
+      <label htmlFor="owner-phrase">Phrase secrète du propriétaire</label>
+      <input id="owner-phrase" type="password" autoComplete="current-password" value={phrase}
+        onChange={event => setPhrase(event.target.value)} placeholder="Saisir ta phrase secrète" minLength={32} maxLength={1024} required />
+      <button className="primary wide" type="submit" disabled={loading || phrase.length < 32}>{loading ? 'Vérification…' : 'Authentifier le propriétaire ↗'}</button>
+      <small className="ownerHint">Session temporaire de 15 minutes. Le serveur doit disposer de BAYE_OWNER_PASSPHRASE_SCRYPT et de DATABASE_URL. Ne place jamais ta phrase secrète dans le code frontend.</small>
     </form> : <>
       <div className="ownerToolbar">
         <div><span className="ownerOnline"/> <b>Session OWNER authentifiée</b><small>{owner.principal?.id || 'Propriétaire'}</small></div>

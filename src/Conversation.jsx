@@ -178,6 +178,18 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     speakText(value,index);
   }
 
+  function startNewConversation(){
+    if(busy||sendingRef.current)return;
+    const hasContent=messages.length>0||Boolean(draft.trim())||attachments.length>0;
+    if(hasContent&&!window.confirm('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés. Exporte d’abord les messages si tu souhaites les conserver.'))return;
+    setMessages([]);
+    setDraft('');
+    setAttachments([]);
+    setError('');
+    stopSpeaking();
+    stopVoice();
+  }
+
   return <section className="conversationWorkspace futureConversation">
     <div className="futureAmbient" aria-hidden="true"/>
     <header className="conversationHero futureHero">
@@ -190,7 +202,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       </div>
       <div className="conversationHeaderActions futureHeaderActions">
         {messages.length>0&&<button type="button" className="newConversation futureActionSecondary" onClick={exportConversation}>Exporter la discussion <span>↓</span></button>}
-        <button type="button" className="newConversation futureActionPrimary" onClick={()=>{if(messages.length>0&&!window.confirm('Commencer une nouvelle discussion ? Exporte d’abord cette discussion pour en garder une copie.'))return;setMessages([]);setError('');setDraft('');stopSpeaking();stopVoice();}}>Nouvelle discussion <span>↗</span></button>
+        <button type="button" className="newConversation futureActionPrimary" onClick={startNewConversation} disabled={busy} aria-label="Commencer une nouvelle discussion" title={busy?'Attends la fin de la réponse en cours':'Commencer une nouvelle discussion'}>Nouvelle discussion <span>↗</span></button>
       </div>
     </header>
 

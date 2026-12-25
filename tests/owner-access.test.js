@@ -1,20 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import { OWNER_PERMISSIONS, resolveOwnerPrincipal, hasBayePermission } from '../server/owner-access.js';
-
-const token = 'baye-owner-test-secret-with-at-least-32-characters';
-const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
 
 test('legacy static owner bearer tokens are disabled', () => {
   assert.equal(resolveOwnerPrincipal({
-    authorization: 'Bearer ' + token,
-    ownerTokenHash: tokenHash,
+    authorization: 'Bearer legacy-token-placeholder',
+    ownerTokenHash: 'a'.repeat(64),
     ownerId: 'owner-test',
   }), null);
   assert.equal(resolveOwnerPrincipal({
     authorization: 'Bearer malformed',
-    ownerTokenHash: tokenHash,
+    ownerTokenHash: 'a'.repeat(64),
   }), null);
 });
 

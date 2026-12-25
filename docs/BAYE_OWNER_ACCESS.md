@@ -54,7 +54,18 @@ Le serveur a besoin de l’ancien vérificateur `BAYE_OWNER_PASSPHRASE_SCRYPT` u
 - Les échecs répétés du code déclenchent un verrouillage temporaire enregistré dans PostgreSQL.
 - Le mécanisme historique de session par phrase seule est désactivé et n’est plus exposé par l’API.
 
-## 5. Appareils, code et révocation
+## 5. Purge des données temporaires
+
+Le magasin OWNER exécute une purge opportuniste et bornée, sans service cron ni service Render supplémentaire :
+- au maximum une exécution par minute et par instance, déclenchée par la consultation de l’état OWNER, une tentative de connexion ou la création d’un défi ;
+- au maximum 250 pré-authentifications et 250 défis supprimés par passage ;
+- les éléments expirés sont supprimés ; les éléments consommés sont conservés 24 heures, puis supprimés ;
+- si la purge échoue, elle ne bloque pas l’authentification ; un passage ultérieur réessaie ;
+- les sessions OWNER (jetons uniquement hachés) ne sont pas purgées automatiquement par cette règle. Leur durée de conservation devra faire l’objet d’une décision distincte.
+
+La purge ne supprime jamais les clés de passkey actives, les comptes OWNER ni les événements d’audit.
+
+## 6. Appareils, code et révocation
 
 Depuis le tableau OWNER :
 - Enregistrer un deuxième appareil de secours avant de révoquer le téléphone principal.
@@ -65,7 +76,7 @@ Depuis le tableau OWNER :
 
 La récupération après perte de tous les appareils n’est pas un contournement automatique. Aucun mécanisme « code seul » ne doit rétablir l’accès. Une récupération distincte nécessitera une procédure d’identité/propriété vérifiable et auditée.
 
-## 6. Données conservées et garanties
+## 7. Données conservées et garanties
 
 PostgreSQL conserve uniquement :
 - le sel et le dérivé scrypt du code secret ;

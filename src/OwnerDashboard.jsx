@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from '@simplewebauthn/browser';
 
-const API = 'https://baye-ai-gateway.onrender.com';
+const API = (import.meta.env.VITE_BAYE_API_URL || 'https://baye-ai-gateway.onrender.com').replace(/\/+$/, '');
 const PERMISSIONS = [
   ['billing:read', 'Consulter la facturation'],
   ['billing:manage', 'Gérer la facturation'],

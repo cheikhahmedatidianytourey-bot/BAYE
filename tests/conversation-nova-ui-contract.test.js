@@ -44,3 +44,10 @@ test('BAYE NOVA adapts to mobile viewports and reduced-motion preferences', () =
   assert.match(styles, /@media\(max-width:380px\)/);
   assert.match(styles, /@media\(prefers-reduced-motion:reduce\)/);
 });
+
+test('sending the first message with empty history cannot enter a non-terminating trim loop', () => {
+  assert.match(conversation, /while\(history\.length>0&&history\[0\]\?\.role!==['"]user['"]\)history=history\.slice\(1\)/);
+  let history = [];
+  while (history.length > 0 && history[0]?.role !== 'user') history = history.slice(1);
+  assert.deepEqual(history, []);
+});

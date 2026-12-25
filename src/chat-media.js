@@ -8,7 +8,28 @@ export const CHAT_MEDIA_LIMITS = Object.freeze({
   maxFrameDataUrlChars: 1_200_000
 });
 
-function createCanvasFrame(source, width, height) {
+async function canvasToDataUrl(canvas, quality) {
+  const blob = await new Promise((resolve, reject) => {
+    if (typeof canvas.toBlob !== 'function') {
+      reject(new Error('La compression asynchrone n’est pas disponible dans ce navigateur.'));
+      return;
+    }
+    canvas.toBlob((value) => {
+      if (value) resolve(value);
+      else reject(new Error('Impossible de compresser cette image.'));
+    }, 'image/jpeg', quality);
+  });
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  if (typeof btoa !== 'function') throw new Error('Encodage image indisponible dans ce navigateur.');
+  return 'data:image/jpeg;base64,' + btoa(binary);
+}
+
+async function createCanvasFrame(source, width, height) {
   const scale = Math.min(1, CHAT_MEDIA_LIMITS.frameEdgePixels / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
@@ -17,7 +38,7 @@ function createCanvasFrame(source, width, height) {
   if (!context) throw new Error('Le navigateur ne permet pas de préparer cette image.');
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
   for (const quality of [0.76, 0.62, 0.48]) {
-    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    const dataUrl = await canvasToDataUrl(canvas, quality);
     if (dataUrl.length <= CHAT_MEDIA_LIMITS.maxFrameDataUrlChars) return dataUrl;
   }
   throw new Error('Cette image reste trop volumineuse après compression.');
@@ -45,7 +66,7 @@ async function prepareImage(file) {
   if (typeof createImageBitmap !== 'function') throw new Error('Ce navigateur ne prend pas en charge la préparation locale des images.');
   const bitmap = await createImageBitmap(file);
   try {
-    const frame = createCanvasFrame(bitmap, bitmap.width, bitmap.height);
+    const frame = await createCanvasFrame(bitmap, bitmap.width, bitmap.height);
     return { name: file.name || 'image', kind: 'image', preview: frame, frames: [frame] };
   } finally {
     bitmap.close?.();
@@ -81,7 +102,7 @@ async function prepareVideo(file) {
     const frames = [];
     for (const time of [...new Set(times)]) {
       await seekVideo(video, time);
-      frames.push(createCanvasFrame(video, video.videoWidth, video.videoHeight));
+      frames.push(await createCanvasFrame(video, video.videoWidth, video.videoHeight));
     }
     if (!frames.length) throw new Error('Aucune image exploitable n’a pu être extraite de la vidéo.');
     return { name: file.name || 'video', kind: 'video', preview: frames[0], frames };

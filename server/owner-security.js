@@ -126,7 +126,7 @@ export function createOwnerSecurityStore({
       const preauth = await pool.query(
         'WITH stale AS (SELECT token_hash FROM baye_owner_preauth ' +
         'WHERE owner_id = $1 AND (expires_at <= NOW() OR ' +
-        '(consumed_at IS NOT NULL AND consumed_at <= NOW() - INTERVAL \\'1 day\\')) ' +
+        '(consumed_at IS NOT NULL AND consumed_at <= NOW() - INTERVAL \'1 day\')) ' +
         'ORDER BY expires_at ASC LIMIT $2) ' +
         'DELETE FROM baye_owner_preauth target USING stale ' +
         'WHERE target.token_hash = stale.token_hash RETURNING target.token_hash',
@@ -135,7 +135,7 @@ export function createOwnerSecurityStore({
       const challenges = await pool.query(
         'WITH stale AS (SELECT id FROM baye_owner_challenges ' +
         'WHERE owner_id = $1 AND (expires_at <= NOW() OR ' +
-        '(consumed_at IS NOT NULL AND consumed_at <= NOW() - INTERVAL \\'1 day\\')) ' +
+        '(consumed_at IS NOT NULL AND consumed_at <= NOW() - INTERVAL \'1 day\')) ' +
         'ORDER BY expires_at ASC LIMIT $2) ' +
         'DELETE FROM baye_owner_challenges target USING stale ' +
         'WHERE target.id = stale.id RETURNING target.id',

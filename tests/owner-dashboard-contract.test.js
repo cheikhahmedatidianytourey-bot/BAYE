@@ -7,7 +7,7 @@ const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
 const navigation = await readFile(new URL('../src/navigation.js', import.meta.url), 'utf8');
 
 test('OWNER dashboard uses server-authenticated endpoints', () => {
-  assert.match(dashboard, /\/api\/owner\/access/);
+  assert.match(dashboard, /\/api\/owner\/session/);\n  assert.match(dashboard, /\/api\/owner\/access/);
   assert.match(dashboard, /\/api\/owner\/admins/);
   assert.match(dashboard, /method:\s*'POST'/);
   assert.match(dashboard, /method:\s*'DELETE'/);
@@ -15,7 +15,7 @@ test('OWNER dashboard uses server-authenticated endpoints', () => {
 
 test('OWNER credential is not persisted in browser storage', () => {
   assert.doesNotMatch(dashboard, /localStorage|sessionStorage/);
-  assert.match(dashboard, /useState\(''\)/);
+  assert.match(dashboard, /useState\(''\)/);\n  assert.match(dashboard, /Phrase secrète du propriétaire/);\n  assert.match(dashboard, /setPhrase\(''\)/);
   assert.match(dashboard, /Fermer la session/);
 });
 

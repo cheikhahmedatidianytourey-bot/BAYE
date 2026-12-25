@@ -87,3 +87,14 @@ PostgreSQL conserve uniquement :
 Aucune empreinte, image biométrique, gabarit biométrique ou code PIN n’est stocké par BAYE.
 
 Cette conception apporte une authentification forte et des contrôles vérifiables, mais aucune application ne peut garantir une « sécurité absolue ». La fermeture complète exige aussi les tests réels sur le Samsung cible, la validation du domaine de production, l’application contrôlée de la migration et l’exercice de la procédure de secours.
+
+## 8. Tests cryptographiques WebAuthn isolés
+
+Le fichier `tests/owner-security.webauthn-crypto.test.js` complète le test d’intégration PostgreSQL avec un authentificateur logiciel de test :
+- une paire de clés ECDSA P-256 est générée localement pour le test ;
+- l’enrôlement construit une attestation WebAuthn `none` et une clé publique COSE ;
+- les assertions d’authentification sont signées avec la vraie clé privée de test ;
+- le magasin utilise les fonctions réelles de `@simplewebauthn/server` (aucun adaptateur WebAuthn simulé) ;
+- le test vérifie le rejet d’un défi incorrect, d’une signature altérée, d’une origine non autorisée et d’un compteur rejoué, puis la création d’une session après une assertion valide.
+
+Ce test valide l’intégration cryptographique du vérificateur serveur avec des clés générées pour le test. Il ne simule pas le capteur biométrique Samsung, ne vérifie pas Android BiometricPrompt/passkey sur le téléphone physique et ne remplace pas l’essai matériel sur le domaine réel. Les clés privées de test sont éphémères et ne sont jamais utilisées en production.

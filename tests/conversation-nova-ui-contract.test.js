@@ -35,7 +35,7 @@ test('starting a new discussion protects pending work and cannot interrupt an ac
   assert.match(conversation, /if\(busy\|\|sendingRef\.current\)return/);
   assert.match(conversation, /setAttachments\(\[\]\)/);
   assert.match(conversation, /onClick=\{startNewConversation\} disabled=\{busy\}/);
-  assert.match(conversation, /Commencer une nouvelle discussion \\? Les messages, le brouillon et les médias en attente seront effacés/);
+  assert.ok(conversation.includes('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés.'));
   assert.match(conversation, /Exporte d’abord les messages si tu souhaites les conserver/);
 });
 

@@ -190,7 +190,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       </div>
       <div className="conversationHeaderActions futureHeaderActions">
         {messages.length>0&&<button type="button" className="newConversation futureActionSecondary" onClick={exportConversation}>Exporter la discussion <span>↓</span></button>}
-        <button type="button" className="newConversation futureActionPrimary" onClick={()=>{setMessages([]);setError('');setDraft('');stopSpeaking();stopVoice();}}>Nouvelle discussion <span>↗</span></button>
+        <button type="button" className="newConversation futureActionPrimary" onClick={()=>{if(messages.length>0&&!window.confirm('Commencer une nouvelle discussion ? Exporte d’abord cette discussion pour en garder une copie.'))return;setMessages([]);setError('');setDraft('');stopSpeaking();stopVoice();}}>Nouvelle discussion <span>↗</span></button>
       </div>
     </header>
 

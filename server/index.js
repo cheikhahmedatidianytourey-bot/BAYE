@@ -145,6 +145,15 @@ app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
   });
 });
 
+app.delete('/api/owner/session', authenticateBayeOwner, (req,res)=>{
+  const authorization = typeof req.get === 'function'
+    ? req.get('authorization')
+    : req.headers?.authorization;
+  const revoked = ownerSessionManager.revokeSession(authorization);
+  res.setHeader('Cache-Control','no-store');
+  return res.json({ revoked });
+});
+
 // Persistent admin access stays disabled until DATABASE_URL is configured.
 const ownerAdminPool = process.env.DATABASE_URL
   ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 })

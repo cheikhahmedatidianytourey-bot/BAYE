@@ -283,7 +283,8 @@ test('OWNER uses real WebAuthn signature verification with a locally generated P
       response: authenticator.authenticationResponse(replayOptions.options.challenge, { counter: 1 }),
     });
     assert.equal(replayedCounter.status, 'verification-failed');
-    assert.equal(await store.resolveSession('Bearer ' + authenticated.sessionToken)?.then?.(() => null) ?? null, null);
+    const principalAfterRejectedReplay = await store.resolveSession('Bearer ' + authenticated.sessionToken);
+    assert.equal(principalAfterRejectedReplay?.id, ownerId, 'a rejected replay must not revoke the previously issued valid session');
   } finally {
     await pool.query('DELETE FROM baye_owner_sessions WHERE owner_id = $1', [ownerId]).catch(() => {});
     await pool.query('DELETE FROM baye_owner_challenges WHERE owner_id = $1', [ownerId]).catch(() => {});

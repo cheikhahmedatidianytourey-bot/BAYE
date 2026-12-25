@@ -1,0 +1,75 @@
+import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+
+const scrypt = promisify(crypto.scrypt);
+const SESSION_TTL_MS = 15 * 60 * 1000;
+const MIN_PHRASE_BYTES = 32;
+const MAX_PHRASE_BYTES = 1024;
+
+function parseCredentialHash(value) {
+  if (typeof value !== 'string') return null;
+  const parts = value.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return null;
+  const N = Number(parts[1]);
+  const r = Number(parts[2]);
+  const p = Number(parts[3]);
+  const saltHex = parts[4];
+  const hashHex = parts[5];
+  if (!Number.isSafeInteger(N) || N < 16384 || N > 65536 || (N & (N - 1)) !== 0
+      || r !== 8 || p !== 1 || !/^[a-f0-9]{32,128}$/i.test(saltHex)
+      || !/^[a-f0-9]{128}$/i.test(hashHex)) return null;
+  return { N, r, p, salt: Buffer.from(saltHex, 'hex'), expected: Buffer.from(hashHex, 'hex') };
+}
+
+export function createOwnerSessionManager({ credentialHash, ownerId = 'primary-owner' } = {}) {
+  const credential = parseCredentialHash(credentialHash);
+  const sessions = new Map();
+
+  function pruneExpired(now = Date.now()) {
+    for (const [key, session] of sessions) {
+      if (session.expiresAt <= now) sessions.delete(key);
+    }
+  }
+
+  async function createSession(phrase) {
+    if (!credential || typeof phrase !== 'string') return null;
+    const phraseBytes = Buffer.from(phrase, 'utf8');
+    if (phraseBytes.length < MIN_PHRASE_BYTES || phraseBytes.length > MAX_PHRASE_BYTES) return null;
+    const supplied = await scrypt(phraseBytes, credential.salt, credential.expected.length, {
+      N: credential.N, r: credential.r, p: credential.p, maxmem: 128 * 1024 * 1024,
+    });
+    if (!crypto.timingSafeEqual(supplied, credential.expected)) return null;
+
+    pruneExpired();
+    const sessionToken = crypto.randomBytes(32).toString('base64url');
+    const sessionKey = crypto.createHash('sha256').update(sessionToken).digest('hex');
+    const expiresAt = Date.now() + SESSION_TTL_MS;
+    sessions.set(sessionKey, {
+      principal: Object.freeze({ id: ownerId, role: 'owner' }),
+      expiresAt,
+    });
+    return { sessionToken, expiresInSeconds: SESSION_TTL_MS / 1000, expiresAt };
+  }
+
+  function resolveSession(authorization) {
+    if (typeof authorization !== 'string') return null;
+    const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization);
+    if (!match) return null;
+    pruneExpired();
+    const sessionKey = crypto.createHash('sha256').update(match[1]).digest('hex');
+    const session = sessions.get(sessionKey);
+    if (!session || session.expiresAt <= Date.now()) {
+      sessions.delete(sessionKey);
+      return null;
+    }
+    return session.principal;
+  }
+
+  return Object.freeze({
+    configured: Boolean(credential),
+    createSession,
+    resolveSession,
+  });
+}
+
+export const OWNER_SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;

@@ -255,13 +255,13 @@ test('OWNER PostgreSQL lifecycle: enrollment, code, WebAuthn gate, sessions, dev
     const livePreAuthHash = crypto.randomBytes(32).toString('hex');
     await pool.query(
       'INSERT INTO baye_owner_preauth (token_hash, owner_id, expires_at) VALUES ' +
-      '($1, $4, NOW() - INTERVAL \\'1 second\\'), ' +
-      '($2, $4, NOW() + INTERVAL \\'1 day\\'), ' +
-      '($3, $4, NOW() + INTERVAL \\'1 day\\')',
+      '($1, $4, NOW() - INTERVAL \'1 second\'), ' +
+      '($2, $4, NOW() + INTERVAL \'1 day\'), ' +
+      '($3, $4, NOW() + INTERVAL \'1 day\')',
       [stalePreAuthHash, oldConsumedPreAuthHash, livePreAuthHash, ownerId],
     );
     await pool.query(
-      'UPDATE baye_owner_preauth SET consumed_at = NOW() - INTERVAL \\'2 days\\' WHERE token_hash = $1',
+      'UPDATE baye_owner_preauth SET consumed_at = NOW() - INTERVAL \'2 days\' WHERE token_hash = $1',
       [oldConsumedPreAuthHash],
     );
 
@@ -270,9 +270,9 @@ test('OWNER PostgreSQL lifecycle: enrollment, code, WebAuthn gate, sessions, dev
     const liveChallengeId = crypto.randomUUID();
     await pool.query(
       'INSERT INTO baye_owner_challenges (id, owner_id, challenge, purpose, expires_at, consumed_at) VALUES ' +
-      '($1, $4, $5, \\'authentication\\', NOW() - INTERVAL \\'1 second\\', NULL), ' +
-      '($2, $4, $6, \\'authentication\\', NOW() + INTERVAL \\'1 day\\', NOW() - INTERVAL \\'2 days\\'), ' +
-      '($3, $4, $7, \\'authentication\\', NOW() + INTERVAL \\'1 day\\', NULL)',
+      '($1, $4, $5, \'authentication\', NOW() - INTERVAL \'1 second\', NULL), ' +
+      '($2, $4, $6, \'authentication\', NOW() + INTERVAL \'1 day\', NOW() - INTERVAL \'2 days\'), ' +
+      '($3, $4, $7, \'authentication\', NOW() + INTERVAL \'1 day\', NULL)',
       [staleChallengeId, oldConsumedChallengeId, liveChallengeId, ownerId,
         'stale-challenge-' + crypto.randomUUID(),
         'old-consumed-challenge-' + crypto.randomUUID(),

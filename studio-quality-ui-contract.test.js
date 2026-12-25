@@ -13,7 +13,7 @@ test('quality findings are read using the API response contract', () => {
 });
 
 test('main conversation preserves and displays the quality findings', () => {
-  const source = read('src/App.jsx');
-  assert.match(source, /qualityEvaluation:d\.qualityEvaluation\|\|null/);
-  assert.match(source, /m\.qualityEvaluation\.findings/);
+  const source = read('src/Conversation.jsx');
+  assert.match(source, /qualityEvaluation:data\.qualityEvaluation\|\|null/);
+  assert.match(source, /message\.qualityEvaluation\.findings/);
 });

@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const conversation = await readFile(new URL('../src/Conversation.jsx', import.meta.url), 'utf8');
 const request = await readFile(new URL('../src/chat-request.js', import.meta.url), 'utf8');
 const server = await readFile(new URL('../server/index.js', import.meta.url), 'utf8');
 
-test('five Outils shortcuts pass the chosen kind into Studio chat', () => {
+test('five Outils shortcuts pass the chosen kind into the shared conversation', () => {
   assert.match(app, /const kinds=\['Texte','Idée de projet','Plan','Code','Message'\]/);
   assert.match(app, /onClick=\{\(\)=>openStudio\(k\)\}/);
-  assert.match(app, /requestChat\(API,next,\{kind\}\)/);
-  assert.match(app, /MODE \{kind\.toUpperCase\(\)\}/);
+  assert.match(app, /<Conversation api=\{API\} kind=\{kind\} onKindChange=\{setKind\}/);
+  assert.match(conversation, /requestChat\(api,next,\{kind\}\)/);
+  assert.match(conversation, /id="bayeConversationMode"/);
+  assert.match(conversation, /value=\{kind\}/);
 });
 
 test('chat transport includes an optional kind without changing default Global chat', () => {

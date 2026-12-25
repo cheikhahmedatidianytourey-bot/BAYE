@@ -1,18 +1,21 @@
-import { resolveOwnerPrincipal, hasBayePermission } from './owner-access.js';
+import { OWNER_PERMISSIONS, hasBayePermission } from './owner-access.js';
 
-export function createOwnerAuthenticator({ ownerTokenHash, ownerId } = {}) {
+export function createOwnerAuthenticator({ sessionManager } = {}) {
   return function authenticateBayeOwner(req, res, next) {
-    if (typeof ownerTokenHash !== 'string' || !/^[a-f0-9]{64}$/i.test(ownerTokenHash)) {
-      return res.status(503).json({ error: 'Owner access is not configured.' });
+    if (!sessionManager?.configured) {
+      return res.status(503).json({ error: 'Owner passphrase access is not configured.' });
     }
 
     const authorization = typeof req.get === 'function'
       ? req.get('authorization')
       : req.headers?.authorization;
-    const principal = resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId });
-    if (!principal) return res.status(401).json({ error: 'Unauthorized' });
+    const principal = sessionManager.resolveSession(authorization);
+    if (!principal) return res.status(401).json({ error: 'Session OWNER invalide ou expirée.' });
 
-    req.bayePrincipal = principal;
+    req.bayePrincipal = Object.freeze({
+      ...principal,
+      permissions: OWNER_PERMISSIONS,
+    });
     return next();
   };
 }

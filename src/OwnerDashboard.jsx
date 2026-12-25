@@ -133,7 +133,7 @@ export default function OwnerDashboard() {
       if (temporarySessionToken) {
         try { await api('/api/owner/session', temporarySessionToken, { method: 'DELETE' }); } catch {}
       }
-      setToken(''); setOwner(null); setAdmins([]); setPasskeys([]); setPasskeys([]);
+      setToken(''); setOwner(null); setAdmins([]); setPasskeys([]);
       setError(err.message || 'Authentification impossible.');
     } finally { setCode(''); setLoading(false); }
   }

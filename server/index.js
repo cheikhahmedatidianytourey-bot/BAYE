@@ -2,6 +2,7 @@ import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSC
 import { createAccountQuotaStore } from './account-quota-store.js';
 import { OWNER_PERMISSIONS } from './owner-access.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
+import { createOwnerSessionManager } from './owner-session.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
 import { Pool } from 'pg';
 import express from 'express';
@@ -105,11 +106,36 @@ function secureBearerMatch(req,secret){
   return supplied.length===expected.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
 }
 
-// BAYE OWNER: the owner credential is separate from monitoring and memory secrets.
-const authenticateBayeOwner=createOwnerAuthenticator({
-  ownerTokenHash:process.env.BAYE_OWNER_TOKEN_SHA256,
-  ownerId:process.env.BAYE_OWNER_ID
+// BAYE OWNER: phrase verification creates a short-lived, in-memory bearer session.
+const ownerSessionManager = createOwnerSessionManager({
+  credentialHash: process.env.BAYE_OWNER_PASSPHRASE_SCRYPT,
+  ownerId: process.env.BAYE_OWNER_ID,
 });
+const ownerSessionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives OWNER. Réessaie dans 15 minutes.' },
+});
+app.post('/api/owner/session', ownerSessionLimiter, async (req,res) => {
+  if (!ownerSessionManager.configured) {
+    return res.status(503).json({ error: 'L’accès par phrase secrète OWNER n’est pas configuré.' });
+  }
+  try {
+    const session = await ownerSessionManager.createSession(req.body?.phrase);
+    if (!session) return res.status(401).json({ error: 'Phrase secrète incorrecte.' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      authenticated: true,
+      sessionToken: session.sessionToken,
+      expiresInSeconds: session.expiresInSeconds,
+    });
+  } catch {
+    return res.status(503).json({ error: 'Authentification OWNER momentanément indisponible.' });
+  }
+});
+const authenticateBayeOwner=createOwnerAuthenticator({ sessionManager: ownerSessionManager });
 app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
   res.setHeader('Cache-Control','no-store');
   return res.json({

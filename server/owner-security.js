@@ -286,7 +286,10 @@ export function createOwnerSecurityStore({
     } catch {
       return { status: 'verification-failed' };
     }
-    if (!verification.verified || verification.registrationInfo?.userVerified !== true) {
+    if (!verification.verified) {
+      return { status: 'verification-failed' };
+    }
+    if (verification.registrationInfo?.userVerified !== true) {
       return { status: 'user-verification-required' };
     }
 
@@ -468,7 +471,10 @@ export function createOwnerSecurityStore({
     } catch {
       return { status: 'verification-failed' };
     }
-    if (!verification.verified || verification.authenticationInfo?.userVerified !== true) {
+    if (!verification.verified) {
+      return { status: 'verification-failed' };
+    }
+    if (verification.authenticationInfo?.userVerified !== true) {
       return { status: 'user-verification-required' };
     }
 
@@ -610,7 +616,10 @@ export function createOwnerSecurityStore({
     } catch {
       return { status: 'verification-failed' };
     }
-    if (!verification.verified || verification.registrationInfo?.userVerified !== true) {
+    if (!verification.verified) {
+      return { status: 'verification-failed' };
+    }
+    if (verification.registrationInfo?.userVerified !== true) {
       return { status: 'user-verification-required' };
     }
     const info = verification.registrationInfo;

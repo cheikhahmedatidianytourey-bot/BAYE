@@ -18,6 +18,13 @@ function responseRecorder() {
   };
 }
 
+test('legacy phrase verification authorizes migration without issuing a session', async () => {
+  const manager = createOwnerSessionManager({ credentialHash });
+  assert.equal(await manager.verifyPhrase(phrase), true);
+  assert.equal(manager.resolveSession('Bearer ' + 'a'.repeat(43)), null);
+  assert.equal(await manager.verifyPhrase('incorrect phrase with enough length'), false);
+});
+
 test('OWNER sessions expire exactly at the 15-minute boundary', async () => {
   let now = 1_000_000;
   const manager = createOwnerSessionManager({ credentialHash, clock: () => now });

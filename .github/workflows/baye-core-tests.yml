@@ -26,6 +26,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://baye_test:baye_test@localhost:5432/baye_test
       PGSSL: disable
+      BAYE_OWNER_INTEGRATION_TESTS: 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1

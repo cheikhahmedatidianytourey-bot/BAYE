@@ -54,7 +54,18 @@ Le serveur a besoin de l’ancien vérificateur `BAYE_OWNER_PASSPHRASE_SCRYPT` u
 - Les échecs répétés du code déclenchent un verrouillage temporaire enregistré dans PostgreSQL.
 - Le mécanisme historique de session par phrase seule est désactivé et n’est plus exposé par l’API.
 
-## 5. Appareils, code et révocation
+## 5. Purge des données temporaires
+
+Le magasin OWNER exécute une purge opportuniste et bornée, sans service cron ni service Render supplémentaire :
+- au maximum une exécution par minute et par instance, déclenchée par la consultation de l’état OWNER, une tentative de connexion ou la création d’un défi ;
+- au maximum 250 pré-authentifications et 250 défis supprimés par passage ;
+- les éléments expirés sont supprimés ; les éléments consommés sont conservés 24 heures, puis supprimés ;
+- si la purge échoue, elle ne bloque pas l’authentification ; un passage ultérieur réessaie ;
+- les sessions OWNER (jetons uniquement hachés) ne sont pas purgées automatiquement par cette règle. Leur durée de conservation devra faire l’objet d’une décision distincte.
+
+La purge ne supprime jamais les clés de passkey actives, les comptes OWNER ni les événements d’audit.
+
+## 6. Appareils, code et révocation
 
 Depuis le tableau OWNER :
 - Enregistrer un deuxième appareil de secours avant de révoquer le téléphone principal.
@@ -65,7 +76,7 @@ Depuis le tableau OWNER :
 
 La récupération après perte de tous les appareils n’est pas un contournement automatique. Aucun mécanisme « code seul » ne doit rétablir l’accès. Une récupération distincte nécessitera une procédure d’identité/propriété vérifiable et auditée.
 
-## 6. Données conservées et garanties
+## 7. Données conservées et garanties
 
 PostgreSQL conserve uniquement :
 - le sel et le dérivé scrypt du code secret ;
@@ -76,3 +87,14 @@ PostgreSQL conserve uniquement :
 Aucune empreinte, image biométrique, gabarit biométrique ou code PIN n’est stocké par BAYE.
 
 Cette conception apporte une authentification forte et des contrôles vérifiables, mais aucune application ne peut garantir une « sécurité absolue ». La fermeture complète exige aussi les tests réels sur le Samsung cible, la validation du domaine de production, l’application contrôlée de la migration et l’exercice de la procédure de secours.
+
+## 8. Tests cryptographiques WebAuthn isolés
+
+Le fichier `tests/owner-security.webauthn-crypto.test.js` complète le test d’intégration PostgreSQL avec un authentificateur logiciel de test :
+- une paire de clés ECDSA P-256 est générée localement pour le test ;
+- l’enrôlement construit une attestation WebAuthn `none` et une clé publique COSE ;
+- les assertions d’authentification sont signées avec la vraie clé privée de test ;
+- le magasin utilise les fonctions réelles de `@simplewebauthn/server` (aucun adaptateur WebAuthn simulé) ;
+- le test vérifie le rejet d’un défi incorrect, d’une signature altérée, d’une origine non autorisée et d’un compteur rejoué, puis la création d’une session après une assertion valide.
+
+Ce test valide l’intégration cryptographique du vérificateur serveur avec des clés générées pour le test. Il ne simule pas le capteur biométrique Samsung, ne vérifie pas Android BiometricPrompt/passkey sur le téléphone physique et ne remplace pas l’essai matériel sur le domaine réel. Les clés privées de test sont éphémères et ne sont jamais utilisées en production.

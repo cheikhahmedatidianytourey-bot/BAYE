@@ -16,6 +16,8 @@ const SCRYPT_OPTIONS = Object.freeze({ N: 32768, r: 8, p: 1, maxmem: 64 * 1024 *
 const SESSION_TTL_MS = 15 * 60 * 1000;
 const PREAUTH_TTL_MS = 5 * 60 * 1000;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = 60 * 1000;
+const CLEANUP_BATCH_SIZE = 250;
 
 function validCode(value) {
   if (typeof value !== 'string') return false;
@@ -82,6 +84,7 @@ export function createOwnerSecurityStore({
   rpID = 'baye-app.onrender.com',
   expectedOrigin = 'https://baye-app.onrender.com',
   clock = () => Date.now(),
+  webauthn = null,
 } = {}) {
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
     throw new TypeError('A PostgreSQL pool is required for BAYE OWNER security.');
@@ -90,11 +93,78 @@ export function createOwnerSecurityStore({
     throw new TypeError('Identifiant OWNER invalide.');
   }
 
+  const webauthnFunctions = webauthn || {
+    generateRegistrationOptions,
+    verifyRegistrationResponse,
+    generateAuthenticationOptions,
+    verifyAuthenticationResponse,
+  };
+  for (const name of [
+    'generateRegistrationOptions',
+    'verifyRegistrationResponse',
+    'generateAuthenticationOptions',
+    'verifyAuthenticationResponse',
+  ]) {
+    if (typeof webauthnFunctions[name] !== 'function') {
+      throw new TypeError('Invalid WebAuthn adapter.');
+    }
+  }
+
   const relyingParty = buildRelyingParty({ rpID, expectedOrigin });
+  let lastCleanupAt = null;
+  let cleanupInFlight = null;
+
+  async function purgeExpiredArtifacts({ force = false } = {}) {
+    const now = clock();
+    if (!force && lastCleanupAt !== null && now - lastCleanupAt < CLEANUP_INTERVAL_MS) {
+      return { skipped: true, preauthDeleted: 0, challengesDeleted: 0 };
+    }
+    if (cleanupInFlight) return cleanupInFlight;
+
+    lastCleanupAt = now;
+    cleanupInFlight = (async () => {
+      const preauth = await pool.query(
+        'WITH stale AS (SELECT token_hash FROM baye_owner_preauth ' +
+        'WHERE owner_id = $1 AND (expires_at <= NOW() OR ' +
+        '(consumed_at IS NOT NULL AND consumed_at <= NOW() - INTERVAL \'1 day\')) ' +
+        'ORDER BY expires_at ASC LIMIT $2) ' +
+        'DELETE FROM baye_owner_preauth target USING stale ' +
+        'WHERE target.token_hash = stale.token_hash RETURNING target.token_hash',
+        [ownerId, CLEANUP_BATCH_SIZE],
+      );
+      const challenges = await pool.query(
+        'WITH stale AS (SELECT id FROM baye_owner_challenges ' +
+        'WHERE owner_id = $1 AND (expires_at <= NOW() OR ' +
+        '(consumed_at IS NOT NULL AND consumed_at <= NOW() - INTERVAL \'1 day\')) ' +
+        'ORDER BY expires_at ASC LIMIT $2) ' +
+        'DELETE FROM baye_owner_challenges target USING stale ' +
+        'WHERE target.id = stale.id RETURNING target.id',
+        [ownerId, CLEANUP_BATCH_SIZE],
+      );
+      return {
+        skipped: false,
+        preauthDeleted: preauth.rowCount || 0,
+        challengesDeleted: challenges.rowCount || 0,
+      };
+    })().finally(() => {
+      cleanupInFlight = null;
+    });
+    return cleanupInFlight;
+  }
+
+  async function maybePurgeExpiredArtifacts() {
+    try {
+      return await purgeExpiredArtifacts();
+    } catch {
+      // Cleanup is best-effort and must never turn a valid authentication into an outage.
+      return null;
+    }
+  }
   const principal = () => createVerifiedOwnerPrincipal(ownerId);
   const ownerUserId = new Uint8Array(crypto.createHash('sha256').update(ownerId).digest().subarray(0, 32));
 
   async function getSecurityStatus() {
+    await maybePurgeExpiredArtifacts();
     const result = await pool.query(
       'SELECT EXISTS (SELECT 1 FROM baye_owner_security WHERE owner_id = $1) AS initialized, ' +
       '(SELECT COUNT(*)::int FROM baye_owner_passkeys WHERE owner_id = $1 AND status = \'active\') AS active_passkeys',
@@ -109,6 +179,7 @@ export function createOwnerSecurityStore({
   }
 
   async function persistChallenge({ challenge, purpose, contextHash = null }) {
+    await maybePurgeExpiredArtifacts();
     const id = crypto.randomUUID();
     await pool.query(
       'INSERT INTO baye_owner_challenges (id, owner_id, challenge, purpose, context_hash, expires_at) ' +
@@ -153,7 +224,7 @@ export function createOwnerSecurityStore({
     const latest = await getSecurityStatus();
     if (latest.initialized || latest.activePasskeys > 0) return { status: 'already-initialized' };
 
-    const options = await generateRegistrationOptions({
+    const options = await webauthnFunctions.generateRegistrationOptions({
       rpName: 'BAYE OWNER',
       rpID: relyingParty.rpID,
       userID: ownerUserId,
@@ -205,7 +276,7 @@ export function createOwnerSecurityStore({
 
     let verification;
     try {
-      verification = await verifyRegistrationResponse({
+      verification = await webauthnFunctions.verifyRegistrationResponse({
         response,
         expectedChallenge,
         expectedOrigin: relyingParty.expectedOrigin,
@@ -215,7 +286,10 @@ export function createOwnerSecurityStore({
     } catch {
       return { status: 'verification-failed' };
     }
-    if (!verification.verified || verification.registrationInfo?.userVerified !== true) {
+    if (!verification.verified) {
+      return { status: 'verification-failed' };
+    }
+    if (verification.registrationInfo?.userVerified !== true) {
       return { status: 'user-verification-required' };
     }
 
@@ -267,6 +341,7 @@ export function createOwnerSecurityStore({
   }
 
   async function beginLogin(passphrase) {
+    await maybePurgeExpiredArtifacts();
     if (!validCode(passphrase)) return { status: 'invalid' };
     const result = await pool.query(
       'SELECT passphrase_salt, passphrase_hash, failed_attempts, locked_until ' +
@@ -324,7 +399,7 @@ export function createOwnerSecurityStore({
       [ownerId],
     );
     if (!result.rows.length) return { status: 'no-active-passkey' };
-    const options = await generateAuthenticationOptions({
+    const options = await webauthnFunctions.generateAuthenticationOptions({
       rpID: relyingParty.rpID,
       allowCredentials: result.rows.map(row => ({
         id: row.credential_id,
@@ -380,7 +455,7 @@ export function createOwnerSecurityStore({
 
     let verification;
     try {
-      verification = await verifyAuthenticationResponse({
+      verification = await webauthnFunctions.verifyAuthenticationResponse({
         response,
         expectedChallenge,
         expectedOrigin: relyingParty.expectedOrigin,
@@ -396,7 +471,10 @@ export function createOwnerSecurityStore({
     } catch {
       return { status: 'verification-failed' };
     }
-    if (!verification.verified || verification.authenticationInfo?.userVerified !== true) {
+    if (!verification.verified) {
+      return { status: 'verification-failed' };
+    }
+    if (verification.authenticationInfo?.userVerified !== true) {
       return { status: 'user-verification-required' };
     }
 
@@ -470,7 +548,7 @@ export function createOwnerSecurityStore({
       'SELECT credential_id, transports FROM baye_owner_passkeys WHERE owner_id = $1 AND status = \'active\'',
       [ownerId],
     );
-    const options = await generateRegistrationOptions({
+    const options = await webauthnFunctions.generateRegistrationOptions({
       rpName: 'BAYE OWNER',
       rpID: relyingParty.rpID,
       userID: ownerUserId,
@@ -528,7 +606,7 @@ export function createOwnerSecurityStore({
 
     let verification;
     try {
-      verification = await verifyRegistrationResponse({
+      verification = await webauthnFunctions.verifyRegistrationResponse({
         response,
         expectedChallenge,
         expectedOrigin: relyingParty.expectedOrigin,
@@ -538,7 +616,10 @@ export function createOwnerSecurityStore({
     } catch {
       return { status: 'verification-failed' };
     }
-    if (!verification.verified || verification.registrationInfo?.userVerified !== true) {
+    if (!verification.verified) {
+      return { status: 'verification-failed' };
+    }
+    if (verification.registrationInfo?.userVerified !== true) {
       return { status: 'user-verification-required' };
     }
     const info = verification.registrationInfo;
@@ -725,6 +806,7 @@ export function createOwnerSecurityStore({
 
   return Object.freeze({
     getSecurityStatus,
+    purgeExpiredArtifacts,
     startInitialEnrollment,
     finishInitialEnrollment,
     beginLogin,

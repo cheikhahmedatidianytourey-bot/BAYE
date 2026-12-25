@@ -812,3 +812,137 @@ body{
   .futureHeaderActions .newConversation{font-size:8px;padding:7px 8px}
   .futureMessages:has(.futureWelcome){min-height:360px}
 }
+
+
+/* BAYE INFINITY — experience redesign, not a cosmetic reskin */
+.infinityExperience{
+  --ix-bg:#070c18;--ix-panel:#0d1728;--ix-panel2:#101e33;--ix-line:#263c5a;
+  --ix-text:#edf4ff;--ix-muted:#9aacc5;--ix-blue:#76d8ff;--ix-gold:#dfbd70;
+  width:100%;max-width:1180px;min-height:0;margin:0 auto;padding:4px 0 20px;
+  color:var(--ix-text);display:flex;flex-direction:column;gap:14px;
+}
+.infinityHeader{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 13px;border:1px solid #263b59;border-radius:16px;background:linear-gradient(110deg,#0d1a2d,#10172a 65%,#17172a);box-shadow:0 12px 35px #0003}
+.infinityIdentity{display:flex;align-items:center;gap:10px;min-width:0}
+.infinityMark{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border:1px solid #a98c51;border-radius:12px;background:radial-gradient(circle,#263d60,#101a2d);color:#f0d38a;font:700 27px Manrope;box-shadow:0 0 24px #68cfff20,inset 0 0 16px #d7b76b18}
+.infinityIdentity>div:last-child{display:grid;gap:3px}
+.infinityIdentity span{font:800 12px Manrope;letter-spacing:2.5px}
+.infinityIdentity span b{color:var(--ix-gold);font-size:9px;letter-spacing:1.5px}
+.infinityIdentity small{color:#8ea4c0;font-size:7px;letter-spacing:1.3px}
+.infinityHeaderStatus{margin-left:auto;display:flex;align-items:center;gap:7px;color:#9bb6ce;font-size:8px;letter-spacing:1px}
+.infinityHeaderStatus i,.infinityStageBar i{width:6px;height:6px;border-radius:50%;background:#7de0bb;box-shadow:0 0 10px #7de0bb}
+.infinityNew{width:36px;height:36px;border:1px solid #876d3e;border-radius:11px;background:#20243a;color:#f0d58c;font-size:20px}
+.infinityNew:disabled{opacity:.4}
+.infinityIntro{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:8px 5px 2px}
+.infinityEyebrow{margin:0 0 8px;color:var(--ix-gold);font-size:8px;letter-spacing:2px;font-weight:800}
+.infinityIntro h1{margin:0;font:800 clamp(23px,4vw,34px)/1.13 Manrope;letter-spacing:-1.1px}
+.infinityIntro h1 em{font-style:normal;background:linear-gradient(90deg,#8bdfff,#e5c477);background-clip:text;-webkit-background-clip:text;color:transparent}
+.infinityExport{border:1px solid #3b5273;border-radius:10px;background:#101d31;color:#c9d8ed;padding:9px 12px;font-size:9px;white-space:nowrap}
+.infinityStage{min-height:clamp(520px,calc(100dvh - 285px),820px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #2b4263;border-radius:20px;background:radial-gradient(ellipse at 50% 0%,#1a3555 0,transparent 40%),linear-gradient(155deg,#0c1729,#080e1b 68%,#0c1424);box-shadow:0 22px 65px #0005}
+.infinityStageBar{height:43px;flex:0 0 43px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid #263955;color:#91b9d3;font-size:8px;letter-spacing:1.2px}
+.infinityStageBar span{display:flex;align-items:center;gap:8px}.infinityStageBar span:last-child{color:#8b9eb9;font-size:7px}.infinityStageBar b{color:var(--ix-gold)}
+.infinityTranscript{flex:1;min-height:250px;max-height:min(55dvh,560px);overflow-y:auto;overscroll-behavior:contain;padding:clamp(15px,3vw,30px);display:flex;flex-direction:column;gap:20px;scrollbar-color:#344f70 transparent}
+.infinityWelcome{width:min(100%,620px);margin:auto;text-align:center;padding:20px 5px 24px}
+.infinityWelcomeOrb{position:relative;width:74px;height:74px;margin:0 auto 17px;display:grid;place-items:center;border:1px solid #9e8756;border-radius:50%;background:radial-gradient(circle,#263f64 0,#101c31 70%);color:#f1d68f;font:700 45px Manrope;box-shadow:0 0 38px #66cfff24,inset 0 0 24px #d6b66b20}
+.infinityWelcomeOrb:before,.infinityWelcomeOrb:after{content:"";position:absolute;inset:7px;border:1px solid #73cfff55;border-radius:50%;transform:rotateX(65deg) rotate(28deg)}
+.infinityWelcomeOrb:after{inset:15px;border-color:#e0c27666;transform:rotateY(65deg) rotate(-25deg)}
+.infinityWelcomeOrb i{position:absolute;right:7px;top:12px;width:6px;height:6px;border-radius:50%;background:#8fe7ff;box-shadow:0 0 12px #8fe7ff}
+.infinityWelcome h2{margin:0;color:#f1f5ff;font:700 clamp(20px,3vw,27px) Manrope;letter-spacing:-.5px}
+.infinityWelcome>p:not(.infinityEyebrow){margin:9px auto 20px;color:#a8b9d0;font-size:11px;line-height:1.7}
+.infinitySuggestions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;text-align:left}
+.infinitySuggestions button{min-height:74px;display:grid;grid-template-columns:24px 1fr 12px;align-items:center;gap:6px;padding:11px;border:1px solid #304969;border-radius:13px;background:linear-gradient(145deg,#142741,#101a2d);color:#dceaff;text-align:left;transition:border-color .18s,transform .18s}
+.infinitySuggestions button:hover{border-color:#c4a65d;transform:translateY(-2px)}
+.infinitySuggestions button span{color:#e2c477;font-size:16px}
+.infinitySuggestions button b{font-size:9px;line-height:1.4}
+.infinitySuggestions button i{font-style:normal;color:#8edfff}
+.infinityMessage{display:flex;gap:11px;max-width:900px;width:100%;align-self:flex-start}
+.infinityMessage.user{align-self:flex-end;flex-direction:row-reverse}
+.infinityMessageMark{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border:1px solid #8f794b;border-radius:11px;background:#1a2b47;color:#f0d68d;font:700 13px Manrope}
+.infinityMessage.user .infinityMessageMark{border-color:#526f99;background:#172945;color:#c5e5ff;font:700 7px Manrope}
+.infinityMessageBody{min-width:0;max-width:min(84%,780px);padding:4px 0}
+.infinityMessageMeta{display:flex;align-items:center;gap:9px;margin-bottom:7px}
+.infinityMessageMeta b{font:800 9px Manrope;letter-spacing:1.4px;color:#f0d58b}
+.infinityMessageMeta span{color:#728aa8;font-size:7px;letter-spacing:1px}
+.infinityMessage.user .infinityMessageMeta{justify-content:flex-end}.infinityMessage.user .infinityMessageMeta b{color:#a8dfff}
+.infinityMessageText{padding:12px 15px;border:1px solid #304969;border-radius:4px 15px 15px 15px;background:linear-gradient(145deg,#13243b,#101a2d);color:#e6efff;font-size:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
+.infinityMessage.user .infinityMessageText{border-color:#4a6085;border-radius:15px 4px 15px 15px;background:linear-gradient(145deg,#1a2c4b,#15233b)}
+.infinityMessageActions{display:flex;gap:13px;margin-top:8px}
+.infinityMessageActions button{border:0;background:none;color:#93cde9;font-size:8px;padding:3px}
+.infinityThinking{display:flex;align-items:center;gap:10px;color:#c1d7ec}
+.infinityThinking>span{width:32px;height:32px;display:grid;place-items:center;border:1px solid #967d4c;border-radius:10px;color:#f0d58b;font-size:20px}
+.infinityThinking>div{display:grid;gap:3px}.infinityThinking b{font-size:10px}.infinityThinking small{color:#8399b5;font-size:8px}
+.infinityThinking>i{width:5px;height:5px;border-radius:50%;background:#8bdfff;animation:infinityPulse 1s infinite alternate}
+.infinityThinking>i:nth-last-child(2){animation-delay:.18s}.infinityThinking>i:last-child{animation-delay:.36s}
+@keyframes infinityPulse{to{opacity:.2;transform:translateY(-3px)}}
+.infinityError{display:flex;align-items:flex-start;gap:10px;margin:0 15px 10px;padding:11px 13px;border:1px solid #79515a;border-radius:12px;background:#281923;color:#f0d9de}
+.infinityError>span{width:20px;height:20px;flex:0 0 20px;display:grid;place-items:center;border-radius:50%;background:#63333e;color:#ffdce2;font-weight:800}
+.infinityError>div{min-width:0;flex:1}.infinityError b{font-size:9px}.infinityError p{margin:3px 0 0;color:#d8b8c0;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.infinityError button{border:0;background:none;color:#e8c5cb;font-size:18px}
+.infinityPending{display:grid;gap:8px;padding:10px 15px;border-top:1px solid #2a405d}.infinityPending>div:first-child{display:grid;gap:3px}.infinityPending b{font-size:10px;color:#e6cc88}.infinityPending small{font-size:8px;color:#94a9c4}
+.infinityComposer{padding:12px 14px 8px;border-top:1px solid #2a405d;background:linear-gradient(180deg,#0d192b,#0b1424)}
+.infinityComposerTop{display:flex;justify-content:space-between;gap:8px;margin:0 3px 8px;color:#c8d8ed;font-size:8px;letter-spacing:1.3px;font-weight:800}
+.infinityComposerTop small{color:#8299b7;font-size:7px;font-weight:500;letter-spacing:.7px}
+.infinityInput{display:flex;align-items:flex-end;gap:8px;padding:8px;border:1px solid #526486;border-radius:16px;background:#0a1425;box-shadow:0 0 28px #67cfff0d}
+.infinityInput .bayePlus{align-self:flex-end}
+.infinityInput .bayePlusTrigger,.infinityInput .voiceButton,.infinityInput .sendButton{width:39px;height:39px;flex:0 0 39px;border-radius:12px}
+.infinityInput textarea{flex:1;min-width:0;min-height:40px;max-height:140px;resize:vertical;padding:9px 4px;border:0;outline:0;background:transparent;color:#f2f6ff;font:12px/1.6 'DM Sans',sans-serif}
+.infinityInput textarea::placeholder{color:#788eaa}
+.infinityInput .sendButton{border-color:#d9b967;background:linear-gradient(145deg,#f0d78f,#bd9549);color:#111a2a;font-size:21px}
+.infinityInput .sendButton:disabled{opacity:.38}
+.infinityComposerFoot{display:flex;justify-content:space-between;gap:8px;padding:7px 3px 0;color:#7288a5;font-size:7px;letter-spacing:.6px}
+.infinityPreferences{margin:0 14px 12px;border:1px solid #2b405d;border-radius:12px;background:#0e192a}
+.infinityPreferences summary{display:flex;justify-content:space-between;align-items:center;padding:11px 13px;cursor:pointer;color:#b8cbe1;font-size:9px;list-style:none}
+.infinityPreferences summary::-webkit-details-marker{display:none}
+.infinityPreferences summary b{color:#d9bd76;font-size:15px}
+.infinityPreferences[open] summary b{transform:rotate(45deg)}
+.infinityPreferenceGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 13px 13px}
+.infinityPreferenceGrid>label:not(.infinityAutoRead){display:grid;gap:6px;color:#94a9c5;font-size:8px;letter-spacing:.8px}
+.infinityPreferenceGrid select{width:100%;min-width:0;padding:9px;border:1px solid #344c6d;border-radius:9px;background:#101d32;color:#e2ebf8;font-size:10px}
+.infinityAutoRead{grid-column:1/-1;display:flex;align-items:center;gap:8px;color:#b4c5db;font-size:9px}
+.infinityAutoRead input{accent-color:#d9b967}
+.infinityDisclosure{margin:0 3px;color:#7489a4;font-size:8px;line-height:1.6}
+@media(max-width:740px){
+ .infinityExperience{gap:9px;padding:0 0 10px}
+ .infinityHeader{min-height:51px;padding:6px 9px;border-radius:12px}
+ .infinityMark{width:33px;height:33px;flex-basis:33px;font-size:23px}
+ .infinityIdentity span{font-size:10px}.infinityIdentity small{font-size:6px}
+ .infinityHeaderStatus{font-size:7px}
+ .infinityNew{width:33px;height:33px;flex-basis:33px}
+ .infinityIntro{padding:5px 3px 2px;align-items:center}
+ .infinityIntro h1{font-size:clamp(20px,5.5vw,27px)}
+ .infinityEyebrow{font-size:7px;margin-bottom:6px}
+ .infinityExport{padding:7px 8px;font-size:8px}
+ .infinityStage{min-height:calc(100dvh - 270px);border-radius:15px}
+ .infinityStageBar{height:37px;flex-basis:37px;padding:0 10px;font-size:7px}
+ .infinityTranscript{min-height:230px;max-height:calc(100dvh - 465px);padding:15px 11px;gap:16px}
+ .infinityWelcome{padding:10px 0 14px}
+ .infinityWelcomeOrb{width:60px;height:60px;font-size:36px;margin-bottom:13px}
+ .infinityWelcome h2{font-size:20px}
+ .infinityWelcome>p:not(.infinityEyebrow){font-size:10px;margin:8px auto 14px}
+ .infinitySuggestions{grid-template-columns:1fr;gap:7px}
+ .infinitySuggestions button{min-height:43px;padding:8px 10px;grid-template-columns:24px 1fr 12px}
+ .infinitySuggestions button b{font-size:9px}
+ .infinityMessage{gap:7px;max-width:100%}
+ .infinityMessageMark{width:27px;height:27px;flex-basis:27px;border-radius:9px}
+ .infinityMessageBody{max-width:calc(100% - 34px)}
+ .infinityMessageText{padding:10px 11px;font-size:11px}
+ .infinityComposer{padding:9px 8px 6px}
+ .infinityComposerTop{font-size:7px;margin-bottom:6px}
+ .infinityComposerTop small{font-size:6px}
+ .infinityInput{gap:5px;padding:6px;border-radius:13px}
+ .infinityInput .bayePlusTrigger,.infinityInput .voiceButton,.infinityInput .sendButton{width:33px;height:35px;flex-basis:33px;border-radius:10px}
+ .infinityInput textarea{min-height:36px;font-size:11px;padding:7px 1px}
+ .infinityComposerFoot{font-size:6px;padding-top:6px}
+ .infinityPreferences{margin:0 8px 9px}
+ .infinityDisclosure{font-size:7px}
+}
+@media(max-width:380px){
+ .infinityHeaderStatus{display:none}
+ .infinityIntro h1{font-size:19px}
+ .infinityStage{min-height:calc(100dvh - 250px)}
+ .infinityTranscript{max-height:calc(100dvh - 445px)}
+ .infinityInput{gap:4px}
+ .infinityInput .bayePlusTrigger,.infinityInput .voiceButton,.infinityInput .sendButton{width:30px;height:33px;flex-basis:30px}
+}
+@media(prefers-reduced-motion:reduce){
+ .infinitySuggestions button,.infinityThinking>i{transition:none;animation:none}
+}

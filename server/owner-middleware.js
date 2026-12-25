@@ -1,4 +1,4 @@
-import { OWNER_PERMISSIONS, hasBayePermission } from './owner-access.js';
+import { hasBayePermission } from './owner-access.js';
 
 export function createOwnerAuthenticator({ sessionManager } = {}) {
   return function authenticateBayeOwner(req, res, next) {
@@ -12,10 +12,7 @@ export function createOwnerAuthenticator({ sessionManager } = {}) {
     const principal = sessionManager.resolveSession(authorization);
     if (!principal) return res.status(401).json({ error: 'Session OWNER invalide ou expirée.' });
 
-    req.bayePrincipal = Object.freeze({
-      ...principal,
-      permissions: OWNER_PERMISSIONS,
-    });
+    req.bayePrincipal = principal;
     return next();
   };
 }

@@ -56,6 +56,25 @@ test('a full OWNER session is issued only after verified passkey authentication'
   assert.match(finishAuthentication, /counter = \$4/);
 });
 
+test('OWNER session validation locks the session and active passkey rows transactionally', () => {
+  const source = createOwnerSecurityStore.toString();
+  const resolveSession = source.slice(source.indexOf('async function resolveSession'), source.indexOf('async function revokeSession'));
+  assert.match(resolveSession, /BEGIN/);
+  assert.match(resolveSession, /FOR UPDATE OF s, p/);
+  assert.match(resolveSession, /COMMIT/);
+  assert.match(resolveSession, /ROLLBACK/);
+});
+
+test('OWNER code rotation rate-limits and persistently locks incorrect current-code attempts', async () => {
+  const source = createOwnerSecurityStore.toString();
+  const changeCode = source.slice(source.indexOf('async function changePassphrase'), source.indexOf('return Object.freeze'));
+  assert.match(changeCode, /failed_attempts = failed_attempts \+ 1/);
+  assert.match(changeCode, /locked_until = CASE WHEN failed_attempts \+ 1 >= 5/);
+  const api = await readFile(new URL('../server/index.js', import.meta.url), 'utf8');
+  assert.match(api, /ownerCodeChangeLimiter/);
+  assert.match(api, /api\/owner\/security\/passphrase', authenticateBayeOwner, ownerCodeChangeLimiter/);
+});
+
 test('OWNER sessions are persistent and bound to a non-revoked registered passkey', () => {
   const source = createOwnerSecurityStore.toString();
   assert.match(source, /INSERT INTO baye_owner_sessions/);

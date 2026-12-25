@@ -49,7 +49,7 @@ export function resolveLocalChat(messages) {
   const normalized = prompt.toLocaleLowerCase('fr').replace(/[’]/g, "'");
 
   if (/^(?:bonjour|salut|coucou|bonsoir|hello|hi|hey|salam)(?:\s+baye)?[\s!.?,]*$/iu.test(normalized)) {
-    return localResult('greeting', 'Bonjour ! Je suis BAYE. Je peux déjà traiter localement certaines demandes déterministes, comme les calculs simples, les statistiques de texte, l’identité du projet et la préparation de plans. Pour les demandes complexes, un moteur génératif configuré reste nécessaire.');
+    return localResult('greeting', 'Bonjour ! Je suis BAYE, l’intelligence artificielle conçue et développée par WEMAD. Mon cœur conversationnel réunit des capacités locales, l’analyse des demandes et l’orientation vers les espaces spécialisés de BAYE. Que souhaites-tu explorer ?');
   }
 
   if (/(qui a créé|qui est le créateur|qui est le fondateur|qui développe|qui a fondé|who created|who founded)/iu.test(normalized) && /\bbaye\b/iu.test(normalized)) {
@@ -107,7 +107,7 @@ export function buildProviderUnavailableReply(errorCode = 'AI_PROVIDER_UNAVAILAB
   const code = typeof errorCode === 'string' ? errorCode : 'AI_PROVIDER_UNAVAILABLE';
   return {
     handled: true,
-    result: 'Je peux continuer à échanger, mais je ne peux pas traiter cette demande complexe sans moteur génératif disponible. Le service externe est actuellement indisponible ou limité. Je n’ai pas simulé de réponse. Le noyau local reste disponible pour les calculs arithmétiques simples, les statistiques de texte, l’identité du projet BAYE et la préparation de plans déterministes. Ton message n’est pas perdu dans cette réponse ; tu peux réessayer plus tard pour la demande qui nécessite un modèle génératif.',
+    result: 'Je n’ai pas pu produire une réponse approfondie fiable à cette demande dans cette session, et je préfère ne pas inventer de contenu. Le cœur BAYE reste disponible pour les calculs arithmétiques simples, les statistiques de texte, les informations vérifiées sur le projet et la préparation de plans déterministes. Ton message n’est pas perdu : tu peux le reformuler ou le reprendre plus tard.',
     kind: 'provider_unavailable_fallback',
     provider: 'baye-local-core',
     model: 'BAYE Local Conversation Router v0.1',

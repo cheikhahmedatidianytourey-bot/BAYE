@@ -31,6 +31,9 @@ test('Global media composer discloses vision readiness and does not resend old b
 });
 
 test('video intake discloses frame sampling and does not claim audio understanding', () => {
-  assert.match(conversation, /quatre images maximum/);
+  assert.match(mediaHelper, /videoFrames: 4/);
+  assert.match(mediaHelper, /maxFramesPerMessage: 5/);
+  assert.match(chatContract, /MAX_IMAGES_PER_MESSAGE = 5/);
+  assert.match(conversation, /au maximum cinq images ou images extraites de vidéo par message/);
   assert.match(conversation, /audio n’est pas analysé/);
 });

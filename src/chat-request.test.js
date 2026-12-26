@@ -47,29 +47,19 @@ test('requestChat aborts a request that exceeds its timeout', async () => {
   );
 });
 
-test('requestChat forwards image and video quota metadata without changing text requests', async () => {
+test('requestChat never forwards client-controlled quota metadata', async () => {
   const mediaMessages = [{ role: 'user', content: [
     { type: 'text', text: 'Analyse ce média.' },
     { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,aGVsbG8=' } },
   ] }];
-  for (const mediaKind of ['image', 'video']) {
-    let payload;
-    await requestChat('https://example.test', mediaMessages, {
-      mediaKind,
-      fetchImpl: async (_url, options) => {
-        payload = JSON.parse(options.body);
-        return { ok: true, json: async () => ({ result: 'Analyse de test.' }) };
-      },
-    });
-    assert.equal(payload.mediaKind, mediaKind);
-  }
-
-  let textPayload;
-  await requestChat('https://example.test', [{ role: 'user', content: 'Bonjour' }], {
+  let payload;
+  await requestChat('https://example.test', mediaMessages, {
+    mediaKind: 'video',
     fetchImpl: async (_url, options) => {
-      textPayload = JSON.parse(options.body);
-      return { ok: true, json: async () => ({ result: 'Bonjour.' }) };
+      payload = JSON.parse(options.body);
+      return { ok: true, json: async () => ({ result: 'Analyse de test.' }) };
     },
   });
-  assert.equal(Object.hasOwn(textPayload, 'mediaKind'), false);
+  assert.equal(payload.mediaKind, undefined);
+  assert.equal(payload.messages, mediaMessages);
 });

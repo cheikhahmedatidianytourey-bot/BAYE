@@ -11,7 +11,7 @@ test('BAYE Plus keeps the image-generation shortcut and adds local image/video i
   assert.match(menu, /Créer une image/);
   assert.match(menu, /onPickMedia\?\.\(files\)/);
   assert.match(menu, /image\/jpeg,image\/png,image\/webp,video\/mp4,video\/webm,video\/quicktime/);
-  assert.match(conversation, /BayePlusMenu onCreateImage/);
+  assert.match(conversation, /BayePlusMenu disabled=\{busy\} onCreateImage=\{\(\)=>onCreateImage\?\.\(draft\.trim\(\)\)\}/);
   assert.match(conversation, /onPickMedia=\{pickMedia\}/);
   assert.match(conversation, /prepareChatMediaFile/);
   assert.match(app, /onCreateImage=\{openImageComposer\}/);

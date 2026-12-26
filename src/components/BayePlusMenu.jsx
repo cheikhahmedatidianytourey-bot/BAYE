@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 
-export default function BayePlusMenu({onCreateImage,onPickMedia}){
+export default function BayePlusMenu({onCreateImage,onPickMedia,disabled=false}){
   const [open,setOpen]=useState(false);
   const root=useRef(null);
   const fileInput=useRef(null);
@@ -25,11 +25,12 @@ export default function BayePlusMenu({onCreateImage,onPickMedia}){
   }
 
   return <div className="bayePlus" ref={root}>
-    <button type="button" className="bayePlusTrigger" aria-label="Ouvrir BAYE Plus" aria-expanded={open} aria-haspopup="menu" onClick={()=>setOpen(value=>!value)}>＋</button>
+    <button type="button" className="bayePlusTrigger" aria-label="Ouvrir BAYE Plus" aria-expanded={open} aria-haspopup="menu" disabled={disabled} onClick={()=>setOpen(value=>!value)}>＋</button>
     <input
       ref={fileInput}
       className="bayeMediaFileInput"
       type="file"
+      disabled={disabled}
       accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
       multiple
       onChange={handleFiles}

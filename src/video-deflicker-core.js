@@ -80,6 +80,11 @@ export function computeDeflickerAdjustment(currentLuma, state = {}, options = {}
     };
   }
 
+  // A user-selected 0% means a true bypass, not a slow return to neutral gain.
+  if (strength === 0) {
+    return { gain: 1, baselineLuma: currentLuma, sceneCut: false };
+  }
+
   if (previousBaseline === null || previousBaseline <= minimumCorrectableLuma) {
     return {
       gain: 1,

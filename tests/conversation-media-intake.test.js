@@ -27,7 +27,7 @@ test('Global media composer discloses vision readiness and does not resend old b
   assert.match(conversation, /visionConfigured=false/);
   assert.match(conversation, /visionStatusKnown=false/);
   assert.match(conversation, /Do not resend previously attached binary data URLs/);
-  assert.match(conversation, /message\.role==='user'&&Array\.isArray\(content\)\?message\.content:content/);
+  assert.match(conversation, /message\.role==='user'&&Array\.isArray\(messageContent\)\?message\.content:messageContent/);
 });
 
 test('video intake discloses frame sampling and does not claim audio understanding', () => {

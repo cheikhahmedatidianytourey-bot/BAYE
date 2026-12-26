@@ -62,24 +62,18 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   async function send(){
     const content=draft.trim();
     if((!content&&!attachments.length)||busy||sendingRef.current)return;
-
     sendingRef.current=true;
     const selectedAttachments=attachments;
     setBusy(true);
     setError('');
-
     try{
       recognitionRef.current?.stop?.();
       setVoiceState('idle');
       stopSpeaking();
-
-      const mediaFrames=selectedAttachments.flatMap(item=>
-        Array.isArray(item?.frames)?item.frames:[]
-      );
+      const mediaFrames=selectedAttachments.flatMap(item=>item.frames);
       const userContent=mediaFrames.length
         ? [{type:'text',text:content||'Analyse les médias joints et décris les éléments observables.'},...mediaFrames.map(url=>({type:'image_url',image_url:{url,detail:'low'}}))]
         : content;
-
       const history=buildConversationHistory(messages);
       const apiHistory=history.map(message=>{
         const messageContent=message.apiContent||message.content;
@@ -89,18 +83,17 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       const next=[...apiHistory,{role:'user',content:userContent}];
       const displayContent=content||'Médias joints pour analyse';
       const userMessage={role:'user',content:displayContent,attachments:selectedAttachments,apiContent:userContent};
-
       setMessages([...history,userMessage].slice(-16));
       setDraft('');
       setAttachments([]);
-
       const data=await requestChat(api,next,{kind});
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
       if(autoRead)speakText(data.result);
     }catch(err){
       setDraft(content);
       setAttachments(selectedAttachments);
-      setError((err.message||'Connexion impossible.')+' Ton message et ses médias ont été conservés pour réessayer.');
+      const reason=err instanceof TypeError?'Connexion au moteur indisponible. Vérifie ton réseau puis réessaie.':(err.message||'Connexion impossible.');
+      setError(reason+' Ton message et ses médias ont été conservés pour réessayer.');
     }
     finally{sendingRef.current=false;setBusy(false);}
   }
@@ -185,52 +178,88 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     speakText(value,index);
   }
 
-  return <section className="conversationWorkspace">
-    <header className="conversationHero">
-      <div className="conversationOrb" aria-hidden="true"><span> B </span><i/><b/></div>
-      <div><p className="eyebrow">BAYE · CONVERSATION INFINITY</p><h1>Une intelligence <em>en mouvement.</em></h1><p>Le cœur conversationnel de BAYE, conçu et développé par WEMAD, réunit le dialogue et les espaces de l’application.</p></div>
-      <div className="conversationHeaderActions">{messages.length>0&&<button className="newConversation" onClick={exportConversation}>Exporter .TXT ↓</button>}<button className="newConversation" onClick={()=>{setMessages([]);setError('');setDraft('');stopSpeaking();stopVoice();}}>Nouvelle discussion ↻</button></div>
+  function startNewConversation(){
+    if(busy||sendingRef.current)return;
+    const hasContent=messages.length>0||Boolean(draft.trim())||attachments.length>0;
+    if(hasContent&&!window.confirm('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés. Exporte d’abord les messages si tu souhaites les conserver.'))return;
+    setMessages([]);
+    setDraft('');
+    setAttachments([]);
+    setError('');
+    stopSpeaking();
+    stopVoice();
+  }
+
+  return <section className="conversationWorkspace futureConversation infinityExperience">
+    <header className="infinityHeader">
+      <div className="infinityIdentity">
+        <div className="infinityMark" aria-hidden="true">∞</div>
+        <div><span>BAYE <b>INFINITY</b></span><small>BY WEMAD · CONVERSATION CORE</small></div>
+      </div>
+      <div className="infinityHeaderStatus"><i/>{busy?'EN COURS':'ESPACE ACTIF'}</div>
+      <button type="button" className="infinityNew" onClick={startNewConversation} disabled={busy} aria-label="Nouvelle discussion" title="Nouvelle discussion">＋</button>
     </header>
-    <div className="conversationFrame">
-      <div className="conversationTop"><span><i/> BAYE CORE · SESSION ACTIVE</span><small>CONTINUITÉ PENDANT LA NAVIGATION</small></div>
-      <div className="conversationMessages" aria-live="polite">
-        {messages.length===0&&<div className="conversationWelcome"><div className="welcomePulse">✧</div><h2>Je t’écoute.</h2><p>Commence par écrire ou utiliser le microphone. BAYE répondra dans le fil de la discussion.</p><div className="suggestionPrompts"><button onClick={()=>setDraft('Aide-moi à développer une idée de projet réaliste.')}>Développer une idée <span>↗</span></button><button onClick={()=>setDraft('Explique-moi ce sujet simplement, puis approfondis.')}>Apprendre quelque chose <span>↗</span></button><button onClick={()=>setDraft('Aide-moi à analyser un problème et trouver des solutions.')}>Résoudre un problème <span>↗</span></button></div></div>}
-        {messages.map((message,index)=><article key={index} className={'chatMessage '+message.role}>
-          <div className="chatAvatar">{message.role==='assistant'?'B':'VOUS'}</div>
-          <div className="chatBubble"><div className="chatRole">{message.role==='assistant'?'BAYE':'VOUS'}</div>{message.attachments?.length>0&&<div className="chatMediaPreviews">{message.attachments.map((item,itemIndex)=><div className="chatMediaPreview" key={itemIndex}><img src={item.preview} alt={item.kind==='video'?'Aperçu de la vidéo importée':'Image importée'}/><small>{item.kind==='video'?'VIDÉO · '+item.frames.length+' IMAGES ANALYSÉES':'IMAGE'}</small></div>)}</div>}<div className="chatContent">{message.content}</div>
-            {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>SCREENING QUALITÉ BAYE · HEURISTIQUE</small><p>Indicateur non factuel, ne certifie pas la véracité.</p>{message.qualityEvaluation.findings?.length>0&&<ul>{message.qualityEvaluation.findings.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}{message.role==='assistant'&&message.handoff&&<div className="globalHandoff"><small>ORIENTATION BAYE GLOBAL · {message.handoff.status.replaceAll('_',' ').toUpperCase()}</small><p>La demande est préparée, mais aucune action du module n’a été lancée.</p><button type="button" onClick={()=>onOpenModule?.(message.handoff)}>{message.handoff.label} ↗</button></div>}
-            {message.role==='assistant'&&<div className="chatActions"><button onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'■ Arrêter':'◖ Écouter'}</button><button onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
+
+    <div className="infinityIntro">
+      <div><p className="infinityEyebrow">UN ESPACE. SANS FRONTIÈRES.</p><h1>Que souhaitez-vous <em>explorer ?</em></h1></div>
+      {messages.length>0&&<button type="button" className="infinityExport" onClick={exportConversation}>Exporter <span>↗</span></button>}
+    </div>
+
+    <div className="infinityStage">
+      <div className="infinityStageBar"><span><i/> DIALOGUE EN DIRECT</span><span>{kind.toUpperCase()} <b>·</b> CORE 01</span></div>
+      <div className="infinityTranscript" aria-live="polite">
+        {messages.length===0&&<div className="infinityWelcome">
+          <div className="infinityWelcomeOrb" aria-hidden="true"><span>∞</span><i/></div>
+          <p className="infinityEyebrow">VOTRE ESPACE DE RÉFLEXION</p>
+          <h2>Une idée peut tout commencer.</h2>
+          <p>Posez votre question. Explorez une piste. Construisons la suite ensemble.</p>
+          <div className="infinitySuggestions">
+            <button type="button" onClick={()=>setDraft('Aide-moi à développer une idée de projet réaliste.')}><span>✳</span><b>Faire naître une idée</b><i>↗</i></button>
+            <button type="button" onClick={()=>setDraft('Explique-moi ce sujet simplement, puis approfondis.')}><span>⌘</span><b>Comprendre en profondeur</b><i>↗</i></button>
+            <button type="button" onClick={()=>setDraft('Aide-moi à analyser un problème et trouver des solutions.')}><span>◇</span><b>Résoudre un défi</b><i>↗</i></button>
+          </div>
+        </div>}
+
+        {messages.map((message,index)=><article key={index} className={'infinityMessage '+message.role}>
+          <div className="infinityMessageMark">{message.role==='assistant'?'∞':'VOUS'}</div>
+          <div className="infinityMessageBody">
+            <div className="infinityMessageMeta"><b>{message.role==='assistant'?'BAYE':'VOUS'}</b><span>{message.role==='assistant'?'INTELLIGENCE':'MESSAGE'}</span></div>
+            {message.attachments?.length>0&&<div className="chatMediaPreviews">{message.attachments.map((item,itemIndex)=><div className="chatMediaPreview" key={itemIndex}><img src={item.preview} alt={item.kind==='video'?'Aperçu de la vidéo importée':'Image importée'}/><small>{item.kind==='video'?'VIDÉO · '+item.frames.length+' IMAGES':'IMAGE'}</small></div>)}</div>}
+            <div className="infinityMessageText">{message.content}</div>
+            {message.role==='assistant'&&message.qualityEvaluation&&<div className="chatQuality hint quiet"><small>INDICATEUR QUALITÉ BAYE · HEURISTIQUE</small><p>Ne certifie pas la véracité du contenu.</p>{message.qualityEvaluation.findings?.length>0&&<ul>{message.qualityEvaluation.findings.map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>}</div>}
+            {message.role==='assistant'&&message.handoff&&<div className="globalHandoff"><small>ORIENTATION BAYE GLOBAL · {message.handoff.status.replaceAll('_',' ').toUpperCase()}</small><p>La demande est préparée, mais aucune action du module n’a été lancée.</p><button type="button" onClick={()=>onOpenModule?.(message.handoff)}>{message.handoff.label} ↗</button></div>}
+            {message.role==='assistant'&&<div className="infinityMessageActions"><button type="button" onClick={()=>readAloud(message.content,index)}>{speakingIndex===index?'Arrêter la lecture':'Écouter'}</button><button type="button" onClick={()=>{navigator.clipboard?.writeText(message.content).catch(()=>setError('Copie indisponible.'));}}>Copier</button></div>}
           </div>
         </article>)}
-        {busy&&<div className="chatThinking"><span className="chatAvatar">B</span><div><b>BAYE réfléchit</b><i/><i/><i/></div></div>}
+
+        {busy&&<div className="infinityThinking"><span>∞</span><div><b>BAYE construit sa réponse</b><small>Analyse en cours</small></div><i/><i/><i/></div>}
         <div ref={endRef}/>
       </div>
-      {error&&<div className="chatError" role="alert">{error}<button onClick={()=>setError('')}>Fermer</button></div>}
-      <div className="voiceSettings conversationSettings">
-        <label htmlFor="bayeConversationMode">Mode de conversation</label>
-        <select id="bayeConversationMode" value={kind} onChange={event=>onKindChange?.(event.target.value)}>
-          <option value="Conversation">Conversation globale</option>
-          <option value="Texte">Texte</option>
-          <option value="Idée de projet">Idée de projet</option>
-          <option value="Plan">Plan</option>
-          <option value="Code">Code</option>
-          <option value="Message">Message</option>
-        </select>
-        <label htmlFor="bayeVoiceLanguage">Langue de la voix</label>
-        <select id="bayeVoiceLanguage" value={voiceLanguage} onChange={event=>setVoiceLanguage(event.target.value)}>
-          {VOICE_LANGUAGES.map(language=><option key={language.code} value={language.code}>{language.label}</option>)}
-        </select>
-        <label className="autoRead"><input type="checkbox" checked={autoRead} onChange={event=>setAutoRead(event.target.checked)}/> Lire automatiquement les réponses</label>
+
+      {error&&<div className="infinityError" role="alert"><span>!</span><div><b>Envoi non abouti</b><p>{error}</p></div><button type="button" onClick={()=>setError('')} aria-label="Fermer le message">×</button></div>}
+
+      {attachments.length>0&&<div className="infinityPending"><div><b>{attachments.length} média(x) ajouté(s)</b><small>{attachments.reduce((count,item)=>count+item.frames.length,0)} image(s) préparées pour l’envoi.</small></div><div className="bayeMediaPendingItems">{attachments.map((item,index)=><div className="bayeMediaPendingItem" key={index}><img src={item.preview} alt={item.kind==='video'?'Aperçu vidéo':'Aperçu image'}/><span>{item.kind==='video'?'VIDÉO':'IMAGE'}</span><button type="button" onClick={()=>setAttachments(current=>current.filter((_,itemIndex)=>itemIndex!==index))} disabled={busy} aria-label="Retirer le média">×</button></div>)}</div></div>}
+
+      <div className="infinityComposer">
+        <div className="infinityComposerTop"><span>MESSAGE À BAYE</span><small>{voiceState==='listening'?'MICRO ACTIF · PARLEZ':'ESPACE PRIVÉ DE SAISIE'}</small></div>
+        <div className="infinityInput">
+          <BayePlusMenu disabled={busy} onCreateImage={()=>onCreateImage?.(draft.trim())} onPickMedia={pickMedia}/>
+          <button type="button" className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} disabled={busy} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>◖</button>
+          <textarea disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écrivez votre message…'} aria-label="Message à BAYE"/>
+          <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={(!draft.trim()&&!attachments.length)||busy} aria-busy={busy} aria-label={busy?'Envoi en cours':'Envoyer le message'} title={busy?'BAYE traite votre message':'Envoyer le message'}>{busy?'···':'↑'}</button>
+        </div>
+        <div className="infinityComposerFoot"><span>ENTRÉE POUR ENVOYER</span><span>MAJ + ENTRÉE POUR UNE LIGNE</span></div>
       </div>
-      {attachments.length>0&&<div className="bayeMediaPending"><div><b>{attachments.length} média(x) prêt(s)</b><small>{attachments.reduce((count,item)=>count+item.frames.length,0)} image(s) seront transmises au moteur visuel configuré.</small></div><div className="bayeMediaPendingItems">{attachments.map((item,index)=><div className="bayeMediaPendingItem" key={index}><img src={item.preview} alt={item.kind==='video'?'Aperçu vidéo':'Aperçu image'}/><span>{item.kind==='video'?'VIDÉO':'IMAGE'}</span><button type="button" onClick={()=>setAttachments(current=>current.filter((_,itemIndex)=>itemIndex!==index))} aria-label="Retirer le média">×</button></div>)}</div></div>}
-      <div className="composer">
-        <BayePlusMenu onCreateImage={()=>onCreateImage?.(draft.trim())} onPickMedia={pickMedia}/>
-        <button className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>{voiceState==='listening'?'■':'🎙'}</button>
-        <textarea value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écris ton message à BAYE…'} aria-label="Message à BAYE"/>
-        <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={(!draft.trim()&&!attachments.length)||busy} aria-label="Envoyer le message">↑</button>
-      </div>
-      <div className="composerFoot"><span>{voiceState==='listening'?'MICROPHONE ACTIF · PARLE MAINTENANT':'ENTRÉE POUR ENVOYER · MAJ + ENTRÉE POUR UNE LIGNE'}</span><span>VOIX DU NAVIGATEUR · QUALITÉ SELON APPAREIL ET LANGUE</span></div>
+
+      <details className="infinityPreferences">
+        <summary><span>Préférences de conversation</span><b>＋</b></summary>
+        <div className="infinityPreferenceGrid">
+          <label htmlFor="bayeConversationMode">MODE<select id="bayeConversationMode" value={kind} onChange={event=>onKindChange?.(event.target.value)}><option value="Conversation">Conversation globale</option><option value="Texte">Texte</option><option value="Idée de projet">Idée de projet</option><option value="Plan">Plan</option><option value="Code">Code</option><option value="Message">Message</option></select></label>
+          <label htmlFor="bayeVoiceLanguage">LANGUE DE LA VOIX<select id="bayeVoiceLanguage" value={voiceLanguage} onChange={event=>setVoiceLanguage(event.target.value)}>{VOICE_LANGUAGES.map(language=><option key={language.code} value={language.code}>{language.label}</option>)}</select></label>
+          <label className="infinityAutoRead"><input type="checkbox" checked={autoRead} onChange={event=>setAutoRead(event.target.checked)}/> Lire les réponses automatiquement</label>
+        </div>
+      </details>
     </div>
-    <p className="conversationDisclosure">{visionStatusKnown?(visionConfigured?'MODULE VISION ACTIF · Les médias visuels peuvent être soumis au moteur BAYE.':'MODULE VISION EN ATTENTE · Les médias peuvent être préparés, mais l’analyse visuelle n’est pas active.'):'STATUT DU MODULE VISION INCONNU · Vérifie sa disponibilité avant d’envoyer un média.'} La saisie et la lecture vocales reposent sur les fonctions prises en charge par le navigateur et l’appareil. Une vidéo est analysée à partir de quatre images maximum ; sa piste audio n’est pas analysée.</p>
+    <p className="infinityDisclosure">{visionStatusKnown?(visionConfigured?'MODULE VISION ACTIF · Les médias visuels peuvent être soumis au moteur BAYE.':'MODULE VISION EN ATTENTE · Les médias peuvent être préparés, mais l’analyse visuelle n’est pas active.'):'STATUT DU MODULE VISION INCONNU · Vérifie sa disponibilité avant d’envoyer un média.'} La saisie et la lecture vocales dépendent des fonctions du navigateur et de l’appareil. Les vidéos sont analysées à partir d’images extraites ; leur piste audio n’est pas analysée.</p>
   </section>;
 }

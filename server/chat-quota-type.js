@@ -1,11 +1,11 @@
-export function resolveChatQuotaType({ messages, mediaKind } = {}) {
-  const hasAttachments = Array.isArray(messages) && messages.some(message =>
+// The chat API receives images, including locally sampled video contact sheets.
+// Do not trust a browser-supplied mediaKind to select a different entitlement.
+export function resolveChatQuotaType({ messages } = {}) {
+  const hasImagePayload = Array.isArray(messages) && messages.some(message =>
     message?.role === 'user'
     && Array.isArray(message.content)
     && message.content.some(part => part?.type === 'image_url'),
   );
 
-  if (!hasAttachments) return 'text';
-  if (mediaKind === 'video') return 'video';
-  return 'image';
+  return hasImagePayload ? 'image' : 'text';
 }

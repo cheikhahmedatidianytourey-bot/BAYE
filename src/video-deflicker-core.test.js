@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculateMeanLuma, computeDeflickerAdjustment } from './video-deflicker-core.js';
+
+test('mean luminance uses weighted RGB values and ignores alpha', () => {
+  const pixels = new Uint8ClampedArray([255, 255, 255, 0, 0, 0, 0, 255]);
+  assert.ok(Math.abs(calculateMeanLuma(pixels) - 0.5) < 0.0001);
+});
+
+test('mean luminance rejects empty or malformed pixel buffers', () => {
+  assert.throws(() => calculateMeanLuma(new Uint8ClampedArray()), TypeError);
+  assert.throws(() => calculateMeanLuma(new Uint8ClampedArray([1, 2, 3])), TypeError);
+});
+
+test('first video frame establishes the reference without changing exposure', () => {
+  const result = computeDeflickerAdjustment(0.4);
+  assert.equal(result.gain, 1);
+  assert.equal(result.baselineLuma, 0.4);
+  assert.equal(result.sceneCut, false);
+});
+
+test('a bright flicker is attenuated without an abrupt gain jump', () => {
+  const result = computeDeflickerAdjustment(0.58, { baselineLuma: 0.5, gain: 1 });
+  assert.ok(result.gain < 1);
+  assert.ok(result.gain > 0.78);
+  assert.ok(result.baselineLuma > 0.5);
+});
+
+test('a dark flicker is lifted toward the temporal baseline', () => {
+  const result = computeDeflickerAdjustment(0.43, { baselineLuma: 0.5, gain: 1 });
+  assert.ok(result.gain > 1);
+  assert.ok(result.gain < 1.28);
+});
+
+test('scene changes reset the reference rather than flashing the next scene', () => {
+  const result = computeDeflickerAdjustment(0.9, { baselineLuma: 0.35, gain: 1.15 });
+  assert.equal(result.gain, 1);
+  assert.equal(result.baselineLuma, 0.9);
+  assert.equal(result.sceneCut, true);
+});
+
+test('zero strength leaves every frame unchanged', () => {
+  const result = computeDeflickerAdjustment(0.6, { baselineLuma: 0.4, gain: 1 }, { strength: 0 });
+  assert.equal(result.gain, 1);
+});
+
+test('correction gain is bounded for very dark or bright frames', () => {
+  const bright = computeDeflickerAdjustment(0.75, { baselineLuma: 0.3, gain: 1 });
+  const dark = computeDeflickerAdjustment(0.3, { baselineLuma: 0.75, gain: 1 });
+  assert.ok(bright.gain >= 0.78 && bright.gain <= 1.28);
+  assert.ok(dark.gain >= 0.78 && dark.gain <= 1.28);
+});

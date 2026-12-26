@@ -12,6 +12,19 @@ test('missing, null, and assistant-only histories fail closed to an empty histor
   assert.deepEqual(buildConversationHistory([{role:'assistant',content:'Hello'}]),[]);
 });
 
+test('malformed entries and unsupported roles are discarded safely',()=>{
+  assert.deepEqual(buildConversationHistory([
+    null,
+    {role:'system',content:'unsupported'},
+    {role:'user',content:'keep'},
+    undefined,
+    {role:'assistant',content:'reply'}
+  ]),[
+    {role:'user',content:'keep'},
+    {role:'assistant',content:'reply'}
+  ]);
+});
+
 test('history starts at its first user message and excludes a trailing failed user turn',()=>{
   const history=[
     {role:'assistant',content:'orphan'},

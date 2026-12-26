@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appendRecorderChunk, calculateMeanLuma, computeDeflickerAdjustment } from './video-deflicker-core.js';
+import { VIDEO_DEFLICKER_LIMITS } from './video-deflicker.js';
 
 test('mean luminance uses weighted RGB values and ignores alpha', () => {
   const pixels = new Uint8ClampedArray([255, 255, 255, 0, 0, 0, 0, 255]);
@@ -39,9 +40,15 @@ test('scene changes reset the reference rather than flashing the next scene', ()
   assert.equal(result.sceneCut, true);
 });
 
-test('zero strength leaves every frame unchanged', () => {
-  const result = computeDeflickerAdjustment(0.6, { baselineLuma: 0.4, gain: 1 }, { strength: 0 });
+test('zero percent strength disables correction immediately, even after a prior gain change', () => {
+  const result = computeDeflickerAdjustment(
+    0.6,
+    { baselineLuma: 0.5, gain: 1.2 },
+    { strength: 0 }
+  );
   assert.equal(result.gain, 1);
+  assert.equal(result.baselineLuma, 0.6);
+  assert.equal(result.sceneCut, false);
 });
 
 test('correction gain is bounded for very dark or bright frames', () => {
@@ -50,7 +57,6 @@ test('correction gain is bounded for very dark or bright frames', () => {
   assert.ok(bright.gain >= 0.78 && bright.gain <= 1.28);
   assert.ok(dark.gain >= 0.78 && dark.gain <= 1.28);
 });
-
 
 test('fully black frames are passed through without division by zero or gain amplification', () => {
   const black = computeDeflickerAdjustment(0, { baselineLuma: 0.4, gain: 1.1 });
@@ -79,4 +85,10 @@ test('recorder chunk collection enforces the output size limit', () => {
   state = appendRecorderChunk(state, new Blob(['78901']), 10);
   assert.equal(state.exceeded, true);
   assert.equal(state.chunks.length, 1);
+});
+
+test('the current staged duration ceiling is two minutes, with existing file limits retained', () => {
+  assert.equal(VIDEO_DEFLICKER_LIMITS.maximumDurationSeconds, 120);
+  assert.equal(VIDEO_DEFLICKER_LIMITS.maximumInputBytes, 20 * 1024 * 1024);
+  assert.equal(VIDEO_DEFLICKER_LIMITS.maximumOutputBytes, 100 * 1024 * 1024);
 });

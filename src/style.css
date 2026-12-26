@@ -975,3 +975,10 @@ body{
 .videoDeflickerResultFoot a{color:#e8d08f;font-weight:700;text-decoration:none}
 .videoDeflickerResultFoot a:hover{text-decoration:underline}
 @media(max-width:600px){.videoDeflicker{padding:13px;border-radius:14px;gap:12px}.videoDeflickerHeading p:not(.eyebrow){font-size:11px}.videoDeflickerFile{display:grid;justify-items:center;gap:8px}.videoDeflickerFile input{max-width:100%;margin-left:0}.videoDeflickerResultFoot{display:grid;gap:8px}}
+
+/* BAYE Motion — explicit user control before local correction */
+.videoDeflickerToggle{display:flex;align-items:flex-start;gap:11px;padding:12px;border:1px solid #52698a;border-radius:11px;background:#142640;color:#e8effa;font-size:11px;line-height:1.5;cursor:pointer}
+.videoDeflickerToggle input{flex:0 0 auto;width:17px;height:17px;margin:1px 0 0;accent-color:#d5b56c}
+.videoDeflickerToggle span{display:grid;gap:3px}
+.videoDeflickerToggle small{color:#9db0ca;font-size:10px}
+.videoDeflickerStrength input:disabled{opacity:.45;cursor:not-allowed}

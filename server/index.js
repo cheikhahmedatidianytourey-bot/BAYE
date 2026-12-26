@@ -32,6 +32,7 @@ import { inspectBuildTestRequest } from './project-build-test-api.js';
 import { runProjectBuildTest } from './project-build-test-runner.js';
 import { createConfiguredRenderSandboxAdapter } from './render-sandbox-adapter.js';
 import { validateChatMessages } from './chat-contract.js';
+import { resolveChatQuotaType } from './chat-quota-type.js';
 import { getVisionCapabilityStatus } from './ai/vision-capability.js';
 import { analyzeCloudflareVision, VisionProviderError } from './ai/vision-adapter.js';
 import { getGlobalCapabilityCatalog, resolveGlobalCapability } from './global-capability-router.js';
@@ -422,7 +423,7 @@ app.post('/api/projects/build-test', generationLimiter, async (req,res)=>{
   }
 });
 
-app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,res)=>{
+app.post('/api/chat', generationLimiter, enforceFreeQuota(req => resolveChatQuotaType(req.body)), async (req,res)=>{
   try{
     const checked=validateChatMessages(req.body?.messages);
     if(!checked.valid)return res.status(400).json({error:checked.reason});

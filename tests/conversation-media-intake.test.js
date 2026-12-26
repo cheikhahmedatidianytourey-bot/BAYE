@@ -43,3 +43,12 @@ test('Vision analysis is routed to its isolated Cloudflare adapter, not the text
   assert.ok(index.includes('const response=checked.hasAttachments'));
   assert.ok(index.includes('VisionProviderError'));
 });
+
+
+test('Multiple visual frames are combined locally into one Cloudflare image request', () => {
+  assert.match(mediaHelper, /export async function combineChatMediaFrames/);
+  assert.match(mediaHelper, /VISUEL /);
+  assert.match(conversation, /await combineChatMediaFrames\(mediaFrames\)/);
+  assert.match(conversation, /type:'image_url',image_url:\{url:visionImage/);
+  assert.match(index, /analyzeCloudflareVision\(\{messages:requestMessages\}\)/);
+});

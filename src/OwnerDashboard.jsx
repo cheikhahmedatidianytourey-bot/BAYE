@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { startAuthentication, startRegistration, browserSupportsWebAuthn } from '@simplewebauthn/browser';
 
-const API = 'https://baye-ai-gateway.onrender.com';
+const API = (import.meta.env.VITE_BAYE_API_URL || 'https://baye-ai-gateway.onrender.com').replace(/\/+$/, '');
 const PERMISSIONS = [
   ['billing:read', 'Consulter la facturation'],
   ['billing:manage', 'Gérer la facturation'],
@@ -27,8 +28,30 @@ async function api(path, token, options = {}) {
   return data;
 }
 
+async function publicApi(path, body) {
+  const response = await fetch(API + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Erreur HTTP ' + response.status);
+  return data;
+}
+
 export default function OwnerDashboard() {
   const [token, setToken] = useState('');
+  const [code, setCode] = useState('');
+  const [legacyPhrase, setLegacyPhrase] = useState('');
+  const [enrollmentCode, setEnrollmentCode] = useState('');
+  const [enrollmentConfirmation, setEnrollmentConfirmation] = useState('');
+  const [currentCode, setCurrentCode] = useState('');
+  const [replacementCode, setReplacementCode] = useState('');
+  const [replacementConfirmation, setReplacementConfirmation] = useState('');
+  const [securityStatus, setSecurityStatus] = useState(null);
+  const [passkeys, setPasskeys] = useState([]);
+  const [deviceLabel, setDeviceLabel] = useState('Samsung principal');
   const [owner, setOwner] = useState(null);
   const [admins, setAdmins] = useState([]);
   const [audit, setAudit] = useState({ items: [], page: 1, pageSize: 25, total: 0 });
@@ -38,24 +61,155 @@ export default function OwnerDashboard() {
   const [newCredential, setNewCredential] = useState('');
   const [form, setForm] = useState({ displayName: '', email: '', permissions: ['users:read'] });
 
-  async function connect(event) {
+  useEffect(() => {
+    let active = true;
+    fetch(API + '/api/owner/security/status', { cache: 'no-store' })
+      .then(response => response.json().then(data => ({ response, data })))
+      .then(({ response, data }) => {
+        if (!response.ok) throw new Error(data.error || 'État OWNER indisponible.');
+        if (active) setSecurityStatus(data);
+      })
+      .catch(err => { if (active) { setSecurityStatus({ unavailable: true }); setError(err.message || 'État OWNER indisponible.'); } });
+    return () => { active = false; };
+  }, []);
+
+  async function enroll(event) {
     event.preventDefault();
-    if (!token.trim() || loading) return;
+    if (loading) return;
+    if (!browserSupportsWebAuthn()) { setError('Ce navigateur ne prend pas en charge les passkeys.'); return; }
+    if (enrollmentCode !== enrollmentConfirmation) { setError('Les deux saisies du nouveau code ne correspondent pas.'); return; }
     setLoading(true); setError(''); setNotice('');
     try {
-      const access = await api('/api/owner/access', token.trim());
-      const registry = await api('/api/owner/admins', token.trim());
-      const auditLog = await api('/api/owner/audit?page=1&pageSize=25', token.trim());
-      setOwner(access); setAdmins(registry.admins || []); setAudit(auditLog);
+      const prepared = await publicApi('/api/owner/enroll/options', {
+        legacyPhrase,
+        label: deviceLabel,
+      });
+      const registration = await startRegistration({ optionsJSON: prepared.options });
+      const result = await publicApi('/api/owner/enroll/verify', {
+        ceremonyId: prepared.ceremonyId,
+        response: registration,
+        newPassphrase: enrollmentCode,
+        label: deviceLabel,
+      });
+      setSecurityStatus({ initialized: true, activePasskeys: 1, requiresEnrollment: false });
+      setNotice('BAYE OWNER est initialisé. Ton code personnel est protégé par dérivation cryptographique ; connecte-toi maintenant avec ce code et la vérification de ton appareil.');
     } catch (err) {
-      setOwner(null); setAdmins([]);
-      setError(err.message || 'Authentification impossible.');
-    } finally { setLoading(false); }
+      setError(err.message || 'Initialisation OWNER impossible.');
+    } finally {
+      setLegacyPhrase(''); setEnrollmentCode(''); setEnrollmentConfirmation('');
+      setLoading(false);
+    }
   }
 
-  function disconnect() {
-    setToken(''); setOwner(null); setAdmins([]); setAudit({ items: [], page: 1, pageSize: 25, total: 0 }); setNewCredential('');
+  async function connect(event) {
+    event.preventDefault();
+    if (!code || loading) return;
+    if (!browserSupportsWebAuthn()) { setError('Ce navigateur ne prend pas en charge les passkeys.'); return; }
+    let temporarySessionToken = '';
+    setLoading(true); setError(''); setNotice('');
+    try {
+      const firstFactor = await publicApi('/api/owner/login/code', { code });
+      const prepared = await publicApi('/api/owner/login/options', { preAuthToken: firstFactor.preAuthToken });
+      const assertion = await startAuthentication({ optionsJSON: prepared.options });
+      const authentication = await publicApi('/api/owner/login/verify', {
+        preAuthToken: firstFactor.preAuthToken,
+        ceremonyId: prepared.ceremonyId,
+        response: assertion,
+      });
+      if (typeof authentication.sessionToken !== 'string') throw new Error('Session OWNER complète non reçue.');
+      temporarySessionToken = authentication.sessionToken;
+      const sessionToken = authentication.sessionToken;
+      const [access, registry, auditLog, deviceRegistry] = await Promise.all([
+        api('/api/owner/access', sessionToken),
+        api('/api/owner/admins', sessionToken),
+        api('/api/owner/audit?page=1&pageSize=25', sessionToken),
+        api('/api/owner/security/passkeys', sessionToken),
+      ]);
+      setToken(sessionToken);
+      temporarySessionToken = '';
+      setOwner(access); setAdmins(registry.admins || []); setAudit(auditLog);
+      setPasskeys(deviceRegistry.passkeys || []);
+    } catch (err) {
+      if (temporarySessionToken) {
+        try { await api('/api/owner/session', temporarySessionToken, { method: 'DELETE' }); } catch {}
+      }
+      setToken(''); setOwner(null); setAdmins([]); setPasskeys([]);
+      setError(err.message || 'Authentification impossible.');
+    } finally { setCode(''); setLoading(false); }
+  }
+
+  async function disconnect() {
+    const activeToken = token.trim();
+    setToken(''); setOwner(null); setAdmins([]); setPasskeys([]);
+    setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+    setNewCredential('');
     setError(''); setNotice('');
+    try {
+      if (activeToken) await api('/api/owner/session', activeToken, { method: 'DELETE' });
+      setNotice('Session OWNER révoquée côté serveur et fermée dans le navigateur.');
+    } catch (err) {
+      setError('Session fermée dans le navigateur, mais révocation côté serveur non confirmée. Elle expirera au plus tard dans 15 minutes. ' + (err.message || ''));
+    }
+  }
+
+  async function refreshPasskeys() {
+    const result = await api('/api/owner/security/passkeys', token.trim());
+    setPasskeys(result.passkeys || []);
+  }
+
+  async function addPasskey(event) {
+    event.preventDefault();
+    if (loading) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      const prepared = await api('/api/owner/security/passkeys/options', token.trim(), {
+        method: 'POST', body: JSON.stringify({ label: deviceLabel }),
+      });
+      const registration = await startRegistration({ optionsJSON: prepared.options });
+      await api('/api/owner/security/passkeys/verify', token.trim(), {
+        method: 'POST', body: JSON.stringify({
+          ceremonyId: prepared.ceremonyId, response: registration, label: deviceLabel,
+        }),
+      });
+      await refreshPasskeys();
+      setNotice('Nouvel appareil enregistré. Conserve plusieurs appareils avant de révoquer ton téléphone principal.');
+    } catch (err) { setError(err.message || 'Ajout de l’appareil impossible.'); }
+    finally { setLoading(false); }
+  }
+
+  async function revokePasskey(passkey) {
+    if (loading || passkey.status === 'revoked') return;
+    if (passkeys.filter(item => item.status === 'active').length <= 1) {
+      setError('Le dernier appareil actif ne peut pas être révoqué. Enregistre d’abord un appareil de secours.');
+      return;
+    }
+    if (!window.confirm('Révoquer définitivement l’appareil « ' + passkey.label + ' » ?')) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      await api('/api/owner/security/passkeys/' + encodeURIComponent(passkey.id), token.trim(), { method: 'DELETE' });
+      try { await api('/api/owner/session', token.trim(), { method: 'DELETE' }); } catch {}
+      setToken(''); setOwner(null); setAdmins([]); setPasskeys([]);
+      setSecurityStatus(current => ({ ...(current || {}), initialized: true }));
+      setNotice('Appareil révoqué et session locale fermée par sécurité. Reconnecte-toi avec un appareil encore actif.');
+    } catch (err) { setError(err.message || 'Révocation impossible.'); }
+    finally { setLoading(false); }
+  }
+
+  async function changeOwnerCode(event) {
+    event.preventDefault();
+    if (loading) return;
+    if (replacementCode !== replacementConfirmation) { setError('Les deux saisies du nouveau code ne correspondent pas.'); return; }
+    setLoading(true); setError(''); setNotice('');
+    try {
+      await api('/api/owner/security/passphrase', token.trim(), {
+        method: 'POST',
+        body: JSON.stringify({ currentCode, newCode: replacementCode }),
+      });
+      setToken(''); setOwner(null); setAdmins([]); setPasskeys([]);
+      setCurrentCode(''); setReplacementCode(''); setReplacementConfirmation('');
+      setNotice('Code secret modifié. Toutes les sessions ont été révoquées ; reconnecte-toi avec le nouveau code et ton appareil.');
+    } catch (err) { setError(err.message || 'Modification du code impossible.'); }
+    finally { setLoading(false); }
   }
 
   async function refreshAdmins() {
@@ -122,20 +276,61 @@ export default function OwnerDashboard() {
       </div><div className="ownerSeal" aria-hidden="true">B<span>OWNER</span></div>
     </div>
 
-    {!owner ? <form className="panel ownerLogin" onSubmit={connect}>
-      <p className="eyebrow">AUTHENTIFICATION PROPRIÉTAIRE</p>
+    {!owner ? (!securityStatus ? <div className="panel ownerLogin"><h2>Préparation de BAYE OWNER…</h2><p>Vérification de l’état sécurisé.</p></div> : securityStatus.unavailable ? <div className="panel ownerLogin"><h2>Accès indisponible</h2><p>La base de sécurité OWNER n’est pas joignable ou la migration requise n’est pas appliquée.</p></div> : !securityStatus.initialized ? <form className="panel ownerLogin" onSubmit={enroll}>
+      <p className="eyebrow">PREMIÈRE ACTIVATION / PROPRIÉTAIRE</p>
+      <h2>Enregistrer ton appareil</h2>
+      <p>Confirme une seule fois l’accès OWNER existant, choisis ton nouveau code personnel, puis enregistre la passkey sécurisée de ton téléphone Samsung. Le code ne sera pas conservé en clair.</p>
+      <label htmlFor="owner-legacy-phrase">Phrase actuelle de validation OWNER</label>
+      <input id="owner-legacy-phrase" type="password" autoComplete="current-password" value={legacyPhrase}
+        onChange={event => setLegacyPhrase(event.target.value)} placeholder="Saisir la phrase OWNER actuelle" minLength={32} maxLength={1024} required />
+      <label htmlFor="owner-enrollment-code">Choisir ton code secret personnel</label>
+      <input id="owner-enrollment-code" type="password" autoComplete="new-password" value={enrollmentCode}
+        onChange={event => setEnrollmentCode(event.target.value)} placeholder="8 caractères minimum" minLength={8} maxLength={128} required />
+      <label htmlFor="owner-enrollment-confirm">Confirmer le code secret</label>
+      <input id="owner-enrollment-confirm" type="password" autoComplete="new-password" value={enrollmentConfirmation}
+        onChange={event => setEnrollmentConfirmation(event.target.value)} minLength={8} maxLength={128} required />
+      <label htmlFor="owner-device-label">Nom de cet appareil</label>
+      <input id="owner-device-label" value={deviceLabel} maxLength={80} onChange={event => setDeviceLabel(event.target.value)} required />
+      <button className="primary wide" type="submit" disabled={loading || legacyPhrase.length < 32 || enrollmentCode.length < 8 || enrollmentCode !== enrollmentConfirmation}>{loading ? 'Enregistrement…' : 'Enregistrer mon empreinte / passkey ↗'}</button>
+      <small className="ownerHint">La vérification utilisateur est obligatoire. Android/Samsung peut demander l’empreinte ou, selon les réglages du téléphone, le code/PIN de verrouillage sécurisé.</small>
+    </form> : <form className="panel ownerLogin" onSubmit={connect}>
+      <p className="eyebrow">AUTHENTIFICATION PROPRIÉTAIRE / 2 FACTEURS</p>
       <h2>Accès sécurisé</h2>
-      <p>Utilisez le jeton OWNER configuré côté serveur. Il reste uniquement en mémoire pendant cette session et n’est pas enregistré dans le navigateur.</p>
-      <label htmlFor="owner-token">Jeton OWNER</label>
-      <input id="owner-token" type="password" autoComplete="off" value={token}
-        onChange={event => setToken(event.target.value)} placeholder="Coller le jeton propriétaire" required />
-      <button className="primary wide" type="submit" disabled={loading || !token.trim()}>{loading ? 'Vérification…' : 'Authentifier le propriétaire ↗'}</button>
-      <small className="ownerHint">Le serveur doit disposer de BAYE_OWNER_TOKEN_SHA256 et de DATABASE_URL. Aucun secret ne doit être placé dans le code frontend.</small>
-    </form> : <>
+      <p>Entre ton code secret personnel. BAYE demandera ensuite une vérification WebAuthn sur ton appareil avant d’ouvrir une session.</p>
+      <label htmlFor="owner-code">Code secret personnel</label>
+      <input id="owner-code" type="password" autoComplete="current-password" value={code}
+        onChange={event => setCode(event.target.value)} placeholder="Ton code secret" minLength={8} maxLength={128} required />
+      <button className="primary wide" type="submit" disabled={loading || code.length < 8}>{loading ? 'Vérification en cours…' : 'Continuer avec mon appareil ↗'}</button>
+      <small className="ownerHint">Une session OWNER n’est créée qu’après validation du code et de la passkey avec user verification obligatoire. Durée : 15 minutes.</small>
+    </form>) : <>
       <div className="ownerToolbar">
         <div><span className="ownerOnline"/> <b>Session OWNER authentifiée</b><small>{owner.principal?.id || 'Propriétaire'}</small></div>
         <button className="secondary" onClick={disconnect}>Fermer la session</button>
       </div>
+      <div className="panel ownerSecurityPanel">
+        <div className="ownerSectionHead"><div><p className="eyebrow">SÉCURITÉ / PROPRIÉTAIRE</p><h2>Appareils et code personnel</h2></div><button className="secondary" onClick={() => refreshPasskeys().catch(err => setError(err.message))}>Actualiser ↻</button></div>
+        <p className="ownerHint">Les clés publiques sont conservées par BAYE. Les données biométriques restent dans le composant sécurisé du téléphone.</p>
+        <form className="ownerCreate" onSubmit={addPasskey}>
+          <label htmlFor="owner-new-device">Ajouter un appareil de secours</label>
+          <input id="owner-new-device" value={deviceLabel} maxLength={80} onChange={event => setDeviceLabel(event.target.value)} required />
+          <button className="secondary" type="submit" disabled={loading}>Enregistrer un autre appareil ↗</button>
+        </form>
+        {passkeys.map(passkey => <article className="ownerAdmin" key={passkey.id}>
+          <div className="ownerAdminTop"><div><b>{passkey.label}</b><small>{passkey.deviceType} · {passkey.backedUp ? 'sauvegarde passkey détectée' : 'appareil non sauvegardé'}</small></div><span className={'ownerState ' + (passkey.status === 'active' ? 'active' : 'revoked')}>{passkey.status === 'active' ? 'ACTIF' : 'RÉVOQUÉ'}</span></div>
+          <div className="ownerAdminFoot"><small>Dernière utilisation : {passkey.lastUsedAt ? new Date(passkey.lastUsedAt).toLocaleString('fr-FR') : 'Jamais'}</small>{passkey.status === 'active' && <button className="ownerRevoke" onClick={() => revokePasskey(passkey)} disabled={loading || passkeys.filter(item => item.status === 'active').length <= 1}>Révoquer l’appareil</button>}</div>
+        </article>)}
+        <form className="ownerCreate" onSubmit={changeOwnerCode}>
+          <p className="eyebrow">ROTATION DU CODE SECRET</p>
+          <label htmlFor="owner-current-code">Code secret actuel</label>
+          <input id="owner-current-code" type="password" autoComplete="current-password" value={currentCode} onChange={event => setCurrentCode(event.target.value)} minLength={8} maxLength={128} required />
+          <label htmlFor="owner-new-code">Nouveau code secret</label>
+          <input id="owner-new-code" type="password" autoComplete="new-password" value={replacementCode} onChange={event => setReplacementCode(event.target.value)} minLength={8} maxLength={128} required />
+          <label htmlFor="owner-confirm-code">Confirmer le nouveau code</label>
+          <input id="owner-confirm-code" type="password" autoComplete="new-password" value={replacementConfirmation} onChange={event => setReplacementConfirmation(event.target.value)} minLength={8} maxLength={128} required />
+          <button className="secondary" type="submit" disabled={loading || replacementCode.length < 8 || replacementCode !== replacementConfirmation}>Changer mon code et fermer les sessions ↗</button>
+        </form>
+      </div>
+
       <div className="ownerStats">
         <article className="panel"><small>ADMINISTRATEURS</small><strong>{admins.length}</strong><span>Registre PostgreSQL</span></article>
         <article className="panel"><small>ACCÈS ACTIFS</small><strong>{admins.filter(a => a.status === 'active').length}</strong><span>Jetons actuellement actifs</span></article>

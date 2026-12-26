@@ -1,30 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import { OWNER_PERMISSIONS, resolveOwnerPrincipal, hasBayePermission } from '../server/owner-access.js';
 
-const token = 'baye-owner-test-secret-with-at-least-32-characters';
-const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-
-test('valid owner credential resolves to the protected owner role', () => {
-  const principal = resolveOwnerPrincipal({
-    authorization: 'Bearer ' + token,
-    ownerTokenHash: tokenHash,
+test('legacy static owner bearer tokens are disabled', () => {
+  assert.equal(resolveOwnerPrincipal({
+    authorization: 'Bearer legacy-token-placeholder',
+    ownerTokenHash: 'a'.repeat(64),
     ownerId: 'owner-test',
-  });
-  assert.equal(principal.role, 'owner');
-  assert.equal(principal.id, 'owner-test');
-  assert.deepEqual(principal.permissions, OWNER_PERMISSIONS);
-  assert.equal(hasBayePermission(principal, 'billing:manage'), true);
-  assert.equal(hasBayePermission(principal, 'security:manage'), true);
-});
-
-test('missing, malformed, short, or incorrect credentials fail closed', () => {
-  assert.equal(resolveOwnerPrincipal({ ownerTokenHash: tokenHash }), null);
-  assert.equal(resolveOwnerPrincipal({ authorization: 'Basic ' + token, ownerTokenHash: tokenHash }), null);
-  assert.equal(resolveOwnerPrincipal({ authorization: 'Bearer short', ownerTokenHash: tokenHash }), null);
-  assert.equal(resolveOwnerPrincipal({ authorization: 'Bearer ' + token, ownerTokenHash: 'invalid' }), null);
-  assert.equal(resolveOwnerPrincipal({ authorization: 'Bearer wrong-secret-with-at-least-32-characters', ownerTokenHash: tokenHash }), null);
+  }), null);
+  assert.equal(resolveOwnerPrincipal({
+    authorization: 'Bearer malformed',
+    ownerTokenHash: 'a'.repeat(64),
+  }), null);
 });
 
 test('unverified owner and admin objects cannot receive permissions by claiming a role', () => {

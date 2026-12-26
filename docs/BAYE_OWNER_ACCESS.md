@@ -1,37 +1,78 @@
-# BAYE OWNER access and authorization
+# BAYE OWNER — authentification à deux facteurs
 
-BAYE OWNER is the protected top-level role. Its credential is independent from monitoring, memory, and task-queue credentials.
+BAYE OWNER utilise désormais deux facteurs obligatoires :
+1. un code secret personnel choisi par le propriétaire ;
+2. une passkey WebAuthn avec vérification de l’utilisateur par l’authentificateur de l’appareil.
 
-## Configure the owner credential
+Le code personnel est dérivé avec scrypt et un sel aléatoire dans PostgreSQL. Le serveur ne reçoit jamais de donnée d’empreinte digitale ou de modèle biométrique. Il reçoit uniquement la preuve cryptographique WebAuthn, vérifie la signature, l’origine, le RP ID, le défi et l’indicateur de vérification utilisateur, puis enregistre la clé publique et les métadonnées de la passkey.
 
-1. Generate a private token on a trusted device. In Termux:
+> WebAuthn garantit une vérification locale de l’utilisateur (« user verification »), pas le type de geste biométrique. Selon le téléphone et les réglages Android/Samsung, l’appareil peut demander l’empreinte ou utiliser son code/PIN de verrouillage comme solution de secours.
 
-   ```sh
-   openssl rand -hex 32
-   ```
+## 1. Déploiement technique requis avant activation
 
-2. Keep the generated token private. Do not commit it, paste it into issues, or send it in chat.
-3. Calculate its SHA-256 fingerprint locally:
+- Utiliser Node.js 24.
+- Installer les dépendances de ce dépôt avec `npm install` (ou `npm ci` si le lockfile est présent).
+- Appliquer les migrations existantes jusqu’à `server/migrations/031_durable_controlled_task_queue.sql`.
+- Appliquer ensuite `server/migrations/032_owner_passkey_security.sql` sur la base PostgreSQL BAYE.
+- Exécuter `npm test`, `npm run build` et les tests SQL de migration 032.
+- Ne pas lancer l’authentification OWNER sur une base non migrée : les routes renvoient 503 et échouent de manière fermée.
 
-   ```sh
-   printf '%s' 'PASTE_TOKEN_LOCALLY' | sha256sum
-   ```
+La migration 032 n’est volontairement pas exécutée automatiquement au démarrage du serveur. Elle doit être appliquée par le processus de migration contrôlé.
 
-4. In the BAYE gateway Render service, add `BAYE_OWNER_TOKEN_SHA256` with only the 64-character hexadecimal fingerprint. Optionally set `BAYE_OWNER_ID` to a stable non-secret owner identifier.
-5. Restart/redeploy the gateway after setting the variable.
+## 2. Origine WebAuthn approuvée
 
-The raw owner token is supplied only as an HTTP bearer credential. It is never stored in the repository or as a Render environment variable.
+Par défaut :
+- RP ID : `baye-app.onrender.com`
+- origine exacte : `https://baye-app.onrender.com`
 
-## Authentication and authorization
+Les variables optionnelles `BAYE_OWNER_RP_ID` et `BAYE_OWNER_ORIGIN` ne sont nécessaires que si le domaine officiel change. Elles doivent correspondre exactement au domaine réel et à son origine HTTPS. Le serveur ne déduit jamais l’origine du header Host de la requête.
 
-- `createOwnerAuthenticator` fails closed with `503` when the owner fingerprint is not configured.
-- An invalid bearer credential receives `401`.
-- A valid credential attaches a server-verified `req.bayePrincipal`.
-- `requireBayePermission(permission)` checks the authenticated principal and returns `403` when the permission is absent.
-- Owner permissions are defined by the server allowlist in `server/owner-access.js`; request bodies and profile fields cannot grant the owner role.
+Si `BAYE_ORIGIN` est déjà configuré pour l’interface, `BAYE_OWNER_ORIGIN` utilise cette origine par défaut. Vérifier les valeurs effectives avant tout enrôlement.
 
-## Current scope and remaining work
+## 3. Première activation — une seule fois
 
-The owner access endpoint confirms identity and lists the owner's permission set. The authorization middleware is the foundation for protecting future owner-only routes.
+La migration initiale doit prouver le contrôle de l’accès OWNER historique déjà configuré. Cette phrase historique n’est pas le nouveau code personnel.
 
-This is **not yet a complete owner dashboard**. Persistent administrator identities, admin invitation/revocation, billing and plan mutation endpoints, user-management actions, provider/deployment controls, and durable owner audit events must each be implemented with explicit permission checks, database transactions, and tests before being exposed. No payment, account, provider, or deployment action is activated by this foundation.
+1. Ouvrir le tableau OWNER dans l’application BAYE sur le téléphone Samsung.
+2. Sur l’écran « Première activation », saisir la phrase OWNER historique dans le champ sécurisé de l’application. Ne jamais l’envoyer dans une conversation, un ticket ou un fichier.
+3. Choisir un nouveau code personnel (8 à 128 octets) et le confirmer dans le tableau OWNER.
+4. Lancer l’enregistrement de la passkey et confirmer la vérification demandée par Android/Samsung.
+5. Vérifier que l’application affiche la configuration active, puis se connecter avec le nouveau code et la passkey.
+
+L’activation est refusée si la base est déjà initialisée, si la phrase historique ne correspond pas, si la passkey ne prouve pas l’utilisateur, si l’origine/RP ID ne correspondent pas ou si le défi a expiré/rejoué.
+
+Le serveur a besoin de l’ancien vérificateur `BAYE_OWNER_PASSPHRASE_SCRYPT` uniquement pour autoriser cette première migration. Il ne contient pas le nouveau code personnel. Après activation réussie, le nouveau flux de connexion ne lit plus ce vérificateur. Ne le supprimer de Render qu’après confirmation de l’enrôlement et revue de la politique de récupération.
+
+## 4. Connexion et sessions
+
+- `POST /api/owner/login/code` vérifie le code personnel et ne renvoie qu’un jeton de pré-authentification limité à cinq minutes.
+- `POST /api/owner/login/options` génère des options WebAuthn pour les appareils actifs.
+- `POST /api/owner/login/verify` vérifie l’assertion, le défi à usage unique, la signature, l’origine, le RP ID et la vérification utilisateur obligatoire.
+- Une session OWNER complète est créée uniquement après validation des deux facteurs.
+- Les sessions complètes expirent après 15 minutes et sont conservées sous forme de hachage dans PostgreSQL.
+- Les défis et pré-authentifications sont également persistants et expirent ; ils ne peuvent être consommés qu’une fois.
+- Les échecs répétés du code déclenchent un verrouillage temporaire enregistré dans PostgreSQL.
+- Le mécanisme historique de session par phrase seule est désactivé et n’est plus exposé par l’API.
+
+## 5. Appareils, code et révocation
+
+Depuis le tableau OWNER :
+- Enregistrer un deuxième appareil de secours avant de révoquer le téléphone principal.
+- Révoquer un appareil perdu : ses sessions liées sont invalidées.
+- Le dernier appareil actif ne peut pas être révoqué par le parcours courant.
+- Changer le code exige une session OWNER valide et le code actuel ; le changement invalide toutes les sessions OWNER ouvertes.
+- Fermer la session révoque le jeton côté serveur.
+
+La récupération après perte de tous les appareils n’est pas un contournement automatique. Aucun mécanisme « code seul » ne doit rétablir l’accès. Une récupération distincte nécessitera une procédure d’identité/propriété vérifiable et auditée.
+
+## 6. Données conservées et garanties
+
+PostgreSQL conserve uniquement :
+- le sel et le dérivé scrypt du code secret ;
+- l’identifiant et la clé publique de chaque passkey ;
+- le compteur WebAuthn, les transports et les métadonnées de l’appareil ;
+- les défis, pré-authentifications, sessions hachées, états de révocation et événements d’audit.
+
+Aucune empreinte, image biométrique, gabarit biométrique ou code PIN n’est stocké par BAYE.
+
+Cette conception apporte une authentification forte et des contrôles vérifiables, mais aucune application ne peut garantir une « sécurité absolue ». La fermeture complète exige aussi les tests réels sur le Samsung cible, la validation du domaine de production, l’application contrôlée de la migration et l’exercice de la procédure de secours.

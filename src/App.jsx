@@ -9,7 +9,7 @@ import OwnerDashboard from './OwnerDashboard.jsx';
 import Profile from './Profile.jsx';
 import {buildVideoPrompt} from './media-prompt.js';
 import {isImageGenerationReady} from './media-availability.js';
-const API='https://baye-ai-gateway.onrender.com';
+const API=(import.meta.env.VITE_BAYE_API_URL||'https://baye-ai-gateway.onrender.com').replace(/\/+$/,'');
 const kinds=['Texte','Idée de projet','Plan','Code','Message'];
 
 function Status({tone='good',children}){return <span className={'status '+tone}><i/>{children}</span>}

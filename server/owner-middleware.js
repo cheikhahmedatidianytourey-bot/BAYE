@@ -1,19 +1,12 @@
-import { resolveOwnerPrincipal, hasBayePermission } from './owner-access.js';
+import { hasBayePermission } from './owner-access.js';
 
-export function createOwnerAuthenticator({ ownerTokenHash, ownerId } = {}) {
-  return function authenticateBayeOwner(req, res, next) {
-    if (typeof ownerTokenHash !== 'string' || !/^[a-f0-9]{64}$/i.test(ownerTokenHash)) {
-      return res.status(503).json({ error: 'Owner access is not configured.' });
-    }
-
-    const authorization = typeof req.get === 'function'
-      ? req.get('authorization')
-      : req.headers?.authorization;
-    const principal = resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId });
-    if (!principal) return res.status(401).json({ error: 'Unauthorized' });
-
-    req.bayePrincipal = principal;
-    return next();
+// The former phrase-only OWNER session authenticator is deliberately disabled.
+// All OWNER access must go through owner-security.js (code + WebAuthn + PostgreSQL).
+export function createOwnerAuthenticator() {
+  return function rejectLegacyOwnerAuthentication(_req, res) {
+    return res.status(503).json({
+      error: 'L’authentification OWNER par phrase seule est désactivée. Utilisez le parcours code + passkey.',
+    });
   };
 }
 

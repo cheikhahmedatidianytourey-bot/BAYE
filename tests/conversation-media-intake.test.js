@@ -20,7 +20,8 @@ test('backend accepts only bounded image data URLs and requires explicit vision 
   assert.match(chatContract, /MAX_IMAGES_PER_MESSAGE = 5/);
   assert.match(index, /checked\.hasAttachments&&!visionStatus\.configured/);
   assert.match(index, /getVisionCapabilityStatus/);
-  assert.match(index, /req\.path==='\/api\/chat'\?'8mb':'20kb'/);
+  assert.ok(index.includes("req.path.startsWith('/api/owner/')?'64kb':'20kb'"), 'OWNER WebAuthn payloads need a bounded 64kb JSON limit');
+  assert.ok(index.includes("req.path==='/api/chat'?'8mb'"), 'chat keeps its dedicated 8mb payload limit');
 });
 
 test('Global media composer discloses vision readiness and does not resend old binary payloads', () => {

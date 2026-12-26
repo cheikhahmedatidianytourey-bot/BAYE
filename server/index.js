@@ -33,6 +33,7 @@ import { runProjectBuildTest } from './project-build-test-runner.js';
 import { createConfiguredRenderSandboxAdapter } from './render-sandbox-adapter.js';
 import { validateChatMessages } from './chat-contract.js';
 import { getVisionCapabilityStatus } from './ai/vision-capability.js';
+import { analyzeCloudflareVision, VisionProviderError } from './ai/vision-adapter.js';
 import { getGlobalCapabilityCatalog, resolveGlobalCapability } from './global-capability-router.js';
 import { resolveLocalChat, buildProviderUnavailableReply } from './local-chat-engine.js';
 import { inspectComputeResources, planComputeDispatch, getComputeWorkerStatus } from './ai/compute-worker-planner.js';
@@ -466,7 +467,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     }
 
     const key=process.env.AI_API_KEY;
-    if(!key){
+    if(!key&&!checked.hasAttachments){
       return res.status(200).json({
         ...buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED'),
         domainRouting:domainContext.route,
@@ -475,17 +476,23 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
       });
     }
     const endpoint=(process.env.AI_API_BASE_URL||'https://api.openai.com/v1').replace(/\u002f$/,'')+'/chat/completions';
-    const model=checked.hasAttachments?visionStatus.model:(process.env.AI_MODEL||'gpt-4o-mini');
+    const model=process.env.AI_MODEL||'gpt-4o-mini';
     const instruction=buildStudioInstruction({kind:requestedKind,prompt:userPrompt,context:{conversationHistoryIncluded:true,historyScope:'current client session only',configuredAIProvider:true,visionInput:checked.hasAttachments}});
-    const response=await callAI({key,endpoint,model,messages:[
+    const requestMessages=[
       {role:'system',content:domainContext.systemPrompt+'\\n\\n'+instruction+'\\n\\nTu participes à un véritable dialogue. Réponds au dernier message en tenant compte de tout l’historique fourni. Ne répète pas inutilement le contexte. N’invente aucune mémoire hors de cet historique.'},
       ...checked.messages
-    ],max_tokens:5000,temperature:0.65});
+    ];
+    const response=checked.hasAttachments
+      ? await analyzeCloudflareVision({messages:requestMessages})
+      : await callAI({key,endpoint,model,messages:requestMessages,max_tokens:5000,temperature:0.65});
     const verification=verifyTextOutput(response.piece,{label:'chat_response',maxLength:50000});
     if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
     const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:response.piece,context:getBayeFactualContext()});
     res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},domainRouting:domainContext.route,requestKind:requestedKind,verification:{passed:true,scope:'structural_only'},qualityEvaluation});
   }catch(err){
+    if(err instanceof VisionProviderError){
+      return res.status(err.status||503).json({code:err.code,error:err.publicMessage||'Le moteur Vision est indisponible.'});
+    }
     if(err instanceof AIProviderError){
       const mapped=getAIProviderErrorResponse(err);
       if(mapped?.retryAfterSeconds!==null&&mapped?.retryAfterSeconds!==undefined)res.setHeader('Retry-After',String(mapped.retryAfterSeconds));

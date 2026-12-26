@@ -106,3 +106,81 @@ export async function prepareChatMediaFile(file) {
   if (['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type)) return prepareVideo(file);
   throw new Error('Format non pris en charge. BAYE accepte les images JPEG/PNG/WebP et les vidéos MP4/WebM/MOV.');
 }
+
+
+/**
+ * Combines locally prepared frames into one numbered contact sheet.
+ * This keeps Cloudflare's documented REST image input to one image per
+ * inference and avoids one provider request per video frame.
+ */
+export async function combineChatMediaFrames(frames) {
+  if (!Array.isArray(frames) || frames.length < 1 || frames.length > CHAT_MEDIA_LIMITS.maxFramesPerMessage) {
+    throw new Error('Nombre de visuels invalide pour la planche BAYE.');
+  }
+  if (frames.length === 1) return frames[0];
+  if (typeof document === 'undefined' || typeof fetch !== 'function' || typeof createImageBitmap !== 'function') {
+    throw new Error('La composition locale de plusieurs visuels n’est pas disponible dans ce navigateur.');
+  }
+
+  const bitmaps = [];
+  try {
+    for (const dataUrl of frames) {
+      if (typeof dataUrl !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(dataUrl)) {
+        throw new Error('Un visuel préparé par BAYE est invalide.');
+      }
+      const response = await fetch(dataUrl);
+      if (!response.ok) throw new Error('Impossible de relire un visuel préparé localement.');
+      const blob = await response.blob();
+      if (!blob.type.startsWith('image/')) throw new Error('Type de visuel local invalide.');
+      bitmaps.push(await createImageBitmap(blob));
+    }
+
+    const columns = 2;
+    const rows = Math.ceil(bitmaps.length / columns);
+    const maxChars = CHAT_MEDIA_LIMITS.maxFrameDataUrlChars;
+
+    for (const tileSize of [640, 512, 448]) {
+      const canvas = document.createElement('canvas');
+      canvas.width = columns * tileSize;
+      canvas.height = rows * tileSize;
+      const context = canvas.getContext('2d', { alpha: false });
+      if (!context) throw new Error('Le navigateur ne permet pas de composer les visuels.');
+
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+
+      bitmaps.forEach((bitmap, index) => {
+        const x = (index % columns) * tileSize;
+        const y = Math.floor(index / columns) * tileSize;
+        const labelHeight = 46;
+        const availableWidth = tileSize - 40;
+        const availableHeight = tileSize - labelHeight - 28;
+        const scale = Math.min(availableWidth / bitmap.width, availableHeight / bitmap.height);
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+
+        context.fillStyle = '#f1f4f8';
+        context.fillRect(x + 8, y + 8, tileSize - 16, tileSize - 16);
+        context.fillStyle = '#17243a';
+        context.font = 'bold 20px sans-serif';
+        context.fillText('VISUEL ' + (index + 1), x + 22, y + 34);
+        context.drawImage(
+          bitmap,
+          x + Math.round((tileSize - width) / 2),
+          y + labelHeight + Math.round((availableHeight - height) / 2),
+          width,
+          height,
+        );
+      });
+
+      for (const quality of [0.76, 0.64, 0.52, 0.42]) {
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (dataUrl.length <= maxChars) return dataUrl;
+      }
+    }
+
+    throw new Error('La planche de visuels dépasse la limite de taille autorisée.');
+  } finally {
+    for (const bitmap of bitmaps) bitmap.close?.();
+  }
+}

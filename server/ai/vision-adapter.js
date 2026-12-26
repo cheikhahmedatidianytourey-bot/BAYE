@@ -1,7 +1,7 @@
 import { readJsonLimited } from './bounded-json.js';
 
 export const CLOUDFLARE_VISION_MODEL = '@cf/meta/llama-3.2-11b-vision-instruct';
-const MAX_IMAGES = 5;
+const MAX_IMAGES = 1;
 const MAX_IMAGE_CHARS = 1_400_000;
 const MAX_TOTAL_CHARS = 6_500_000;
 const IMAGE_URL = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -169,22 +169,19 @@ export async function analyzeCloudflareVision({ messages, env = process.env, fet
     + '/ai/run/'
     + CLOUDFLARE_VISION_MODEL;
 
-  // The documented direct endpoint takes one top-level image per inference.
-  // Process images sequentially to avoid a burst of concurrent provider calls.
-  const analyses = [];
-  for (let index = 0; index < prepared.images.length; index++) {
-    const piece = await callCloudflare({
-      messages: prepared.messages,
-      image: prepared.images[index],
-      url,
-      token,
-      fetchImpl,
-    });
-    analyses.push(prepared.images.length === 1 ? piece : 'Image ' + (index + 1) + ' : ' + piece);
-  }
+  // BAYE prepares one numbered contact sheet locally when several visual
+  // frames are attached. The direct REST endpoint receives one top-level
+  // image and the mobile client stays within its 90-second timeout.
+  const piece = await callCloudflare({
+    messages: prepared.messages,
+    image: prepared.images[0],
+    url,
+    token,
+    fetchImpl,
+  });
 
   return {
-    piece: analyses.join('\n\n'),
+    piece,
     providerId: 'cloudflare-workers-ai',
     model: CLOUDFLARE_VISION_MODEL,
   };

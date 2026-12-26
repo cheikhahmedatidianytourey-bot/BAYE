@@ -32,9 +32,34 @@ export async function analyzeCloudflareVision({messages,env=process.env,fetchImp
   try{response=await fetchImpl(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({messages,max_tokens:2048,temperature:0.3}),signal:AbortSignal.timeout(90000)});}
   catch(_error){throw new VisionProviderError('VISION_PROVIDER_UNAVAILABLE','Le moteur Vision est temporairement inaccessible. Aucun autre fournisseur ne sera appelé.',503);}
   if(!response.ok){
-    try{await response.body?.cancel?.();}catch{}
-    if(response.status===429)throw new VisionProviderError('VISION_QUOTA_EXHAUSTED','La limite Workers AI est atteinte. BAYE arrête la demande sans basculer vers un service payant.',429);
-    if(response.status===401||response.status===403)throw new VisionProviderError('VISION_ACCESS_REJECTED','Cloudflare a refusé l’accès au moteur Vision. Vérifie les autorisations et l’acceptation de la licence.',503);
+    let providerError=null;
+    try{providerError=await readJsonLimited(response,64*1024);}catch(_error){
+      try{await response.body?.cancel?.();}catch{}
+    }
+    const providerErrors=Array.isArray(providerError?.errors)?providerError.errors:[];
+    const codes=providerErrors.map(item=>Number(item?.code)).filter(Number.isSafeInteger);
+    const hasCode=code=>codes.includes(code);
+    if(response.status===429&&hasCode(3036)){
+      throw new VisionProviderError('VISION_QUOTA_EXHAUSTED','Le quota gratuit Workers AI est épuisé. BAYE arrête la demande sans basculer vers un service payant.',429);
+    }
+    if(response.status===429&&hasCode(3040)){
+      throw new VisionProviderError('VISION_CAPACITY_BUSY','Cloudflare manque temporairement de capacité. Réessaie plus tard ; aucun fournisseur payant ne sera appelé.',503);
+    }
+    if(response.status===429){
+      throw new VisionProviderError('VISION_RATE_LIMITED','Cloudflare limite temporairement les demandes Vision. Réessaie plus tard.',429);
+    }
+    if(response.status===403&&hasCode(5016)){
+      throw new VisionProviderError('VISION_LICENSE_REQUIRED','L’accord Meta pour Llama 3.2 Vision n’a pas été enregistré sur ce compte Cloudflare. Le propriétaire doit l’accepter explicitement dans Cloudflare avant toute utilisation.',503);
+    }
+    if(response.status===403&&hasCode(5035)){
+      throw new VisionProviderError('VISION_PAID_PLAN_REQUIRED','Cloudflare indique que ce modèle exige un plan payant. BAYE ne l’activera pas et ne changera pas de plan.',503);
+    }
+    if(response.status===401||response.status===403){
+      throw new VisionProviderError('VISION_ACCESS_REJECTED','Cloudflare a refusé l’accès au moteur Vision. Vérifie les autorisations du jeton et du compte.',503);
+    }
+    if(response.status===400||response.status===413){
+      throw new VisionProviderError('VISION_REQUEST_REJECTED','Cloudflare a rejeté le format ou la taille de la requête Vision.',502);
+    }
     throw new VisionProviderError('VISION_PROVIDER_REJECTED','Le moteur Vision a refusé la demande. Aucun fournisseur de remplacement ne sera appelé.',502);
   }
   let data;try{data=await readJsonLimited(response,2*1024*1024);}catch(_error){throw new VisionProviderError('VISION_INVALID_RESPONSE','Le moteur Vision a retourné une réponse invalide.',502);}

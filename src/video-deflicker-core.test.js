@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateMeanLuma, computeDeflickerAdjustment } from './video-deflicker-core.js';
+import { appendRecorderChunk, calculateMeanLuma, computeDeflickerAdjustment } from './video-deflicker-core.js';
 
 test('mean luminance uses weighted RGB values and ignores alpha', () => {
   const pixels = new Uint8ClampedArray([255, 255, 255, 0, 0, 0, 0, 255]);
@@ -49,4 +49,34 @@ test('correction gain is bounded for very dark or bright frames', () => {
   const dark = computeDeflickerAdjustment(0.3, { baselineLuma: 0.75, gain: 1 });
   assert.ok(bright.gain >= 0.78 && bright.gain <= 1.28);
   assert.ok(dark.gain >= 0.78 && dark.gain <= 1.28);
+});
+
+
+test('fully black frames are passed through without division by zero or gain amplification', () => {
+  const black = computeDeflickerAdjustment(0, { baselineLuma: 0.4, gain: 1.1 });
+  assert.equal(black.gain, 1);
+  assert.equal(black.baselineLuma, 0);
+  assert.equal(black.sceneCut, true);
+});
+
+test('the first visible frame after black establishes a fresh reference', () => {
+  const result = computeDeflickerAdjustment(0.22, { baselineLuma: 0, gain: 1 });
+  assert.equal(result.gain, 1);
+  assert.equal(result.baselineLuma, 0.22);
+  assert.equal(result.sceneCut, true);
+});
+
+test('a recorder final chunk is retained after stop has been requested', () => {
+  let state = appendRecorderChunk({ chunks: [], totalBytes: 0 }, new Blob(['first']), 64);
+  state = appendRecorderChunk({ ...state, stopping: true }, new Blob(['final']), 64);
+  assert.equal(state.chunks.length, 2);
+  assert.equal(new Blob(state.chunks).size, 10);
+  assert.equal(state.exceeded, false);
+});
+
+test('recorder chunk collection enforces the output size limit', () => {
+  let state = appendRecorderChunk({ chunks: [], totalBytes: 0 }, new Blob(['123456']), 10);
+  state = appendRecorderChunk(state, new Blob(['78901']), 10);
+  assert.equal(state.exceeded, true);
+  assert.equal(state.chunks.length, 1);
 });

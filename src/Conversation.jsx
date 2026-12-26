@@ -93,10 +93,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       setMessages([...history,userMessage].slice(-16));
       setDraft('');
       setAttachments([]);
-      const mediaKind=selectedAttachments.length
-        ? (selectedAttachments.some(item=>item.kind==='video')?'video':'image')
-        : null;
-      const data=await requestChat(api,next,{kind,mediaKind});
+      const data=await requestChat(api,next,{kind});
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
       if(autoRead)speakText(data.result);
     }catch(err){

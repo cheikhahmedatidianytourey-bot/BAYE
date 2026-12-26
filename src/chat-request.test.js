@@ -61,5 +61,5 @@ test('requestChat never forwards client-controlled quota metadata', async () => 
     },
   });
   assert.equal(payload.mediaKind, undefined);
-  assert.equal(payload.messages, mediaMessages);
+  assert.deepEqual(payload.messages, mediaMessages);
 });

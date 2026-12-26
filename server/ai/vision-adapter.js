@@ -23,7 +23,7 @@ function validateMessages(messages){
   if(count<1)throw new VisionProviderError('VISION_IMAGE_REQUIRED','Aucune image valide n’a été reçue.',400);
 }
 export async function analyzeCloudflareVision({messages,env=process.env,fetchImpl=fetch}){
-  const enabled=env.AI_VISION_ENABLED==='true'&&env.AI_VISION_META_LICENSE_ACCEPTED==='true'&&Boolean(env.CLOUDFLARE_ACCOUNT_ID&&env.CLOUDFLARE_API_TOKEN)&&(!env.AI_VISION_MODEL||env.AI_VISION_MODEL===CLOUDFLARE_VISION_MODEL);
+  const enabled=env.AI_VISION_ENABLED==='true'&&env.AI_VISION_META_LICENSE_ACCEPTED==='true'&&env.AI_VISION_FREE_TIER_CONFIRMED==='true'&&Boolean(env.CLOUDFLARE_ACCOUNT_ID&&env.CLOUDFLARE_API_TOKEN)&&(!env.AI_VISION_MODEL||env.AI_VISION_MODEL===CLOUDFLARE_VISION_MODEL);
   if(!enabled)throw new VisionProviderError('VISION_NOT_CONFIGURED','Le module Vision n’est pas encore activé ou autorisé dans BAYE.',503);
   validateMessages(messages);
   const accountId=String(env.CLOUDFLARE_ACCOUNT_ID),token=String(env.CLOUDFLARE_API_TOKEN);

@@ -1,0 +1,62 @@
+# Intégration BAYE — sécurité Motion et abonnements
+
+## Statut
+
+Spécification de consolidation sur la branche `integration/motion-billing-security-2026-12-24`.
+Cette branche part du commit `5698b20d1cd12e1f6de2f34e64666b1428681808`.
+Aucun changement de `main`, aucune migration appliquée, aucun secret Render modifié, aucun paiement ni appel fournisseur effectué.
+
+## Constat vérifié sur la base de production
+
+- Les tables de facturation de la migration 028 existent dans la base Render `BAYE-DB`.
+- La base contient actuellement un compte, au plan `free`.
+- Aucune ligne d'abonnement et aucune transaction de paiement ne sont présentes.
+- Le catalogue API annonce encore `billing: disabled`; les adaptateurs de paiement réels ne sont pas configurés.
+- Les prix Sénégal XOF présents dans la migration 028 sont explicitement provisoires.
+
+## Blocages Motion constatés sur main
+
+1. `POST /api/media/generate` et `GET /api/media/status` ne sont pas protégés par une authentification de compte ou OWNER sur `main`.
+2. Le quota de génération est appliqué, mais l'identifiant de demande vidéo fournisseur n'est pas lié durablement à un compte BAYE.
+3. Le suivi utilise un `request_id` fourni par le client sans contrôle d'appartenance à un compte.
+4. La PR #281 ajoute une protection OWNER-only pour générer/suivre, ce qui bloque les comptes abonnés ordinaires et ne prouve pas l'appartenance d'un job.
+5. La PR #282 transmet la session de compte uniquement à la génération; elle ne corrige pas le suivi, le contrôle serveur, ni l'attribution du plan. Les deux PR restent non fusionnées et ne doivent pas être fusionnées séparément.
+
+## Contrat cible Motion
+
+- Authentifier soit le propriétaire via le mécanisme OWNER existant, soit un compte BAYE via une session valide; ne jamais accepter une requête anonyme pour la vidéo.
+- Pour un compte, charger le plan effectif depuis une source serveur autoritaire et vérifier une souscription active et non expirée. Le client ne choisit jamais son plan.
+- Refuser FREE et PLUS pour la vidéo; appliquer les quotas PRO/ULTRA côté serveur avec consommation atomique et remboursement du quota en cas d'échec de soumission.
+- Enregistrer avant de répondre une demande média avec un identifiant interne BAYE, le propriétaire (compte ou OWNER), le fournisseur, l'identifiant fournisseur, le modèle, le statut et les horodatages.
+- Le suivi et l'annulation doivent résoudre l'identifiant interne, réauthentifier l'appelant et vérifier l'appartenance avant tout appel fournisseur. Ne jamais interroger le fournisseur sur un identifiant arbitraire fourni par le client.
+- Conserver la limite anti-abus, les délais, la validation des URL et la rédaction des erreurs. Ne jamais exposer les clés fournisseur.
+- Tests obligatoires: anonyme, session invalide, FREE, PLUS, PRO, ULTRA, OWNER, quota épuisé, job d'un autre compte, identifiant inconnu, rejeu, fournisseur indisponible, échec après consommation et non-régression image.
+
+## Contrat cible Paiements / abonnements
+
+- Garder les adaptateurs Wave et Orange Money isolés derrière une interface fournisseur; ne pas inventer d'URL, de signature, de champs webhook ou de protocole non confirmés par leur documentation et l'accès marchand.
+- Créer une commande de paiement côté serveur liée à un compte, un plan, un prix, un pays, une devise et une clé d'idempotence.
+- À la réception d'un événement, authentifier la source selon le mécanisme officiel du fournisseur; vérifier l'identifiant marchand, la référence de commande, le montant exact, la devise, le compte, le plan, l'état final et la cohérence temporelle.
+- Protéger contre rejeu et doublons avec contraintes uniques et transaction SQL atomique.
+- Activer ou prolonger l'abonnement uniquement après vérification serveur réussie; journaliser les transitions et garder une piste d'audit.
+- Prévoir échec, expiration, remboursement, annulation, réconciliation et événements reçus dans le désordre.
+- Tant que Wave n'a pas accordé l'accès API et qu'Orange Money Web Payment n'est pas contractualisé/configuré, afficher ces moyens comme en attente et garder le paiement réel désactivé.
+
+## Séquence de réalisation
+
+1. Implémenter le registre durable des jobs média et les contrôles d'accès unifiés; ajouter des tests d'intégration.
+2. Ajouter une résolution serveur du plan effectif et l'application atomique des quotas à partir d'abonnements actifs vérifiés.
+3. Définir les adaptateurs de paiement sur la base des contrats officiels obtenus; ajouter des tests de contrat simulés, sans appels réels.
+4. Exécuter CI et tests négatifs/non-régression; faire une revue du diff avant toute demande de fusion.
+5. N'effectuer aucune migration de production, activation de secret, fusion ou mise en production sans autorisation explicite et validation préalable.
+
+## Conditions de sortie
+
+La consolidation ne sera pas déclarée opérationnelle tant que les tests d'accès Motion, les tests de cycle de vie abonnement/paiement et la vérification de propriété des jobs ne passent pas. Une intégration de paiement simulée n'est pas une preuve d'encaissement réel.
+
+## Précision après revue approfondie de `server/index.js`
+
+- La route de génération est enveloppée par `enforceFreeQuota`: les requêtes sans session utilisent un compteur gratuit en mémoire indexé par IP. Le quota vidéo FREE étant nul, elles sont refusées par ce chemin; il ne s'agit toutefois pas d'une authentification.
+- Les requêtes avec un Bearer valide sont authentifiées et leur quota est consommé depuis `baye_usage_ledger`, mais le plan est directement lu depuis `baye_accounts.plan_id`. Ce mécanisme ne prouve pas qu'un abonnement correspondant est actif, payé et non expiré.
+- La route de statut reste sans authentification de compte et utilise le `request_id` reçu du client pour interroger directement fal.ai. Elle ne vérifie donc aucune appartenance.
+- Conséquence: la correction doit exiger une identité authentifiée pour la génération vidéo et le statut, résoudre un plan effectif depuis l'état d'abonnement serveur, et lier chaque job à son propriétaire avant toute interrogation fournisseur. Le comportement image existant doit être conservé et testé séparément.

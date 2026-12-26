@@ -15,7 +15,7 @@ test('Chat and Studio share one mounted conversation component across BAYE navig
 });
 
 test('the shared conversation sends its selected mode to the central chat endpoint', () => {
-  assert.match(conversation, /requestChat\(api,next,\{kind\}\)/);
+  assert.match(conversation, /requestChat\(api,next,\{kind,mediaKind\}\)/);
   assert.match(conversation, /bayeConversationMode/);
   assert.match(conversation, /onKindChange\?\.\(event\.target\.value\)/);
   assert.doesNotMatch(conversation, /describeChatOrigin|message\.origin|Moteur génératif externe|fournisseur externe/i);

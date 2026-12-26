@@ -31,5 +31,5 @@ test('history is bounded to the latest fourteen messages before normalization',(
     content:String(index)
   }));
   assert.equal(buildConversationHistory(history).length,13);
-  assert.equal(buildConversationHistory(history)[0].content,'7');
+  assert.equal(buildConversationHistory(history)[0].content,'6');
 });

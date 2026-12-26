@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeCloudflareVision,CLOUDFLARE_VISION_MODEL,VisionProviderError} from './vision-adapter.js';
 
-const env={AI_VISION_ENABLED:'true',AI_VISION_META_LICENSE_ACCEPTED:'true',CLOUDFLARE_ACCOUNT_ID:'account-123',CLOUDFLARE_API_TOKEN:'token-secret'};
+const env={AI_VISION_ENABLED:'true',AI_VISION_META_LICENSE_ACCEPTED:'true',AI_VISION_FREE_TIER_CONFIRMED:'true',CLOUDFLARE_ACCOUNT_ID:'account-123',CLOUDFLARE_API_TOKEN:'token-secret'};
 const messages=[{role:'user',content:[{type:'text',text:'Décris cette image.'},{type:'image_url',image_url:{url:'data:image/png;base64,aGVsbG8='}}]}];
 
 test('Vision sends image data to the dedicated Cloudflare model and returns verified text',async()=>{

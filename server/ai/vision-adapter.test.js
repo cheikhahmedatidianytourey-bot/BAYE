@@ -44,7 +44,7 @@ test('Vision uses the documented Cloudflare REST image field and returns the mod
   assert.equal(result.providerId, 'cloudflare-workers-ai');
 });
 
-test('Vision sends multiple images sequentially as one top-level image per request', async () => {
+test('Vision rejects raw multiple-image requests because BAYE must send one local contact sheet', async () => {
   const twoImages = [{
     role: 'user',
     content: [
@@ -53,30 +53,14 @@ test('Vision sends multiple images sequentially as one top-level image per reque
       { type: 'image_url', image_url: { url: image2 } },
     ],
   }];
-  const requests = [];
-  let active = 0;
-  let maxActive = 0;
-  const result = await analyzeCloudflareVision({
-    messages: twoImages,
-    env,
-    fetchImpl: async (_url, options) => {
-      active++;
-      maxActive = Math.max(maxActive, active);
-      requests.push(JSON.parse(options.body));
-      await Promise.resolve();
-      active--;
-      return new Response(JSON.stringify({
-        success: true,
-        result: { response: 'Analyse ' + requests.length },
-      }), { status: 200 });
-    },
-  });
-
-  assert.equal(requests.length, 2);
-  assert.equal(maxActive, 1);
-  assert.deepEqual(requests.map(item => item.image), [image1, image2]);
-  assert.ok(requests.every(item => typeof item.messages[0].content === 'string'));
-  assert.equal(result.piece, 'Image 1 : Analyse 1\n\nImage 2 : Analyse 2');
+  await assert.rejects(
+    () => analyzeCloudflareVision({
+      messages: twoImages,
+      env,
+      fetchImpl: async () => { throw new Error('network must not be called'); },
+    }),
+    { code: 'VISION_IMAGE_LIMIT' },
+  );
 });
 
 test('Vision fails closed until explicit activation and Meta license acceptance', async () => {

@@ -8,6 +8,8 @@ test('Conversation protects mobile send from duplicate taps synchronously', () =
   assert.match(source, /const sendingRef=useRef\(false\)/);
   assert.match(source, /if\(\(!content&&!attachments\.length\)\|\|busy\|\|sendingRef\.current\)return;/);
   assert.match(source, /sendingRef\.current=true;/);
+  assert.doesNotMatch(source, /while\s*\(history\[0\]/);
+  assert.match(source, /buildConversationHistory\(messages\)/);
   assert.match(source, /finally\{sendingRef\.current=false;setBusy\(false\);\}/);
 });
 

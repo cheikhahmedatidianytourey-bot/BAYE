@@ -11,6 +11,27 @@ function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
+// Recorder can emit its final dataavailable chunk after stop() was requested.
+// This collector deliberately remains open until the recorder's "stop" event.
+export function appendRecorderChunk(state, chunk, maximumBytes) {
+  const chunks = Array.isArray(state?.chunks) ? state.chunks : [];
+  const totalBytes = Number.isSafeInteger(state?.totalBytes) && state.totalBytes >= 0
+    ? state.totalBytes
+    : 0;
+  if (state?.exceeded === true) return { chunks, totalBytes, exceeded: true };
+  if (!chunk || !Number.isFinite(chunk.size) || chunk.size <= 0) {
+    return { chunks, totalBytes, exceeded: false };
+  }
+
+  const nextTotal = totalBytes + chunk.size;
+  if (!Number.isSafeInteger(nextTotal) || !Number.isSafeInteger(maximumBytes)
+    || maximumBytes < 1 || nextTotal > maximumBytes) {
+    return { chunks, totalBytes: nextTotal, exceeded: true };
+  }
+
+  return { chunks: [...chunks, chunk], totalBytes: nextTotal, exceeded: false };
+}
+
 export function calculateMeanLuma(rgba) {
   if (!rgba || typeof rgba.length !== 'number' || rgba.length === 0 || rgba.length % 4 !== 0) {
     throw new TypeError('Pixels vidéo invalides.');
@@ -29,7 +50,7 @@ export function calculateMeanLuma(rgba) {
 }
 
 export function computeDeflickerAdjustment(currentLuma, state = {}, options = {}) {
-  if (!Number.isFinite(currentLuma) || currentLuma <= 0 || currentLuma > 1) {
+  if (!Number.isFinite(currentLuma) || currentLuma < 0 || currentLuma > 1) {
     throw new RangeError('La luminosité mesurée est invalide.');
   }
 
@@ -48,11 +69,22 @@ export function computeDeflickerAdjustment(currentLuma, state = {}, options = {}
   const previousBaseline = Number.isFinite(state.baselineLuma) ? state.baselineLuma : null;
   const previousGain = Number.isFinite(state.gain) ? state.gain : 1;
 
-  if (previousBaseline === null) {
+  // Do not amplify black frames: doing so would reveal noise and can divide
+  // by zero. Treat black/fade-to-black frames as a fresh exposure reference.
+  const minimumCorrectableLuma = 0.015;
+  if (currentLuma <= minimumCorrectableLuma) {
+    return {
+      gain: 1,
+      baselineLuma: 0,
+      sceneCut: previousBaseline !== null && previousBaseline > minimumCorrectableLuma
+    };
+  }
+
+  if (previousBaseline === null || previousBaseline <= minimumCorrectableLuma) {
     return {
       gain: 1,
       baselineLuma: currentLuma,
-      sceneCut: false
+      sceneCut: previousBaseline !== null
     };
   }
 

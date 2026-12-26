@@ -1,4 +1,4 @@
-import { calculateMeanLuma, computeDeflickerAdjustment } from './video-deflicker-core.js';
+import { appendRecorderChunk, calculateMeanLuma, computeDeflickerAdjustment } from './video-deflicker-core.js';
 
 export const VIDEO_DEFLICKER_LIMITS = Object.freeze({
   maximumInputBytes: 20 * 1024 * 1024,
@@ -12,7 +12,6 @@ const ACCEPTED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktim
 const OUTPUT_MIME_TYPES = [
   'video/webm;codecs=vp9,opus',
   'video/webm;codecs=vp8,opus',
-  'video/webm;codecs=vp8',
   'video/webm'
 ];
 
@@ -46,7 +45,7 @@ export function getVideoDeflickerSupport() {
   return { supported: true, mimeType, reason: null };
 }
 
-function waitForMetadata(video, timeoutMs = 20000) {
+function waitForMetadata(video, timeoutMs = 20000, signal) {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => finish(makeError('La vidéo n’a pas pu être lue à temps.', 'VIDEO_METADATA_TIMEOUT')), timeoutMs);
     const onLoaded = () => {
@@ -67,10 +66,12 @@ function waitForMetadata(video, timeoutMs = 20000) {
       cleanup();
     };
     const onError = () => finish(makeError('Le navigateur ne peut pas décoder ce fichier vidéo.', 'VIDEO_DECODE_FAILED'));
+    const onAbort = () => finish(makeError('Correction annulée.', 'VIDEO_PROCESS_ABORTED'));
     function cleanup() {
       clearTimeout(timeout);
       video.removeEventListener('loadedmetadata', onLoaded);
       video.removeEventListener('error', onError);
+      signal?.removeEventListener('abort', onAbort);
     }
     function finish(error) {
       cleanup();
@@ -78,6 +79,8 @@ function waitForMetadata(video, timeoutMs = 20000) {
     }
     video.addEventListener('loadedmetadata', onLoaded, { once: true });
     video.addEventListener('error', onError, { once: true });
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
   });
 }
 
@@ -135,11 +138,13 @@ export async function correctVideoFlicker(file, {
     audioSource.connect(audioDestination);
     const audioResume = audioContext.resume();
 
-    const metadataPromise = waitForMetadata(video);
+    const metadataPromise = waitForMetadata(video, 20000, signal);
     video.src = sourceUrl;
     video.load();
     await metadataPromise;
+    if (signal?.aborted) throw makeError('Correction annulée.', 'VIDEO_PROCESS_ABORTED');
     await audioResume;
+    if (signal?.aborted) throw makeError('Correction annulée.', 'VIDEO_PROCESS_ABORTED');
 
     const scale = Math.min(
       1,
@@ -175,9 +180,9 @@ export async function correctVideoFlicker(file, {
     }
 
     const blob = await new Promise((resolve, reject) => {
-      const chunks = [];
-      let totalBytes = 0;
+      let chunkState = { chunks: [], totalBytes: 0, exceeded: false };
       let settled = false;
+      let finished = false;
       let lastProgressTime = 0;
       let baselineState = {};
       let watchdog;
@@ -209,11 +214,13 @@ export async function correctVideoFlicker(file, {
       };
 
       const finish = () => {
+        if (finished) return;
+        finished = true;
         if (fatalError) {
           reject(fatalError);
           return;
         }
-        const result = new Blob(chunks, { type: recorder.mimeType || support.mimeType });
+        const result = new Blob(chunkState.chunks, { type: recorder.mimeType || support.mimeType });
         if (!result.size) {
           reject(makeError('Le navigateur n’a produit aucun fichier vidéo.', 'VIDEO_EMPTY_EXPORT'));
         } else if (result.size > VIDEO_DEFLICKER_LIMITS.maximumOutputBytes) {
@@ -228,13 +235,19 @@ export async function correctVideoFlicker(file, {
       const onVideoError = () => settle(makeError('Une erreur est survenue pendant la lecture de la vidéo.', 'VIDEO_PLAYBACK_FAILED'));
 
       recorder.addEventListener('dataavailable', event => {
-        if (!event.data || !event.data.size || settled) return;
-        totalBytes += event.data.size;
-        if (totalBytes > VIDEO_DEFLICKER_LIMITS.maximumOutputBytes) {
-          settle(makeError('Le fichier corrigé dépasse la limite de sortie de 100 Mo.', 'VIDEO_OUTPUT_SIZE_LIMIT'));
-          return;
+        if (!event.data || !event.data.size) return;
+        // Keep collecting until the recorder's "stop" event. MediaRecorder
+        // emits its final dataavailable chunk after stop() has been requested.
+        chunkState = appendRecorderChunk(
+          chunkState,
+          event.data,
+          VIDEO_DEFLICKER_LIMITS.maximumOutputBytes
+        );
+        if (chunkState.exceeded) {
+          const error = makeError('Le fichier corrigé dépasse la limite de sortie de 100 Mo.', 'VIDEO_OUTPUT_SIZE_LIMIT');
+          if (!fatalError) fatalError = error;
+          if (!settled) settle(error);
         }
-        chunks.push(event.data);
       });
       recorder.addEventListener('error', () => settle(makeError('L’enregistrement vidéo local a échoué.', 'VIDEO_RECORDER_FAILED')));
       recorder.addEventListener('stop', finish, { once: true });
@@ -281,6 +294,11 @@ export async function correctVideoFlicker(file, {
           settle(makeError('Le traitement d’une image vidéo a échoué.', 'VIDEO_FRAME_PROCESSING_FAILED'));
         }
       };
+
+      if (signal?.aborted) {
+        onAbort();
+        return;
+      }
 
       recorder.start(1000);
       watchdog = setTimeout(

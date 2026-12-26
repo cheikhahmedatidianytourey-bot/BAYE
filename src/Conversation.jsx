@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import BayePlusMenu from './components/BayePlusMenu.jsx';
 import {requestChat} from './chat-request.js';
 import {prepareChatMediaFile,CHAT_MEDIA_LIMITS} from './chat-media.js';
+import {buildConversationHistory} from './conversation-history.js';
 // Conversation endpoint: POST /api/chat (transport and timeout are centralized in requestChat).
 
 const VOICE_LANGUAGES=[
@@ -61,32 +62,38 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   async function send(){
     const content=draft.trim();
     if((!content&&!attachments.length)||busy||sendingRef.current)return;
+
     sendingRef.current=true;
-    recognitionRef.current?.stop?.();
-    setVoiceState('idle');
-    stopSpeaking();
     const selectedAttachments=attachments;
-    const mediaFrames=selectedAttachments.flatMap(item=>item.frames);
-    const userContent=mediaFrames.length
-      ? [{type:'text',text:content||'Analyse les médias joints et décris les éléments observables.'},...mediaFrames.map(url=>({type:'image_url',image_url:{url,detail:'low'}}))]
-      : content;
-    let history=messages.slice(-14);
-    if(history.at(-1)?.role==='user')history=history.slice(0,-1);
-    while(history[0]?.role!=='user')history=history.slice(1);
-    const apiHistory=history.map(message=>{
-      const content=message.apiContent||message.content;
-      // Do not resend previously attached binary data URLs on every subsequent turn.
-      return {role:message.role,content:message.role==='user'&&Array.isArray(content)?message.content:content};
-    });
-    const next=[...apiHistory,{role:'user',content:userContent}];
-    const displayContent=content||'Médias joints pour analyse';
-    const userMessage={role:'user',content:displayContent,attachments:selectedAttachments,apiContent:userContent};
-    setMessages([...history,userMessage].slice(-16));
-    setDraft('');
-    setAttachments([]);
     setBusy(true);
     setError('');
+
     try{
+      recognitionRef.current?.stop?.();
+      setVoiceState('idle');
+      stopSpeaking();
+
+      const mediaFrames=selectedAttachments.flatMap(item=>
+        Array.isArray(item?.frames)?item.frames:[]
+      );
+      const userContent=mediaFrames.length
+        ? [{type:'text',text:content||'Analyse les médias joints et décris les éléments observables.'},...mediaFrames.map(url=>({type:'image_url',image_url:{url,detail:'low'}}))]
+        : content;
+
+      const history=buildConversationHistory(messages);
+      const apiHistory=history.map(message=>{
+        const messageContent=message.apiContent||message.content;
+        // Do not resend previously attached binary data URLs on every subsequent turn.
+        return {role:message.role,content:message.role==='user'&&Array.isArray(messageContent)?message.content:messageContent};
+      });
+      const next=[...apiHistory,{role:'user',content:userContent}];
+      const displayContent=content||'Médias joints pour analyse';
+      const userMessage={role:'user',content:displayContent,attachments:selectedAttachments,apiContent:userContent};
+
+      setMessages([...history,userMessage].slice(-16));
+      setDraft('');
+      setAttachments([]);
+
       const data=await requestChat(api,next,{kind});
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
       if(autoRead)speakText(data.result);

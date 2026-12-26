@@ -1,31 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getVisionCapabilityStatus } from './vision-capability.js';
-
-test('vision remains disabled unless explicitly enabled with a configured provider', () => {
-  const status = getVisionCapabilityStatus({ AI_API_KEY: 'secret', AI_MODEL: 'vision-model' });
-  assert.equal(status.configured, false);
-  assert.equal(status.status, 'not-configured');
-  assert.equal(JSON.stringify(status).includes('secret'), false);
+import {getVisionCapabilityStatus} from './vision-capability.js';
+const base={CLOUDFLARE_ACCOUNT_ID:'account',CLOUDFLARE_API_TOKEN:'secret',AI_VISION_ENABLED:'true',AI_VISION_META_LICENSE_ACCEPTED:'true'};
+test('vision stays disabled without activation, license acceptance and Cloudflare credentials',()=>{
+ assert.equal(getVisionCapabilityStatus({...base,AI_VISION_ENABLED:'false'}).configured,false);
+ assert.equal(getVisionCapabilityStatus({...base,AI_VISION_META_LICENSE_ACCEPTED:'false'}).configured,false);
+ assert.equal(getVisionCapabilityStatus({AI_VISION_ENABLED:'true',AI_VISION_META_LICENSE_ACCEPTED:'true'}).configured,false);
 });
-
-test('explicit vision configuration enables image and sampled-video analysis only', () => {
-  const status = getVisionCapabilityStatus({
-    AI_API_KEY: 'secret',
-    AI_MODEL: 'text-model',
-    AI_VISION_MODEL: 'vision-model',
-    AI_VISION_ENABLED: 'true'
-  });
-  assert.equal(status.configured, true);
-  assert.equal(status.model, 'vision-model');
-  assert.equal(status.imageAnalysis, true);
-  assert.equal(status.sampledVideoAnalysis, true);
-  assert.equal(status.fullVideoUnderstanding, false);
-  assert.equal(status.audioTrackAnalysis, false);
-  assert.equal(JSON.stringify(status).includes('secret'), false);
+test('vision reports only the fixed image-capable model after all gates pass',()=>{
+ const status=getVisionCapabilityStatus(base);assert.equal(status.configured,true);assert.equal(status.provider,'cloudflare-workers-ai');assert.equal(status.model,'@cf/meta/llama-3.2-11b-vision-instruct');assert.equal(status.imageAnalysis,true);assert.equal(status.sampledVideoAnalysis,true);assert.equal(status.fullVideoUnderstanding,false);assert.equal(status.audioTrackAnalysis,false);assert.equal(JSON.stringify(status).includes('secret'),false);
 });
-
-test('vision cannot be enabled without provider credentials and a model', () => {
-  assert.equal(getVisionCapabilityStatus({ AI_VISION_ENABLED: 'true', AI_MODEL: 'm' }).configured, false);
-  assert.equal(getVisionCapabilityStatus({ AI_VISION_ENABLED: 'true', AI_API_KEY: 'k' }).configured, false);
-});
+test('an unapproved model override cannot falsely activate vision',()=>{assert.equal(getVisionCapabilityStatus({...base,AI_VISION_MODEL:'openai/gpt-oss-20b'}).configured,false);});

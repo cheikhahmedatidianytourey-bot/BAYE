@@ -467,7 +467,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota('text'), async (req,re
     }
 
     const key=process.env.AI_API_KEY;
-    if(!key){
+    if(!key&&!checked.hasAttachments){
       return res.status(200).json({
         ...buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED'),
         domainRouting:domainContext.route,

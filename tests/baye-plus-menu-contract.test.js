@@ -18,3 +18,9 @@ test('BAYE Plus keeps the image-generation shortcut and adds local image/video i
   assert.match(app, /setMediaType\('image'\)/);
   assert.match(app, /type:mediaType/);
 });
+
+test('BAYE Plus closes and disables every menu action while a conversation is sending', () => {
+  assert.match(menu, /if\(disabled\)\{setOpen\(false\);return;\}/);
+  const menuItems = menu.match(/role="menuitem" disabled=\{disabled\}/g) || [];
+  assert.equal(menuItems.length, 2, 'image creation and media import must both be disabled');
+});

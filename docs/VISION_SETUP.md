@@ -10,7 +10,9 @@ Ce document ne signifie pas que Vision est activé. Le moteur reste bloqué tant
 - Analyse d'images : utilise uniquement `@cf/meta/llama-3.2-11b-vision-instruct` via Cloudflare Workers AI.
 - Le point d'entrée REST direct Cloudflare reçoit les messages texte dans `messages` et une image à la fois dans le champ de premier niveau `image`.
 - Lorsque plusieurs visuels sont joints, BAYE compose localement une planche numérotée unique (jusqu'à cinq visuels) avant l'envoi. Une seule image et une seule requête Cloudflare sont donc utilisées pour un message.
-- Vidéo : analyse au plus les images extraites par le navigateur ; la piste audio n'est pas analysée.
+- Vidéo : le navigateur extrait au plus cinq images, puis les regroupe en une planche JPEG ; BAYE n'analyse ni la vidéo complète ni sa piste audio.
+- Quota de conversation : toute planche transmise à `/api/chat` est comptabilisée dans le quota `image`, car le serveur reçoit une image et ne peut pas vérifier l'origine vidéo du fichier. Le champ de type média du navigateur n'est jamais utilisé pour accorder un quota plus élevé ou différent.
+- Le quota `video` reste réservé aux demandes de génération vidéo réelles via `/api/media/generate`, dont le type détermine le moteur demandé côté serveur.
 - Aucun fournisseur de secours n'est configuré. En cas de refus, quota atteint ou indisponibilité, la demande échoue sans bascule payante.
 
 ## Conditions avant activation
@@ -49,7 +51,7 @@ Les erreurs publiques ne reproduisent ni les jetons, ni les identifiants, ni les
 
 - Formats images autorisés : JPEG, PNG et WebP.
 - Limite applicative : cinq images ou images extraites de vidéo au maximum par message. Au-delà d'un visuel, le navigateur les regroupe localement en une planche JPEG numérotée, plafonnée à 1,2 Mo ; un seul appel Cloudflare est effectué.
-- Les vidéos sont résumées à partir d'images extraites ; la piste audio n'est pas comprise.
+- Une analyse de vidéo par échantillonnage consomme le quota `image` de la conversation ; aucune compréhension de la piste audio ni analyse vidéo intégrale n'est revendiquée.
 - Aucun statut « opérationnel » ne doit être annoncé avant une vraie analyse d'image réussie.
 
 ## Sources officielles

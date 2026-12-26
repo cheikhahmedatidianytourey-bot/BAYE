@@ -15,7 +15,7 @@ Ce document ne signifie pas que Vision est activé. Le moteur reste bloqué tant
 2. **Licence Meta** : lire la Meta Llama 3.2 Community License et l'Acceptable Use Policy. L'opérateur doit prendre lui-même la décision de les accepter.
 3. **Accord initial Cloudflare** : la documentation Cloudflare exige un premier appel au modèle avec `{"prompt":"agree"}` afin d'enregistrer l'acceptation. Cet appel n'est pas exécuté automatiquement par BAYE. Ne le lancer qu'après lecture et acceptation explicite des conditions. Utiliser le compte Cloudflare concerné et garder le jeton hors du terminal partagé, du dépôt et des conversations.
 4. **Test de disponibilité** : faire ensuite un vrai test contrôlé avec une image non sensible, vérifier la réponse et contrôler les Neurons consommés dans le tableau de bord.
-5. **Activation** : seulement après les quatre étapes précédentes, l'opérateur peut définir les drapeaux d'activation. Le test réel reste obligatoire ; les variables seules ne certifient pas le fonctionnement.
+5. **Activation** : seulement après les vérifications précédentes, l'opérateur peut définir les drapeaux d'activation. Le test réel reste obligatoire ; les variables seules ne certifient pas le fonctionnement.
 
 ## Variables attendues côté backend Render
 
@@ -28,13 +28,13 @@ Les trois confirmations d'activation ne doivent être définies qu'après valida
 - `AI_VISION_META_LICENSE_ACCEPTED=true`
 - `AI_VISION_FREE_TIER_CONFIRMED=true`
 
-Optionnel : `AI_VISION_MODEL) peut être omis ; s'il est présent, sa valeur doit être exactement `@cf/meta/llama-3.2-11b-vision-instruct`. Le moteur refuse un autre modèle, notamment `openai/gpt-oss-20b`.
+Optionnel : `AI_VISION_MODEL` peut être omis ; s'il est présent, sa valeur doit être exactement `@cf/meta/llama-3.2-11b-vision-instruct`. Le moteur refuse un autre modèle, notamment `openai/gpt-oss-20b`.
 
 ## Erreurs Cloudflare prises en compte
 - `3036` : allocation gratuite quotidienne épuisée ; BAYE refuse toute bascule payante.
 - `3040` : capacité temporairement indisponible ; ce n'est pas une preuve que le quota gratuit est épuisé.
-- `5016) : accord de licence Meta manquant.
-- `5035) : modèle nécessitant un plan Workers Paid ; BAYE refuse le changement de plan.
+- `5016` : accord de licence Meta manquant.
+- `5035` : modèle nécessitant un plan Workers Paid ; BAYE refuse le changement de plan.
 
 Les erreurs publiques ne reproduisent ni les jetons, ni les identifiants, ni les messages techniques bruts du fournisseur.
 

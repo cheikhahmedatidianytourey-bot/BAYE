@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import BayePlusMenu from './components/BayePlusMenu.jsx';
 import {requestChat} from './chat-request.js';
-import {prepareChatMediaFile,CHAT_MEDIA_LIMITS} from './chat-media.js';
+import {prepareChatMediaFile,combineChatMediaFrames,CHAT_MEDIA_LIMITS} from './chat-media.js';
 import {buildConversationHistory} from './conversation-history.js';
 // Conversation endpoint: POST /api/chat (transport and timeout are centralized in requestChat).
 
@@ -71,8 +71,15 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       setVoiceState('idle');
       stopSpeaking();
       const mediaFrames=selectedAttachments.flatMap(item=>item.frames);
-      const userContent=mediaFrames.length
-        ? [{type:'text',text:content||'Analyse les médias joints et décris les éléments observables.'},...mediaFrames.map(url=>({type:'image_url',image_url:{url,detail:'low'}}))]
+      const visionImage=mediaFrames.length>1
+        ? await combineChatMediaFrames(mediaFrames)
+        : (mediaFrames[0]||null);
+      const baseMediaPrompt=content||'Analyse les médias joints et décris les éléments observables.';
+      const mediaPrompt=mediaFrames.length>1
+        ? baseMediaPrompt+'\\n\\nLes visuels sont réunis dans une planche numérotée VISUEL 1, VISUEL 2, etc. Analyse chaque zone et compare-les lorsque cela aide à répondre. Si ces visuels proviennent d’une vidéo, il s’agit seulement d’images extraites ; aucun son n’est fourni.'
+        : baseMediaPrompt;
+      const userContent=visionImage
+        ? [{type:'text',text:mediaPrompt},{type:'image_url',image_url:{url:visionImage,detail:'low'}}]
         : content;
       const history=buildConversationHistory(messages);
       const apiHistory=history.map(message=>{

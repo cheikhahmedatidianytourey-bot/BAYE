@@ -46,3 +46,20 @@ test('requestChat aborts a request that exceeds its timeout', async () => {
     /trop de temps/
   );
 });
+
+test('requestChat never forwards client-controlled quota metadata', async () => {
+  const mediaMessages = [{ role: 'user', content: [
+    { type: 'text', text: 'Analyse ce média.' },
+    { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,aGVsbG8=' } },
+  ] }];
+  let payload;
+  await requestChat('https://example.test', mediaMessages, {
+    mediaKind: 'video',
+    fetchImpl: async (_url, options) => {
+      payload = JSON.parse(options.body);
+      return { ok: true, json: async () => ({ result: 'Analyse de test.' }) };
+    },
+  });
+  assert.equal(payload.mediaKind, undefined);
+  assert.deepEqual(payload.messages, mediaMessages);
+});

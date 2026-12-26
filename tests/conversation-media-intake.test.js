@@ -39,7 +39,7 @@ test('video intake discloses frame sampling and does not claim audio understandi
 });
 
 test('Vision analysis is routed to its isolated Cloudflare adapter, not the text model',()=>{
- assert.match(index,/analyzeCloudflareVision\\(\\{messages:requestMessages\\}\\)/);
- assert.match(index,/checked\\.hasAttachments\\s*\\?/);
- assert.match(index,/VisionProviderError/);
+  assert.ok(index.includes('analyzeCloudflareVision({messages:requestMessages})'));
+  assert.ok(index.includes('const response=checked.hasAttachments'));
+  assert.ok(index.includes('VisionProviderError'));
 });

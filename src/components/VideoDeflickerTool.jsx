@@ -25,13 +25,19 @@ export default function VideoDeflickerTool() {
     if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current);
   }, []);
 
+  function clearResult() {
+    if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current);
+    resultUrlRef.current = null;
+    setResult(null);
+  }
+
   function selectFile(event) {
     const selected = event.target.files?.[0] || null;
     event.target.value = '';
     setError('');
     setStatus('');
     setProgress(0);
-    setResult(null);
+    clearResult();
     if (!selected) return;
     if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(selected.type)) {
       setFile(null);
@@ -52,7 +58,7 @@ export default function VideoDeflickerTool() {
     controllerRef.current = controller;
     setBusy(true);
     setError('');
-    setResult(null);
+    clearResult();
     setProgress(0);
     setStatus('Préparation du traitement local…');
     try {

@@ -37,3 +37,9 @@ test('video intake discloses frame sampling and does not claim audio understandi
   assert.match(conversation, /au maximum cinq images ou images extraites de vidéo par message/);
   assert.match(conversation, /audio n’est pas analysé/);
 });
+
+test('Vision analysis is routed to its isolated Cloudflare adapter, not the text model',()=>{
+ assert.match(index,/analyzeCloudflareVision\\(\\{messages:requestMessages\\}\\)/);
+ assert.match(index,/checked\\.hasAttachments\\s*\\?/);
+ assert.match(index,/VisionProviderError/);
+});

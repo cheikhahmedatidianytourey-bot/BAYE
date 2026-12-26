@@ -25,9 +25,21 @@ test('Vision rejects malformed image data before network access',async()=>{
  await assert.rejects(()=>analyzeCloudflareVision({messages:[{role:'user',content:[{type:'image_url',image_url:{url:'https://example.com/image.png'}}]}],env,fetchImpl:async()=>{throw new Error('network must not be called');}}),{code:'VISION_INVALID_IMAGE'});
 });
 
-test('Vision stops on free quota exhaustion without a paid fallback',async()=>{
- await assert.rejects(()=>analyzeCloudflareVision({messages,env,fetchImpl:async()=>new Response('quota',{status:429})}),error=>{
+test('Vision distinguishes exhausted daily free quota from temporary capacity',async()=>{
+ await assert.rejects(()=>analyzeCloudflareVision({messages,env,fetchImpl:async()=>new Response(JSON.stringify({success:false,errors:[{code:3036,message:'daily allocation exhausted'}]}),{status:429})}),error=>{
   assert.ok(error instanceof VisionProviderError);assert.equal(error.code,'VISION_QUOTA_EXHAUSTED');assert.equal(error.status,429);return true;
+ });
+ await assert.rejects(()=>analyzeCloudflareVision({messages,env,fetchImpl:async()=>new Response(JSON.stringify({success:false,errors:[{code:3040,message:'capacity temporarily exceeded'}]}),{status:429})}),error=>{
+  assert.ok(error instanceof VisionProviderError);assert.equal(error.code,'VISION_CAPACITY_BUSY');assert.equal(error.status,503);return true;
+ });
+});
+
+test('Vision refuses license agreement and paid-plan requirements without auto-accepting or upgrading',async()=>{
+ await assert.rejects(()=>analyzeCloudflareVision({messages,env,fetchImpl:async()=>new Response(JSON.stringify({success:false,errors:[{code:5016,message:'agreement required'}]}),{status:403})}),error=>{
+  assert.equal(error.code,'VISION_LICENSE_REQUIRED');assert.match(error.publicMessage,/accepter explicitement/);return true;
+ });
+ await assert.rejects(()=>analyzeCloudflareVision({messages,env,fetchImpl:async()=>new Response(JSON.stringify({success:false,errors:[{code:5035,message:'paid plan required'}]}),{status:403})}),error=>{
+  assert.equal(error.code,'VISION_PAID_PLAN_REQUIRED');assert.match(error.publicMessage,/ne l’activera pas/);return true;
  });
 });
 

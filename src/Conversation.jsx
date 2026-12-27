@@ -52,8 +52,14 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     setHistoryError('');
     (async()=>{
       try{
-        const result=await listAccountConversations(api);
+        const result=await listAccountConversations(api,{sessionToken});
         if(!current)return;
+        if(getAccountConversationSessionToken()!==sessionToken){
+          setMessages([]);setActiveConversationId(null);setSavedConversations([]);
+          setHistoryStatus('unavailable');
+          setHistoryError('La session a changé. Rouvre Studio ou Chat pour recharger le compte actif.');
+          return;
+        }
         if(!result.authenticated){
           setSavedConversations([]);
           setActiveConversationId(null);
@@ -74,10 +80,12 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
 
   async function openSavedConversation(id){
     if(busy||sendingRef.current)return;
+    const sessionToken=getAccountConversationSessionToken();
     setHistoryError('');
     setHistoryStatus('loading');
     try{
-      const conversation=await getAccountConversation(api,id);
+      const conversation=await getAccountConversation(api,id,{sessionToken});
+      if(getAccountConversationSessionToken()!==sessionToken)throw Object.assign(new Error('La session du compte a changé.'),{code:'BAYE_SESSION_CHANGED'});
       if(!conversation)throw new Error('Cette conversation n’est plus accessible.');
       setMessages((conversation.messages||[]).map(message=>({role:message.role,content:message.content})).slice(-16));
       setActiveConversationId(conversation.id);
@@ -86,6 +94,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       stopSpeaking();
       setHistoryStatus('ready');
     }catch(err){
+      if(getAccountConversationSessionToken()!==sessionToken){setMessages([]);setActiveConversationId(null);setSavedConversations([]);}
       setHistoryStatus('unavailable');
       setHistoryError(err.message||'Impossible de charger cette conversation.');
     }
@@ -93,8 +102,10 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
 
   async function removeSavedConversation(id){
     if(!window.confirm('Supprimer définitivement cette conversation enregistrée ?'))return;
+    const sessionToken=getAccountConversationSessionToken();
     try{
-      const deleted=await deleteAccountConversation(api,id);
+      const deleted=await deleteAccountConversation(api,id,{sessionToken});
+      if(getAccountConversationSessionToken()!==sessionToken)throw Object.assign(new Error('La session du compte a changé.'),{code:'BAYE_SESSION_CHANGED'});
       if(!deleted)throw new Error('La conversation n’a pas pu être supprimée.');
       setSavedConversations(current=>current.filter(item=>item.id!==id));
       if(activeConversationId===id){

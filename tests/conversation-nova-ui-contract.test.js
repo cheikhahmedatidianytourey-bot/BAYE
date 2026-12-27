@@ -21,7 +21,7 @@ test('BAYE INFINITY renders the rebuilt immersive conversation experience', () =
 
 test('BAYE NOVA keeps Chat and Studio on the same shared conversation component', () => {
   assert.match(app, /tab==='Studio'\|\|tab==='Chat'\?null/);
-  assert.match(app, /<Conversation(?=[^>]*api=\{API\})(?=[^>]*kind=\{kind\})(?=[^>]*onKindChange=\{setKind\})[^>]*>/);
+  assert.match(app, /<Conversation(?=[^>]*api=\{API\})(?=[^>]*kind=\{kind\})(?=[^>]*onKindChange=\{setKind\})(?=[^>]*active=\{tab==='Studio'\|\|tab==='Chat'\})[^>]*>/);
   assert.match(conversation, /requestChat\(api,next,\{kind,accountSessionToken:sessionTokenAtSend\}\)/);
 });
 
@@ -70,7 +70,6 @@ test('send preparation failures are covered by the same finally that releases th
   assert.match(send, /finally\{sendingRef\.current=false;setBusy\(false\);\}/);
   assert.match(send, /catch\(err\)\{[\s\S]*setDraft\(content\);[\s\S]*setAttachments\(selectedAttachments\)/);
 });
-
 
 test('a failed send restores the prior transcript before allowing a retry', () => {
   const sendStart = conversation.indexOf('async function send()');

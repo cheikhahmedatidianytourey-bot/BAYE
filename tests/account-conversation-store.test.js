@@ -22,10 +22,10 @@ test('conversation creation validates module and scopes insert to authenticated 
     encryptionKey: KEY,
   });
   await assert.rejects(store.create(ACCOUNT, { module: '../admin' }), { status: 400 });
-  const created = await store.create(ACCOUNT, { module: 'studio', title: '  Mon idée  ' });
+  const created = await store.create(ACCOUNT, { module: 'studio', title: 'Ne pas stocker ce texte' });
   assert.equal(created.id, CONVERSATION);
   assert.match(sql, /INSERT INTO baye_conversations/);
-  assert.deepEqual(values.slice(1), [ACCOUNT, 'studio', 'Mon idée']);
+  assert.deepEqual(values.slice(1), [ACCOUNT, 'studio']);
 });
 
 test('conversation listing always filters by account and clamps the requested limit', async () => {

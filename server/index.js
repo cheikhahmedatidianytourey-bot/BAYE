@@ -1,5 +1,7 @@
 import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSCRIPTION_PLANS } from './subscription-policy.js';
 import { createAccountQuotaStore } from './account-quota-store.js';
+import { createAccountConversationStore } from './account-conversation-store.js';
+import { createAccountConversationRouter } from './account-conversation-router.js';
 import { OWNER_PERMISSIONS } from './owner-access.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
@@ -149,6 +151,22 @@ async function authenticateAccount(req, res, next) {
     return res.status(503).json({ error: 'Authentification momentanément indisponible.' });
   }
 }
+
+let accountConversationStore = null;
+if (ownerAdminPool && process.env.BAYE_CONVERSATION_ENCRYPTION_KEY) {
+  try {
+    accountConversationStore = createAccountConversationStore({
+      pool: ownerAdminPool,
+      encryptionKey: process.env.BAYE_CONVERSATION_ENCRYPTION_KEY,
+    });
+  } catch (error) {
+    console.error('BAYE conversation storage disabled: invalid encryption configuration.', error?.message || error);
+  }
+}
+app.use('/api/conversations', createAccountConversationRouter({
+  store: accountConversationStore,
+  authenticateAccount,
+}));
 const authenticateBayeAdmin = ownerAdminStore
   ? createOwnerAdminAuthenticator({ store: ownerAdminStore })
   : (_req,res) => res.status(503).json({ error: 'Persistent admin storage is not configured.' });

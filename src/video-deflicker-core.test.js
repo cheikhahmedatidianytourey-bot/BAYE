@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appendRecorderChunk, calculateMeanLuma, computeDeflickerAdjustment } from './video-deflicker-core.js';
+import { VIDEO_DEFLICKER_LIMITS } from './video-deflicker.js';
 
 test('mean luminance uses weighted RGB values and ignores alpha', () => {
   const pixels = new Uint8ClampedArray([255, 255, 255, 0, 0, 0, 0, 255]);
@@ -19,17 +20,53 @@ test('first video frame establishes the reference without changing exposure', ()
   assert.equal(result.sceneCut, false);
 });
 
-test('a bright flicker is attenuated without an abrupt gain jump', () => {
-  const result = computeDeflickerAdjustment(0.58, { baselineLuma: 0.5, gain: 1 });
-  assert.ok(result.gain < 1);
-  assert.ok(result.gain > 0.78);
+test('a bright flicker is attenuated promptly at full strength', () => {
+  const result = computeDeflickerAdjustment(
+    0.58,
+    { baselineLuma: 0.5, gain: 1 },
+    { strength: 1 }
+  );
+  assert.ok(result.gain <= 0.90, 'full strength should apply most of the requested attenuation immediately');
+  assert.ok(result.gain >= 0.78);
   assert.ok(result.baselineLuma > 0.5);
 });
 
-test('a dark flicker is lifted toward the temporal baseline', () => {
-  const result = computeDeflickerAdjustment(0.43, { baselineLuma: 0.5, gain: 1 });
-  assert.ok(result.gain > 1);
-  assert.ok(result.gain < 1.28);
+test('a dark flicker is lifted promptly toward the temporal baseline', () => {
+  const result = computeDeflickerAdjustment(
+    0.43,
+    { baselineLuma: 0.5, gain: 1 },
+    { strength: 1 }
+  );
+  assert.ok(result.gain >= 1.08);
+  assert.ok(result.gain <= 1.28);
+});
+
+test('full-strength temporal correction materially reduces alternating global brightness flicker', () => {
+  const input = Array.from({ length: 80 }, (_, index) => index % 2 === 0 ? 0.5 : 0.58);
+  let state = {};
+  const output = input.map(luma => {
+    const adjustment = computeDeflickerAdjustment(luma, state, { strength: 1 });
+    state = { baselineLuma: adjustment.baselineLuma, gain: adjustment.gain };
+    return luma * adjustment.gain;
+  });
+
+  const standardDeviation = values => {
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    return Math.sqrt(values.reduce((sum, value) => sum + ((value - mean) ** 2), 0) / values.length);
+  };
+  const inputVariation = standardDeviation(input.slice(2));
+  const outputVariation = standardDeviation(output.slice(2));
+  assert.ok(
+    outputVariation < inputVariation * 0.5,
+    'synthetic global flicker variation should be reduced by at least 50%'
+  );
+});
+
+test('50 percent strength applies less correction than 100 percent', () => {
+  const state = { baselineLuma: 0.5, gain: 1 };
+  const half = computeDeflickerAdjustment(0.58, state, { strength: 0.5 });
+  const full = computeDeflickerAdjustment(0.58, state, { strength: 1 });
+  assert.ok(full.gain < half.gain);
 });
 
 test('scene changes reset the reference rather than flashing the next scene', () => {
@@ -39,9 +76,15 @@ test('scene changes reset the reference rather than flashing the next scene', ()
   assert.equal(result.sceneCut, true);
 });
 
-test('zero strength leaves every frame unchanged', () => {
-  const result = computeDeflickerAdjustment(0.6, { baselineLuma: 0.4, gain: 1 }, { strength: 0 });
+test('zero percent strength disables correction immediately, even after a prior gain change', () => {
+  const result = computeDeflickerAdjustment(
+    0.6,
+    { baselineLuma: 0.5, gain: 1.2 },
+    { strength: 0 }
+  );
   assert.equal(result.gain, 1);
+  assert.equal(result.baselineLuma, 0.6);
+  assert.equal(result.sceneCut, false);
 });
 
 test('correction gain is bounded for very dark or bright frames', () => {
@@ -50,7 +93,6 @@ test('correction gain is bounded for very dark or bright frames', () => {
   assert.ok(bright.gain >= 0.78 && bright.gain <= 1.28);
   assert.ok(dark.gain >= 0.78 && dark.gain <= 1.28);
 });
-
 
 test('fully black frames are passed through without division by zero or gain amplification', () => {
   const black = computeDeflickerAdjustment(0, { baselineLuma: 0.4, gain: 1.1 });
@@ -79,4 +121,10 @@ test('recorder chunk collection enforces the output size limit', () => {
   state = appendRecorderChunk(state, new Blob(['78901']), 10);
   assert.equal(state.exceeded, true);
   assert.equal(state.chunks.length, 1);
+});
+
+test('the current staged duration ceiling is two minutes, with existing file limits retained', () => {
+  assert.equal(VIDEO_DEFLICKER_LIMITS.maximumDurationSeconds, 120);
+  assert.equal(VIDEO_DEFLICKER_LIMITS.maximumInputBytes, 20 * 1024 * 1024);
+  assert.equal(VIDEO_DEFLICKER_LIMITS.maximumOutputBytes, 100 * 1024 * 1024);
 });

@@ -11,6 +11,7 @@ function formatBytes(bytes) {
 export default function VideoDeflickerTool() {
   const [support] = useState(() => getVideoDeflickerSupport());
   const [file, setFile] = useState(null);
+  const [correctionEnabled, setCorrectionEnabled] = useState(false);
   const [strength, setStrength] = useState(0.75);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -37,8 +38,13 @@ export default function VideoDeflickerTool() {
     setError('');
     setStatus('');
     setProgress(0);
+    setCorrectionEnabled(false);
+    setStrength(0.75);
     clearResult();
-    if (!selected) return;
+    if (!selected) {
+      setFile(null);
+      return;
+    }
     if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(selected.type)) {
       setFile(null);
       setError('Choisis une vidéo MP4, WebM ou MOV.');
@@ -53,7 +59,7 @@ export default function VideoDeflickerTool() {
   }
 
   async function startCorrection() {
-    if (!file || busy || !support.supported) return;
+    if (!file || !correctionEnabled || busy || !support.supported) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
@@ -94,7 +100,7 @@ export default function VideoDeflickerTool() {
       <div>
         <p className="eyebrow">TRAITEMENT LOCAL · SANS FOURNISSEUR</p>
         <h2 id="videoDeflickerTitle">Corriger le scintillement</h2>
-        <p>Réduis les variations globales de luminosité d’une vidéo directement dans ton navigateur.</p>
+        <p>Tu décides si la correction doit être appliquée et tu choisis son intensité. Le traitement se déroule directement dans ton navigateur.</p>
       </div>
       <span className="videoDeflickerMark" aria-hidden="true">◌</span>
     </div>
@@ -116,8 +122,27 @@ export default function VideoDeflickerTool() {
       <span>{formatBytes(file.size)} · MP4 / WebM / MOV</span>
     </div>}
 
-    <label className="videoDeflickerStrength">
-      <span>Intensité de correction</span>
+    {file && <label className="videoDeflickerToggle">
+      <input
+        type="checkbox"
+        checked={correctionEnabled}
+        onChange={event => {
+          setCorrectionEnabled(event.target.checked);
+          setError('');
+          setStatus('');
+          setProgress(0);
+          clearResult();
+        }}
+        disabled={busy}
+      />
+      <span>
+        <b>Je souhaite réduire le scintillement de cette vidéo</b>
+        <small>Décoche cette option pour conserver le fichier original sans lancer de traitement.</small>
+      </span>
+    </label>}
+
+    {file && <label className="videoDeflickerStrength">
+      <span>Intensité choisie par l’utilisateur</span>
       <b>{Math.round(strength * 100)} %</b>
       <input
         type="range"
@@ -125,18 +150,25 @@ export default function VideoDeflickerTool() {
         max="1"
         step="0.05"
         value={strength}
-        onChange={event => setStrength(Number(event.target.value))}
-        disabled={busy}
+        onChange={event => {
+          setStrength(Number(event.target.value));
+          clearResult();
+        }}
+        disabled={busy || !correctionEnabled}
       />
-      <small>Commence à 75 %. Une intensité plus faible préserve davantage les variations naturelles de lumière.</small>
-    </label>
+      <small>Régle librement l’intensité. À 0 %, aucune correction de luminosité n’est appliquée. À 100 %, l’effet de correction est maximal pour ce moteur.</small>
+    </label>}
+
+    {!correctionEnabled && file && <div className="videoDeflickerNotice" role="status">
+      Correction désactivée : BAYE ne modifie pas cette vidéo. Active l’option ci-dessus pour choisir une intensité et lancer le traitement.
+    </div>}
 
     <div className="videoDeflickerLimits">
-      Maximum 20 Mo · 90 secondes · sortie WebM jusqu’à 30 images/s · audio conservé lorsque le navigateur le permet.
+      Étape actuelle : maximum 2 minutes · fichier source 20 Mo · sortie WebM jusqu’à 30 images/s et 100 Mo · audio conservé lorsque le navigateur le permet. Cible d’évolution : 20 minutes, après validation des étapes intermédiaires.
     </div>
 
     <div className="videoDeflickerActions">
-      <button type="button" className="primary" onClick={startCorrection} disabled={!file || busy || !support.supported}>
+      <button type="button" className="primary" onClick={startCorrection} disabled={!file || !correctionEnabled || busy || !support.supported}>
         {busy ? 'Traitement en cours…' : 'Corriger la vidéo ↗'}
       </button>
       {busy && <button type="button" className="secondary" onClick={cancelCorrection}>Annuler</button>}
@@ -159,7 +191,7 @@ export default function VideoDeflickerTool() {
     </div>}
 
     <p className="videoDeflickerDisclosure">
-      Première version : correction de la luminosité globale, pas des scintillements localisés, des bandes de rolling-shutter ou des défauts dus à toutes les sources LED. La vidéo n’est pas envoyée à BAYE ou à un fournisseur pendant ce traitement.
+      Cette étape corrige uniquement les variations globales de luminosité. Elle ne garantit pas la suppression des scintillements localisés, des bandes de rolling-shutter ou des effets de toutes les sources LED. La vidéo n’est pas envoyée à BAYE ni à un fournisseur pendant ce traitement.
     </p>
   </section>;
 }

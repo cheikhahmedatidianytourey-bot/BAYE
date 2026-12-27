@@ -1,7 +1,9 @@
 export const DEFLICKER_DEFAULTS = Object.freeze({
   strength: 0.75,
-  baselineSmoothing: 0.08,
-  gainSmoothing: 0.35,
+  // Keep the temporal reference stable enough to reject rapid exposure pulses.
+  baselineSmoothing: 0.02,
+  // Apply most of the requested correction promptly instead of fading it out.
+  gainSmoothing: 0.9,
   minimumGain: 0.78,
   maximumGain: 1.28,
   sceneCutLogThreshold: 0.30
@@ -78,6 +80,11 @@ export function computeDeflickerAdjustment(currentLuma, state = {}, options = {}
       baselineLuma: 0,
       sceneCut: previousBaseline !== null && previousBaseline > minimumCorrectableLuma
     };
+  }
+
+  // A user-selected 0% means a true bypass, not a slow return to neutral gain.
+  if (strength === 0) {
+    return { gain: 1, baselineLuma: currentLuma, sceneCut: false };
   }
 
   if (previousBaseline === null || previousBaseline <= minimumCorrectableLuma) {

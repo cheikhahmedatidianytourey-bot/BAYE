@@ -2,7 +2,8 @@ import { appendRecorderChunk, calculateMeanLuma, computeDeflickerAdjustment } fr
 
 export const VIDEO_DEFLICKER_LIMITS = Object.freeze({
   maximumInputBytes: 20 * 1024 * 1024,
-  maximumDurationSeconds: 90,
+  // Progressive rollout: 90 seconds -> 2 minutes before testing longer clips.
+  maximumDurationSeconds: 120,
   maximumOutputBytes: 100 * 1024 * 1024,
   outputFramesPerSecond: 30,
   maximumOutputEdge: 1920
@@ -19,6 +20,14 @@ function makeError(message, code = 'VIDEO_DEFLICKER_FAILED') {
   const error = new Error(message);
   error.code = code;
   return error;
+}
+
+function formatDurationLimit(seconds) {
+  if (seconds % 60 === 0) {
+    const minutes = seconds / 60;
+    return minutes === 1 ? '1 minute' : minutes + ' minutes';
+  }
+  return seconds + ' secondes';
 }
 
 export function getVideoDeflickerSupport() {
@@ -54,7 +63,11 @@ function waitForMetadata(video, timeoutMs = 20000, signal) {
         return;
       }
       if (video.duration > VIDEO_DEFLICKER_LIMITS.maximumDurationSeconds) {
-        finish(makeError('Pour cette première version, la vidéo doit durer au maximum 90 secondes.', 'VIDEO_DURATION_LIMIT'));
+        const maximum = formatDurationLimit(VIDEO_DEFLICKER_LIMITS.maximumDurationSeconds);
+        finish(makeError(
+          'Pour cette étape, la vidéo doit durer au maximum ' + maximum + '. La cible de 20 minutes sera ouverte après validation des étapes intermédiaires.',
+          'VIDEO_DURATION_LIMIT'
+        ));
         return;
       }
       if (!Number.isFinite(video.videoWidth) || !Number.isFinite(video.videoHeight)

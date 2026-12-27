@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 const MAX_MESSAGES = 500;
-const MAX_CONTENT_CHARS = 6000;
+const MAX_CONTENT_CHARS = 14000;
 const MAX_TOTAL_CHARS = 14000;
 const MODULE = /^[a-z][a-z0-9_-]{0,31}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

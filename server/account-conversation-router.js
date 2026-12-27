@@ -21,7 +21,7 @@ export function createAccountConversationRouter({ store, authenticateAccount } =
   router.post('/', async (req, res) => {
     if (!store) return unavailable(res);
     try {
-      const conversation = await store.create(req.bayeAccount.id, { module: req.body?.module, title: req.body?.title });
+      const conversation = await store.create(req.bayeAccount.id, { module: req.body?.module });
       return res.status(201).json({ conversation });
     } catch (error) {
       return res.status(error.status || 503).json({ error: error.status ? error.message : 'Création de conversation indisponible.' });

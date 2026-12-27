@@ -21,7 +21,7 @@ test('BAYE INFINITY renders the rebuilt immersive conversation experience', () =
 
 test('BAYE NOVA keeps Chat and Studio on the same shared conversation component', () => {
   assert.match(app, /tab==='Studio'\|\|tab==='Chat'\?null/);
-  assert.match(app, /<Conversation api=\{API\} kind=\{kind\} onKindChange=\{setKind\}/);
+  assert.match(app, /<Conversation(?=[^>]*api=\{API\})(?=[^>]*kind=\{kind\})(?=[^>]*onKindChange=\{setKind\})[^>]*>/);
   assert.match(conversation, /requestChat\(api,next,\{kind,accountSessionToken:sessionTokenAtSend\}\)/);
 });
 

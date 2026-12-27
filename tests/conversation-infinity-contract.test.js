@@ -10,7 +10,7 @@ const core = await readFile(new URL('../server/baye-core.js', import.meta.url), 
 test('Chat and Studio share one mounted conversation component across BAYE navigation', () => {
   assert.match(app, /tab==='Studio'\|\|tab==='Chat'\?null/);
   assert.match(app, /hidden=\{tab!=='Studio'&&tab!=='Chat'\}/);
-  assert.match(app, /<Conversation api=\{API\} kind=\{kind\} onKindChange=\{setKind\}/);
+  assert.match(app, /<Conversation(?=[^>]*api=\{API\})(?=[^>]*kind=\{kind\})(?=[^>]*onKindChange=\{setKind\})[^>]*>/);
   assert.doesNotMatch(app, /describeChatOrigin|requestChat|const studio=<section className="futureChat">/);
 });
 

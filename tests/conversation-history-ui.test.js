@@ -7,11 +7,11 @@ const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
 
 test('Studio and Chat activate the same authenticated conversation history', () => {
   assert.match(app, /active=\{tab==='Studio'\|\|tab==='Chat'\}/);
-  assert.match(conversation, /listAccountConversations\(api,\{sessionToken\}\)/);
-  assert.match(conversation, /createAccountConversation\(api,'global',\{sessionToken:sessionTokenAtSend\}\)/);
+  assert.match(conversation, /listAccountConversations\\(api,\\{sessionToken\\}\\)/);
+  assert.match(conversation, /createAccountConversation\\(api,'global',\\{sessionToken:sessionTokenAtSend\\}\\)/);
   assert.match(conversation, /appendAccountConversation\(api,conversationId/);
-  assert.match(conversation, /getAccountConversation\(api,id,\{sessionToken\}\)/);
-  assert.match(conversation, /deleteAccountConversation\(api,id,\{sessionToken\}\)/);
+  assert.match(conversation, /getAccountConversation\\(api,id,\\{sessionToken\\}\\)/);
+  assert.match(conversation, /deleteAccountConversation\\(api,id,\\{sessionToken\\}\\)/);
   assert.match(conversation, /if\(!result\.authenticated\)/);
 });
 

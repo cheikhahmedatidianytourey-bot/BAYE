@@ -53,5 +53,9 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/031_durable_controlled_task_queue.sql
       - name: Verify durable task queue constraints and nonce uniqueness
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/031_durable_controlled_task_queue.test.sql
+      - name: Apply encrypted account conversations migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/032_account_conversations.sql
+      - name: Verify encrypted conversation ownership and constraints
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/032_account_conversations.test.sql
       - name: Run tests
         run: node --test

@@ -7,8 +7,8 @@ function accountToken() {
   }
 }
 
-async function conversationRequest(api, path, { method = 'GET', body, fetchImpl = globalThis.fetch } = {}) {
-  const token = accountToken();
+async function conversationRequest(api, path, { method = 'GET', body, fetchImpl = globalThis.fetch, sessionToken } = {}) {
+  const token = sessionToken === undefined ? accountToken() : sessionToken;
   if (!token) return { authenticated: false, data: null };
   const headers = { Authorization: 'Bearer ' + token };
   if (body !== undefined) headers['Content-Type'] = 'application/json';

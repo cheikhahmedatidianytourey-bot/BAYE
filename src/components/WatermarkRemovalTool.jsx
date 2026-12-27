@@ -27,6 +27,7 @@ export default function WatermarkRemovalTool() {
   const [draft, setDraft] = useState(null);
   const [selectMode, setSelectMode] = useState(true);
   const [authorized, setAuthorized] = useState(false);
+  const [removalRequest, setRemovalRequest] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('');
@@ -72,6 +73,7 @@ export default function WatermarkRemovalTool() {
     setVideoDuration(null);
     setMediaAspect(null);
     setAuthorized(false);
+    setRemovalRequest('');
     setFile(null);
     if (!selected) return;
 
@@ -188,8 +190,12 @@ export default function WatermarkRemovalTool() {
   }
 
   async function startRemoval() {
-    if (!file || busy || !authorized || !selections.length) return;
+    if (!file || busy || !authorized || !selections.length || !removalRequest.trim()) return;
     let normalized;
+    if (!removalRequest.trim()) {
+      setError('Décris d’abord les éléments que tu souhaites supprimer.');
+      return;
+    }
     try {
       normalized = normalizeWatermarkSelections(selections);
     } catch (validationError) {
@@ -226,7 +232,8 @@ export default function WatermarkRemovalTool() {
         type: blob.type,
         size: blob.size,
         extension,
-        kind: file.type.startsWith('image/') ? 'image' : 'video'
+        kind: file.type.startsWith('image/') ? 'image' : 'video',
+        request: removalRequest.trim()
       });
       setStatus('Fichier reconstruit créé sur cet appareil.');
       setProgress(100);
@@ -251,7 +258,7 @@ export default function WatermarkRemovalTool() {
       <div>
         <p className="eyebrow">BAYE MOTION · TRAITEMENT LOCAL</p>
         <h2 id="watermarkRemovalTitle">Supprimer un filigrane fixe</h2>
-        <p>Marque la zone à reconstruire. Le média est traité sur cet appareil, sans envoi à un fournisseur.</p>
+        <p>Décris ce que tu veux retirer, puis indique les zones correspondantes. Le média reste sur cet appareil.</p>
       </div>
       <span className="watermarkRemovalMark" aria-hidden="true">⌁</span>
     </div>
@@ -270,6 +277,20 @@ export default function WatermarkRemovalTool() {
       <b>{file.name}</b>
       <span>{formatBytes(file.size)} · {isImage ? 'Image' : 'Vidéo'}</span>
     </div>}
+
+    {file && <label className="watermarkRemovalRequest">
+      <span>Que veux-tu que BAYE supprime ?</span>
+      <textarea
+        value={removalRequest}
+        onChange={event => { setRemovalRequest(event.target.value); clearResult(); }}
+        maxLength={600}
+        rows={3}
+        placeholder="Ex. : supprimer le logo TikTok et le nom du compte en bas à gauche. Conserver les sous-titres, les paroles et les autres éléments."
+        disabled={busy}
+        aria-label="Description des éléments à supprimer et à conserver"
+      />
+      <small>Précise les éléments à supprimer et ceux à conserver. Ensuite, encadre manuellement chaque zone dans l’aperçu pour confirmer leur emplacement.</small>
+    </label>}
 
     {file && <div className="watermarkRemovalInstruction">
       {isImage
@@ -352,7 +373,7 @@ export default function WatermarkRemovalTool() {
         type="button"
         className="primary"
         onClick={startRemoval}
-        disabled={!file || !selections.length || !authorized || busy || (!isImage && !videoSupport.supported)}
+        disabled={!file || !removalRequest.trim() || !selections.length || !authorized || busy || (!isImage && !videoSupport.supported)}
       >{busy ? 'Reconstruction en cours…' : 'Reconstruire les zones ↗'}</button>
       {busy && <button type="button" className="secondary" onClick={cancelRemoval}>Annuler</button>}
     </div>
@@ -376,7 +397,7 @@ export default function WatermarkRemovalTool() {
     </div>}
 
     <p className="watermarkRemovalDisclosure">
-      Cette première étape traite les filigranes fixes sélectionnés manuellement. Elle reconstruit les pixels par interpolation des bords : les détails cachés ne peuvent pas être retrouvés exactement. Un filigrane mobile, animé ou superposé à un fond très détaillé peut laisser des traces. La suppression automatique par IA et le suivi de filigranes mobiles ne sont pas encore intégrés. N’utilise cet outil que sur des médias que tu possèdes ou que tu es autorisé à modifier.
+      La description textuelle sert de consigne et de trace de la demande ; elle ne détecte pas encore automatiquement les objets. Les zones doivent être confirmées manuellement. Cette première étape traite les filigranes fixes sélectionnés manuellement. Elle reconstruit les pixels par interpolation des bords : les détails cachés ne peuvent pas être retrouvés exactement. Un filigrane mobile, animé ou superposé à un fond très détaillé peut laisser des traces. La suppression automatique par IA et le suivi de filigranes mobiles ne sont pas encore intégrés. N’utilise cet outil que sur des médias que tu possèdes ou que tu es autorisé à modifier.
     </p>
   </section>;
 }

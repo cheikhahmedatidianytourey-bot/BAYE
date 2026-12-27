@@ -213,6 +213,13 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
           if(createdDuringSave&&conversationId){
             try{await deleteAccountConversation(api,conversationId,{sessionToken:sessionTokenAtSend});}catch{}
           }
+          if(getAccountConversationSessionToken()!==sessionTokenAtSend||saveError?.code==='BAYE_SESSION_CHANGED'){
+            setMessages([]);setActiveConversationId(null);setDraft('');setAttachments([]);
+            setHistoryStatus('unavailable');
+            setHistoryError('La session a changé pendant l’opération. Recharge l’historique du compte avant de continuer.');
+            setError('La session du compte a changé. Le transcript local a été effacé pour protéger les comptes.');
+            return;
+          }
           setHistoryStatus('unavailable');
           setHistoryError(saveError.message||'La réponse est reçue, mais son enregistrement a échoué.');
         }
@@ -222,6 +229,13 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
             if(getAccountConversationSessionToken()!==sessionTokenAtSend)throw Object.assign(new Error('La session du compte a changé pendant la synchronisation.'),{code:'BAYE_SESSION_CHANGED'});
             setSavedConversations(refreshed.conversations);
           }catch(refreshError){
+            if(getAccountConversationSessionToken()!==sessionTokenAtSend||refreshError?.code==='BAYE_SESSION_CHANGED'){
+              setMessages([]);setActiveConversationId(null);setDraft('');setAttachments([]);
+              setHistoryStatus('unavailable');
+              setHistoryError('La session a changé pendant la synchronisation. Recharge l’historique du compte.');
+              setError('La session du compte a changé. Le transcript local a été effacé pour protéger les comptes.');
+              return;
+            }
             setHistoryStatus('unavailable');
             setHistoryError(refreshError.message||'La conversation est enregistrée, mais la liste ne peut pas être actualisée.');
           }

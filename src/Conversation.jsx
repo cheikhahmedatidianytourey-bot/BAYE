@@ -64,6 +64,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     if((!content&&!attachments.length)||busy||sendingRef.current)return;
     sendingRef.current=true;
     const selectedAttachments=attachments;
+    const previousMessages=messages;
     setBusy(true);
     setError('');
     try{
@@ -97,6 +98,8 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
       if(autoRead)speakText(data.result);
     }catch(err){
+      // Roll back the optimistic user turn so retrying cannot duplicate it in API history.
+      setMessages(previousMessages);
       setDraft(content);
       setAttachments(selectedAttachments);
       const reason=err instanceof TypeError?'Connexion au moteur indisponible. Vérifie ton réseau puis réessaie.':(err.message||'Connexion impossible.');

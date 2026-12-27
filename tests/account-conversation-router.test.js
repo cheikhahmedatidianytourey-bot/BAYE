@@ -53,8 +53,8 @@ test('conversation router derives account ownership only from authenticated midd
   assert.equal((await fetch(base, { headers })).status, 200);
   const created = await fetch(base, { method: 'POST', headers, body: JSON.stringify({ module: 'global', accountId: ACCOUNT_B }) });
   assert.equal(created.status, 201);
-  assert.equal((await fetch(base + '/not-a-real-id', { headers })).status, 400);
-  assert.deepEqual(calls, [['list', ACCOUNT_A], ['create', ACCOUNT_A, 'global']]);
+  assert.equal((await fetch(base + '/not-a-real-id', { headers })).status, 404);
+  assert.deepEqual(calls, [['list', ACCOUNT_A], ['create', ACCOUNT_A, 'global'], ['get', ACCOUNT_A, 'not-a-real-id']]);
 });
 
 test('conversation router returns unavailable instead of silently accepting writes without storage', async t => {

@@ -67,3 +67,8 @@ export async function deleteAccountConversation(api, id, options = {}) {
 export function hasAccountConversationSession() {
   return Boolean(accountToken());
 }
+
+// Ephemeral comparison only; the token is never persisted by this module.
+export function getAccountConversationSessionToken() {
+  return accountToken();
+}

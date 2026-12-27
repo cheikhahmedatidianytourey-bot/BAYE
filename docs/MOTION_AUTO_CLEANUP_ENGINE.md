@@ -56,3 +56,10 @@ Le détecteur refuse les scènes sans mouvement suffisant, les images incohéren
 - Une zone semi-transparente, de faible contraste ou qui change de position peut être manquée.
 - Les objets réels fixes peuvent être confondus avec des superpositions ; aucune suppression automatique ne doit partir de cette heuristique seule.
 - Aucun inpainting, suivi dense par image, modification de pixels, préservation audio ou export vidéo n'est fourni par ce prototype.
+
+
+## Interface de prévisualisation locale
+
+Le composant `src/components/MotionOverlayReviewTool.jsx` relie maintenant le détecteur expérimental à l'espace Motion. Il lit la vidéo localement, échantillonne 12 images réparties sur la durée, réduit chaque image à 640 × 360 au maximum, puis affiche les zones candidates sur l'aperçu. Limites UI actuelles : 20 Mo et 90 secondes, comme garde-fous d'entrée.
+
+L'interface ne téléverse pas la vidéo, ne propose pas de bouton de suppression et n'exporte aucun fichier. Elle est une interface d'analyse/prévisualisation, pas la fonction finale demandée. Les candidats restent des heuristiques à vérifier manuellement. L'export, le suivi dense, l'inpainting et les essais Android/Samsung restent bloqués jusqu'à leur implémentation et validation.

@@ -71,5 +71,5 @@ test('chat request can explicitly remain unauthenticated when a session appears 
     if (previous) Object.defineProperty(globalThis, 'sessionStorage', previous);
     else delete globalThis.sessionStorage;
   }
-  assert.equal(Object.hasOwn({ Authorization: authorization }, 'Authorization') && authorization, undefined);
+  assert.equal(authorization, undefined);
 });

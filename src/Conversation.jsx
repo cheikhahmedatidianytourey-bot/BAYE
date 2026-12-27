@@ -179,16 +179,24 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
             {role:'assistant',content:data.result},
           ]);
           setActiveConversationId(conversationId);
-          const refreshed=await listAccountConversations(api);
-          setSavedConversations(refreshed.conversations);
           setHistoryStatus('ready');
           setHistoryError('');
+          createdDuringSave=false;
         }catch(saveError){
           if(createdDuringSave&&conversationId){
             try{await deleteAccountConversation(api,conversationId);}catch{}
           }
           setHistoryStatus('unavailable');
           setHistoryError(saveError.message||'La réponse est reçue, mais son enregistrement a échoué.');
+        }
+        if(conversationId&&!createdDuringSave){
+          try{
+            const refreshed=await listAccountConversations(api);
+            setSavedConversations(refreshed.conversations);
+          }catch(refreshError){
+            setHistoryStatus('unavailable');
+            setHistoryError(refreshError.message||'La conversation est enregistrée, mais la liste ne peut pas être actualisée.');
+          }
         }
       }else{
         setHistoryStatus('guest');
@@ -385,6 +393,6 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
         </div>
       </details>
     </div>
-    <p className="infinityDisclosure">{visionStatusKnown?(visionConfigured?'CONFIGURATION VISION PRÉSENTE · Le moteur confirme chaque analyse au moment de l’envoi.':'MODULE VISION EN ATTENTE · Les médias peuvent être préparés, mais l’analyse visuelle n’est pas active.'):'STATUT DU MODULE VISION INCONNU · Vérifie sa disponibilité avant d’envoyer un média.'} La saisie et la lecture vocales dépendent des fonctions du navigateur et de l’appareil. Les vidéos sont analysées à partir d’images extraites ; leur piste audio n’est pas analysée.</p>
+    <p className="infinityDisclosure">{visionStatusKnown?(visionConfigured?'CONFIGURATION VISION PRÉSENTE · Le moteur confirme chaque analyse au moment de l’envoi.':'MODULE VISION EN ATTENTE · Les médias peuvent être préparés, mais l’analyse visuelle n’est pas active.'):'STATUT DU MODULE VISION INCONNU · Vérifie sa disponibilité avant d’envoyer un média.'} La saisie et la lecture vocales dépendent des fonctions du navigateur et de l’appareil. Les médias joints ne sont pas conservés dans l’historique durable. Les vidéos sont analysées à partir d’images extraites ; leur piste audio n’est pas analysée.</p>
   </section>;
 }

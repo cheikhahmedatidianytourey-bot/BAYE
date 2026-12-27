@@ -34,7 +34,7 @@ test('BAYE NOVA preserves media, voice and mode integrations', () => {
 
 test('starting a new discussion protects pending work and cannot interrupt an active response', () => {
   assert.match(conversation, /function startNewConversation\(\)/);
-  assert.match(conversation, /if\(busy\|\|sendingRef\.current\)return/);
+  assert.match(conversation, /if\(busy\|\|sendingRef\.current(?:\|\|historyOperationRef\.current)?\)return/);
   assert.match(conversation, /setAttachments\(\[\]\)/);
   assert.match(conversation, /onClick=\{startNewConversation\} disabled=\{busy\|\|historyOperationBusy\}/);
   assert.ok(conversation.includes('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés.'));

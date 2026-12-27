@@ -164,7 +164,7 @@ test('versioned keyring encrypts with active key and decrypts retained older ver
   const pool = {
     query: async (sql, values) => {
       if (sql.includes('FROM baye_conversations WHERE id = $1 AND account_id = $2')) return { rows: values[1] === ACCOUNT ? [metadata] : [] };
-      if (sql.includes('FROM baye_conversation_messages')) return { rows: [...stored].sort((a, b) => Number(a.sequence) - Number(b.sequence)) };
+      if (sql.includes('FROM baye_conversation_messages')) return { rows: [...stored].sort((a, b) => Number(b.sequence) - Number(a.sequence)) };
       throw new Error('Unexpected pool query');
     },
     connect: async () => ({ query: async (sql, values = []) => {

@@ -98,11 +98,11 @@ test('selection validation accepts one to four normalized fixed regions', () => 
     { x: 0.6, y: 0.7, width: 0.15, height: 0.1 }
   ];
   assert.equal(normalizeWatermarkSelections(selections).length, 2);
-  assert.throws(() => normalizeWatermarkSelections([]), /une à quatre zones/);
+  assert.throws(() => normalizeWatermarkSelections([]), /une et quatre zones/);
   assert.throws(() => normalizeWatermarkSelections([
     { x: 0.9, y: 0.1, width: 0.2, height: 0.2 }
   ]), /invalide/);
-  assert.throws(() => normalizeWatermarkSelections(Array(5).fill(selections[0])), /une à quatre zones/);
+  assert.throws(() => normalizeWatermarkSelections(Array(5).fill(selections[0])), /une et quatre zones/);
 });
 
 test('invalid or full-frame selections are rejected', () => {

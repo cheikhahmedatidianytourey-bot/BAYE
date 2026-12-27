@@ -3,7 +3,6 @@ import crypto from 'node:crypto';
 const MAX_MESSAGES = 500;
 const MAX_CONTENT_CHARS = 6000;
 const MAX_TOTAL_CHARS = 14000;
-const MAX_TITLE_CHARS = 120;
 const MODULE = /^[a-z][a-z0-9_-]{0,31}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -71,14 +70,13 @@ export function createAccountConversationStore({ pool, encryptionKey } = {}) {
     if (typeof input.module !== 'string' || !MODULE.test(input.module)) {
       throw Object.assign(new TypeError('Module de conversation invalide.'), { status: 400 });
     }
-    const title = typeof input.title === 'string' && input.title.trim()
-      ? input.title.trim().slice(0, MAX_TITLE_CHARS) : 'Nouvelle conversation';
     const id = crypto.randomUUID();
+    // Keep conversation titles generic: user text and assistant responses are encrypted separately.
     const result = await pool.query(
-      `INSERT INTO baye_conversations (id, account_id, module, title)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO baye_conversations (id, account_id, module)
+       VALUES ($1, $2, $3)
        RETURNING id, module, title, message_count, created_at, updated_at`,
-      [id, accountId, input.module, title],
+      [id, accountId, input.module],
     );
     return result.rows[0];
   }

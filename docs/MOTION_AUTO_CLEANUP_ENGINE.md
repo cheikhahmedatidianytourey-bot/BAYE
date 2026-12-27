@@ -63,3 +63,14 @@ Le détecteur refuse les scènes sans mouvement suffisant, les images incohéren
 Le composant `src/components/MotionOverlayReviewTool.jsx` relie maintenant le détecteur expérimental à l'espace Motion. Il lit la vidéo localement, échantillonne 12 images réparties sur la durée, réduit chaque image à 640 × 360 au maximum, puis affiche les zones candidates sur l'aperçu. Limites UI actuelles : 20 Mo et 90 secondes, comme garde-fous d'entrée.
 
 L'interface ne téléverse pas la vidéo, ne propose pas de bouton de suppression et n'exporte aucun fichier. Elle est une interface d'analyse/prévisualisation, pas la fonction finale demandée. Les candidats restent des heuristiques à vérifier manuellement. L'export, le suivi dense, l'inpainting et les essais Android/Samsung restent bloqués jusqu'à leur implémentation et validation.
+
+
+## Précontrôle des conteneurs et lecture des métadonnées
+
+- `src/motion-media-format.js` compare la signature binaire du fichier à sa famille de conteneur. L'extension n'est jamais considérée comme une preuve. MKV et WebM partagent EBML : la signature seule ne permet pas de les distinguer sans examiner les éléments internes.
+- `src/motion-media-probe.js` lance `ffprobe` localement avec `spawn` sans shell, sur un chemin absolu, avec délai maximal, taille d'entrée et taille de sortie plafonnés. Il relève les pistes vidéo/audio, codecs, dimensions, durée et cadence déclarée.
+- Le précontrôle de conteneur et la lecture de métadonnées sont deux étapes distinctes. La réussite de `ffprobe` ne prouve pas que toutes les images peuvent être décodées, que l'audio est synchronisé, ni qu'un nettoyage est possible.
+- Les tests du probe utilisent une réponse ffprobe simulée : ils vérifient le contrat, les limites et les erreurs, pas la présence de ffprobe ni la compatibilité réelle des codecs sur Render.
+- Le GIF animé est explicitement dirigé vers un pipeline séparé ; aucun traitement GIF n'est revendiqué.
+
+**Statut :** reconnaissance de signatures implémentée ; adaptateur de métadonnées ffprobe implémenté ; décodage complet, prise en charge réelle des codecs sur l'hébergement, reconstruction et export restent non vérifiés / non implémentés.

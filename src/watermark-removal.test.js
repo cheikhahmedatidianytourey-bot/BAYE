@@ -112,6 +112,14 @@ test('invalid or full-frame selections are rejected', () => {
   assert.throws(() => inpaintWatermarkRect({ width: 2, height: 2, data: [] }, { x: 0, y: 0, width: 1, height: 1 }));
 });
 
+test('non-finite and out-of-bounds pixel rectangles are rejected', () => {
+  const image = makeImage(8, 8, () => [30, 60, 90, 255]);
+  assert.throws(() => inpaintWatermarkRect(image, { x: Number.NaN, y: 1, width: 2, height: 2 }), /coordonnées/);
+  assert.throws(() => inpaintWatermarkRect(image, { x: 1, y: 1, width: Infinity, height: 2 }), /coordonnées/);
+  assert.throws(() => inpaintWatermarkRect(image, { x: -1, y: 1, width: 2, height: 2 }), /coordonnées/);
+  assert.throws(() => inpaintWatermarkRect(image, { x: 7, y: 1, width: 2, height: 2 }), /coordonnées/);
+});
+
 test('local media limits remain explicit and bounded', () => {
   assert.equal(WATERMARK_LIMITS.maximumInputBytes, 20 * 1024 * 1024);
   assert.equal(WATERMARK_LIMITS.maximumOutputBytes, 100 * 1024 * 1024);

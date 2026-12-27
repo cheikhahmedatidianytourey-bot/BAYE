@@ -39,3 +39,20 @@ Ne jamais promettre une récupération parfaite des pixels occultés : sans copi
 - Ne pas activer la Vision Cloudflare ni accepter de licence au nom de l'utilisateur.
 - Aucun fournisseur payant, plan payant, nouvel abonnement ou dépense sans autorisation préalable.
 - Le traitement ne doit être proposé que pour les médias que l'utilisateur possède ou est autorisé à modifier.
+
+
+## Prototype local de détection de zones fixes (étape expérimentale)
+
+Le module `src/motion-overlay-candidate-detector.js` ajoute une heuristique locale sans dépendance ni appel réseau. Il compare la variation de luminance de chaque pixel sur 4 à 24 images RGBA réduites (maximum 640 × 360) à celle de son voisinage en mouvement. Les régions fixes et nettement moins variables sont proposées comme `overlay_candidate`.
+
+**Ce résultat n'est ni une reconnaissance sémantique ni une preuve qu'il s'agit d'un filigrane.** Un panneau, un logo appartenant à la scène ou un objet réel fixe peut être signalé. Le score retourné est un indice heuristique, pas une probabilité calibrée. Chaque candidat porte `requiresUserReview: true`. Le suivi/suppression existant refuse volontairement cette catégorie tant qu'elle n'est pas validée par une étape utilisateur explicite.
+
+Le détecteur refuse les scènes sans mouvement suffisant, les images incohérentes et les échantillons hors limites. Les tests utilisent uniquement des images synthétiques : ils vérifient un motif fixe sur fond changeant, un décor immobile, un texte intermittent, les entrées mal formées et le blocage des candidats non confirmés.
+
+### Limites qui restent ouvertes
+
+- Le détecteur n'est pas encore relié à l'interface Motion ni à l'extraction des images vidéo.
+- L'intake actuel de `src/chat-media.js` ne prépare que quatre images très espacées ; cela ne suffit pas pour certifier la détection de filigranes mobiles, animés ou brefs.
+- Une zone semi-transparente, de faible contraste ou qui change de position peut être manquée.
+- Les objets réels fixes peuvent être confondus avec des superpositions ; aucune suppression automatique ne doit partir de cette heuristique seule.
+- Aucun inpainting, suivi dense par image, modification de pixels, préservation audio ou export vidéo n'est fourni par ce prototype.

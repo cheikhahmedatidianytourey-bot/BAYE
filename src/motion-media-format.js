@@ -1,6 +1,6 @@
 const EXTENSION_FAMILIES = Object.freeze({
   mp4: ['iso-bmff'], m4v: ['iso-bmff'], mov: ['iso-bmff'], '3gp': ['iso-bmff'], '3g2': ['iso-bmff'],
-  mkv: ['matroska-ebml'], webm: ['webm-ebml'], avi: ['avi-riff'], wav: ['wav-riff'],
+  mkv: ['matroska-ebml'], webm: ['matroska-ebml'], avi: ['avi-riff'], wav: ['wav-riff'],
   mpg: ['mpeg-program-stream'], mpeg: ['mpeg-program-stream'], vob: ['mpeg-program-stream'],
   ts: ['mpeg-transport-stream'], mts: ['mpeg-transport-stream'], m2ts: ['mpeg-transport-stream'],
   flv: ['flv'], gif: ['gif'], ogv: ['ogg'], ogg: ['ogg'], asf: ['asf']

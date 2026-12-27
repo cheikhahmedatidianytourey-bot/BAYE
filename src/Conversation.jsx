@@ -114,6 +114,10 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       }
       setHistoryError('');
     }catch(err){
+      if(getAccountConversationSessionToken()!==sessionToken){
+        setMessages([]);setActiveConversationId(null);setSavedConversations([]);
+        setHistoryStatus('unavailable');
+      }
       setHistoryError(err.message||'Suppression impossible.');
     }
   }

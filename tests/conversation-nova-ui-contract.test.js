@@ -79,3 +79,12 @@ test('a failed send restores the prior transcript before allowing a retry', () =
   assert.match(send, /catch\(err\)\{[\s\S]*setMessages\(previousMessages\)/);
   assert.ok(send.indexOf('setMessages(previousMessages)') < send.indexOf('setDraft(content)'));
 });
+
+
+test('BAYE conversation history exposes older-message pagination without discarding loaded messages', () => {
+  assert.match(conversation, /historyHasMore/);
+  assert.match(conversation, /historyNextBefore/);
+  assert.match(conversation, /loadOlderConversationMessages/);
+  assert.match(conversation, /setMessages\(current=>\[\.\.\.older,\.\.\.current\]\.slice\(-500\)\)/);
+  assert.match(conversation, /infinityLoadOlder/);
+});

@@ -30,3 +30,10 @@ test('local greeting and outage messaging do not volunteer inference-provider pr
   assert.match(localEngine, /l’intelligence artificielle conçue et développée par WEMAD/);
   assert.doesNotMatch(localEngine, /Le service externe est actuellement indisponible/);
 });
+
+
+test('account conversation storage uses bounded paged reads', () => {
+  assert.match(conversation, /getAccountConversation\(api,conversationId,\{sessionToken,limit:16,before:cursor\}\)/);
+  assert.match(conversation, /historyHasMore/);
+  assert.match(conversation, /historyNextBefore/);
+});

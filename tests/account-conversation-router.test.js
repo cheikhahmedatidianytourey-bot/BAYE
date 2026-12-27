@@ -66,3 +66,20 @@ test('conversation router returns unavailable instead of silently accepting writ
   });
   assert.equal(response.status, 503);
 });
+
+
+test('conversation router validates pagination and passes the cursor to the account-scoped store', async t => {
+  const calls = [];
+  const base = await withServer(t, {
+    list: async () => [],
+    create: async () => ({ id: 'c1' }),
+    get: async (accountId, id, page) => { calls.push({ accountId, id, page }); return { id, messages: [], hasMore: false }; },
+    append: async () => null,
+    remove: async () => false,
+  });
+  const headers = { Authorization: 'Bearer account-a' };
+  assert.equal((await fetch(base + '/conversation-1?limit=12&before=44', { headers })).status, 200);
+  assert.deepEqual(calls, [{ accountId: ACCOUNT_A, id: 'conversation-1', page: { limit: 12, before: 44 } }]);
+  assert.equal((await fetch(base + '/conversation-1?limit=0', { headers })).status, 400);
+  assert.equal((await fetch(base + '/conversation-1?before=-1', { headers })).status, 400);
+});

@@ -41,7 +41,7 @@ test('conversation list forwards the current account bearer token', async () => 
         return { ok: true, json: async () => ({ conversations: [{ id: 'c1' }] }) };
       },
     });
-    assert.equal(captured.url, 'https://baye.example/api/conversations?limit=30');
+    assert.equal(captured.url, 'https://baye.example/api/conversations?limit=50');
     assert.equal(captured.options.headers.Authorization, 'Bearer account-token');
     assert.deepEqual(result.conversations, [{ id: 'c1' }]);
   });
@@ -87,7 +87,7 @@ test('load and delete encode the conversation id and preserve API errors', async
     assert.equal(conversation.id, 'a/b');
     assert.equal(deleted, true);
     assert.deepEqual(urls.map(item => item.url), [
-      'https://baye.example/api/conversations/a%2Fb',
+      'https://baye.example/api/conversations/a%2Fb?limit=16',
       'https://baye.example/api/conversations/a%2Fb',
     ]);
     assert.equal(urls[1].method, 'DELETE');
@@ -123,5 +123,22 @@ test('conversation API can pin requests to a captured session during account cha
       },
     });
     assert.equal(authorization, 'Bearer original-account-token');
+  });
+});
+
+
+test('conversation client encodes the older-message cursor and limit', async () => {
+  await withSession('account-token', async () => {
+    let requestedUrl = '';
+    const page = await getAccountConversation('https://baye.example', 'thread-1', {
+      limit: 5,
+      before: 23,
+      fetchImpl: async url => {
+        requestedUrl = url;
+        return { ok: true, json: async () => ({ conversation: { id: 'thread-1', messages: [], hasMore: false } }) };
+      },
+    });
+    assert.equal(requestedUrl, 'https://baye.example/api/conversations/thread-1?limit=5&before=23');
+    assert.equal(page.id, 'thread-1');
   });
 });

@@ -993,3 +993,5 @@ body{
 .infinityHistoryItem button:disabled{opacity:.5;cursor:wait}
 .infinityHistoryNotice{margin:0 0 12px;padding:10px 12px;border:1px solid rgba(210,164,79,.28);border-radius:10px;color:var(--muted,#d6c5a4);font-size:12px}
 @media(max-width:520px){.infinityHistory>summary{gap:7px;padding:10px;font-size:11px}.infinityHistory>summary span{font-size:9px}}
+
+.infinityLoadOlder{display:block;margin:8px auto 14px;padding:9px 13px;border:1px solid #39554a;border-radius:8px;background:#13271f;color:#bdebd2;font-size:10px}.infinityLoadOlder:disabled{opacity:.55;cursor:wait}

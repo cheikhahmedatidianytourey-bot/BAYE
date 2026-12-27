@@ -74,3 +74,14 @@ L'interface ne téléverse pas la vidéo, ne propose pas de bouton de suppressio
 - Le GIF animé est explicitement dirigé vers un pipeline séparé ; aucun traitement GIF n'est revendiqué.
 
 **Statut :** reconnaissance de signatures implémentée ; adaptateur de métadonnées ffprobe implémenté ; décodage complet, prise en charge réelle des codecs sur l'hébergement, reconstruction et export restent non vérifiés / non implémentés.
+
+
+## Vérification du décodage intégral
+
+- `src/motion-media-decode.js` ajoute une passe FFmpeg locale qui décode la première piste vidéo et les pistes audio, avec `-xerror`, sans shell et sans produire de fichier de sortie.
+- Le processus est borné par une taille maximale d'entrée, un délai maximal et une taille maximale de journal. Toute erreur ou limite dépassée bloque la validation.
+- Le test automatisé utilise un processus simulé : il vérifie les arguments, les erreurs et les garde-fous. Il ne remplace pas un essai sur de vrais fichiers avec une installation FFmpeg réelle.
+- Le résultat `full_decode_succeeded` indique uniquement que cette passe de décodage a terminé avec succès. Il ne prouve ni la synchronisation audiovisuelle perceptuelle, ni la qualité visuelle, ni la détection ou la suppression des filigranes.
+- L'adaptateur ne choisit pas encore les pistes vidéo alternatives, les sous-titres, les flux de données ou les codecs HDR spécifiques. Ces cas nécessitent des tests dédiés avant d'élargir la promesse de compatibilité.
+
+**Statut :** contrat de décodage intégral implémenté et tests simulés ajoutés ; exécution réelle sur les vidéos de référence et sur les environnements d'hébergement non vérifiée.

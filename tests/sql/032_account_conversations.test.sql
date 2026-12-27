@@ -70,6 +70,6 @@ BEGIN
     rejected := TRUE;
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'invalid conversation key version was not rejected'; END IF;
-END $;
+END $$;
 
 ROLLBACK;

@@ -30,8 +30,16 @@ export function createAccountConversationRouter({ store, authenticateAccount } =
 
   router.get('/:id', async (req, res) => {
     if (!store) return unavailable(res);
+    const rawLimit = req.query.limit;
+    const rawBefore = req.query.before;
+    const limit = rawLimit === undefined ? 16 : (/^\\d+$/.test(String(rawLimit)) ? Number(rawLimit) : NaN);
+    const before = rawBefore === undefined ? null : (/^\\d+$/.test(String(rawBefore)) ? Number(rawBefore) : NaN);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50
+        || (before !== null && (!Number.isSafeInteger(before) || before < 1))) {
+      return res.status(400).json({ error: 'Pagination invalide.' });
+    }
     try {
-      const conversation = await store.get(req.bayeAccount.id, req.params.id);
+      const conversation = await store.get(req.bayeAccount.id, req.params.id, { limit, before });
       return conversation ? res.json({ conversation }) : res.status(404).json({ error: 'Conversation introuvable.' });
     } catch (error) {
       return res.status(error.status || 503).json({ error: error.status ? error.message : 'Lecture de conversation indisponible.' });

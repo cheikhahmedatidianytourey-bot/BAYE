@@ -46,6 +46,7 @@ export default function Profile({api}){
     setNotice('Compte créé. Connectez-vous avec votre adresse et votre mot de passe.');
    }else{
     window.sessionStorage.setItem(TOKEN_KEY,data.token);
+    window.dispatchEvent(new Event('baye:account-session-changed'));
     await loadSession(data.token);
     setPassword('');
    }
@@ -58,7 +59,7 @@ export default function Profile({api}){
   setBusy(true);setError('');
   try{if(token)await fetch(api+'/api/accounts/logout',{method:'POST',headers:{Authorization:'Bearer '+token}})}
   catch{setNotice('Session locale fermée. La révocation serveur n’a pas pu être confirmée.')}
-  finally{window.sessionStorage.removeItem(TOKEN_KEY);setAccount(null);setUsage(null);setBusy(false);setNotice('Vous êtes déconnecté.')}
+  finally{window.sessionStorage.removeItem(TOKEN_KEY);window.dispatchEvent(new Event('baye:account-session-changed'));setAccount(null);setUsage(null);setBusy(false);setNotice('Vous êtes déconnecté.')}
  }
 
  if(!ready)return <section className="workspace"><div className="pageHead"><p className="eyebrow">ESPACE PERSONNEL / 04</p><h1>Votre <em>espace</em></h1><p>Vérification de votre session…</p></div></section>;

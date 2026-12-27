@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 
 const MAX_MESSAGES = 500;
-const MAX_CONTENT_CHARS = 14000;
-const MAX_TOTAL_CHARS = 14000;
+const MAX_CONTENT_CHARS = 50000;
+const MAX_TOTAL_CHARS = 58000;
+const DEFAULT_PAGE_SIZE = 16;
+const MAX_PAGE_SIZE = 50;
+const MAX_CONVERSATIONS_PER_ACCOUNT = 50;
 const MODULE = /^[a-z][a-z0-9_-]{0,31}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -85,14 +88,33 @@ export function createAccountConversationStore({ pool, encryptionKey, encryption
       throw Object.assign(new TypeError('Module de conversation invalide.'), { status: 400 });
     }
     const id = crypto.randomUUID();
-    // Keep conversation titles generic: user text and assistant responses are encrypted separately.
-    const result = await pool.query(
-      `INSERT INTO baye_conversations (id, account_id, module)
-       VALUES ($1, $2, $3)
-       RETURNING id, module, title, message_count, created_at, updated_at`,
-      [id, accountId, input.module],
-    );
-    return result.rows[0];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Serialize creation per account by locking its authoritative account row.
+      const account = await client.query('SELECT id FROM baye_accounts WHERE id = $1 FOR UPDATE', [accountId]);
+      if (!account.rows[0]) throw Object.assign(new Error('Compte introuvable.'), { status: 404 });
+      const count = await client.query(
+        'SELECT COUNT(*)::integer AS total FROM baye_conversations WHERE account_id = $1',
+        [accountId],
+      );
+      if (Number(count.rows[0]?.total || 0) >= MAX_CONVERSATIONS_PER_ACCOUNT) {
+        throw Object.assign(new Error('Limite de 50 conversations enregistrées par compte atteinte.'), { status: 429 });
+      }
+      const result = await client.query(
+        `INSERT INTO baye_conversations (id, account_id, module)
+         VALUES ($1, $2, $3)
+         RETURNING id, module, title, message_count, created_at, updated_at`,
+        [id, accountId, input.module],
+      );
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async function list(accountId, limit = 30) {
@@ -106,8 +128,11 @@ export function createAccountConversationStore({ pool, encryptionKey, encryption
     return result.rows;
   }
 
-  async function get(accountId, conversationId) {
+  async function get(accountId, conversationId, { limit = DEFAULT_PAGE_SIZE, before = null } = {}) {
     assertId(conversationId, 'Identifiant de conversation');
+    const boundedLimit = Number.isSafeInteger(limit) ? Math.max(1, Math.min(MAX_PAGE_SIZE, limit)) : DEFAULT_PAGE_SIZE;
+    const boundedBefore = before === null ? null : (Number.isSafeInteger(before) && before > 0 ? before : NaN);
+    if (Number.isNaN(boundedBefore)) throw Object.assign(new TypeError('Curseur de pagination invalide.'), { status: 400 });
     const found = await pool.query(
       `SELECT id, module, title, message_count, created_at, updated_at
        FROM baye_conversations WHERE id = $1 AND account_id = $2 LIMIT 1`,
@@ -118,15 +143,24 @@ export function createAccountConversationStore({ pool, encryptionKey, encryption
       `SELECT sequence, role, key_version, ciphertext, nonce, auth_tag, created_at
        FROM baye_conversation_messages
        WHERE conversation_id = $1 AND account_id = $2
-       ORDER BY sequence ASC`,
-      [conversationId, accountId],
+         AND ($3::integer IS NULL OR sequence < $3)
+       ORDER BY sequence DESC LIMIT $4`,
+      [conversationId, accountId, boundedBefore, boundedLimit + 1],
     );
-    const messages = rows.rows.map((row) => ({
+    const hasMore = rows.rows.length > boundedLimit;
+    const pageRows = rows.rows.slice(0, boundedLimit).reverse();
+    const messages = pageRows.map((row) => ({
       role: row.role,
       content: decryptContent(keyring.keys, accountId, conversationId, Number(row.sequence), row),
       createdAt: row.created_at,
+      sequence: Number(row.sequence),
     }));
-    return { ...found.rows[0], messages };
+    return {
+      ...found.rows[0],
+      messages,
+      hasMore,
+      nextBefore: hasMore && pageRows.length ? Number(pageRows[0].sequence) : null,
+    };
   }
 
   async function append(accountId, conversationId, input) {

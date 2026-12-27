@@ -23,7 +23,7 @@ async function conversationRequest(api, path, { method = 'GET', body, fetchImpl 
 }
 
 export async function listAccountConversations(api, options = {}) {
-  const result = await conversationRequest(api, '?limit=30', options);
+  const result = await conversationRequest(api, '?limit=50', options);
   return result.authenticated
     ? { authenticated: true, conversations: Array.isArray(result.data.conversations) ? result.data.conversations : [] }
     : { authenticated: false, conversations: [] };
@@ -38,7 +38,11 @@ export async function createAccountConversation(api, module = 'global', options 
 
 export async function getAccountConversation(api, id, options = {}) {
   if (typeof id !== 'string' || !id) throw new TypeError('Identifiant de conversation requis.');
-  const result = await conversationRequest(api, '/' + encodeURIComponent(id), options);
+  const limit = Number.isSafeInteger(options.limit) ? Math.max(1, Math.min(50, options.limit)) : 16;
+  const before = Number.isSafeInteger(options.before) && options.before > 0 ? options.before : null;
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (before !== null) query.set('before', String(before));
+  const result = await conversationRequest(api, '/' + encodeURIComponent(id) + '?' + query.toString(), options);
   return result.authenticated ? result.data.conversation || null : null;
 }
 

@@ -28,6 +28,9 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   const [activeConversationId,setActiveConversationId]=useState(null);
   const [historyStatus,setHistoryStatus]=useState('idle');
   const [historyError,setHistoryError]=useState('');
+  const [historyHasMore,setHistoryHasMore]=useState(false);
+  const [historyNextBefore,setHistoryNextBefore]=useState(null);
+  const [historyLoadingOlder,setHistoryLoadingOlder]=useState(false);
   const [historyOperationBusy,setHistoryOperationBusy]=useState(false);
   const [sessionEpoch,setSessionEpoch]=useState(0);
   const recognitionRef=useRef(null);
@@ -42,7 +45,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     if(sessionTokenRef.current===currentToken)return true;
     sessionTokenRef.current=currentToken;
     setMessages([]);setDraft('');setAttachments([]);setSavedConversations([]);
-    setActiveConversationId(null);setError('');setHistoryError('');
+    setActiveConversationId(null);setHistoryHasMore(false);setHistoryNextBefore(null);setError('');setHistoryError('');
     setHistoryStatus(currentToken?'loading':'guest');
     stopVoice();stopSpeaking();
     setSessionEpoch(value=>value+1);
@@ -83,6 +86,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
           setSavedConversations([]);
           setActiveConversationId(null);
           setMessages([]);
+          setHistoryHasMore(false);setHistoryNextBefore(null);
           setHistoryStatus('guest');
           return;
         }
@@ -107,7 +111,9 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       const conversation=await getAccountConversation(api,id,{sessionToken});
       if(getAccountConversationSessionToken()!==sessionToken)throw Object.assign(new Error('La session du compte a changé.'),{code:'BAYE_SESSION_CHANGED'});
       if(!conversation)throw new Error('Cette conversation n’est plus accessible.');
-      setMessages((conversation.messages||[]).map(message=>({role:message.role,content:message.content})).slice(-16));
+      setMessages((conversation.messages||[]).map(message=>({role:message.role,content:message.content})));
+      setHistoryHasMore(Boolean(conversation.hasMore));
+      setHistoryNextBefore(conversation.nextBefore||null);
       setActiveConversationId(conversation.id);
       setDraft('');
       setAttachments([]);
@@ -122,6 +128,35 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     }
   }
 
+  async function loadOlderConversationMessages(){
+    if(!activeConversationId||!historyHasMore||!historyNextBefore||busy||sendingRef.current||historyOperationRef.current)return;
+    if(!synchronizeSessionNow())return;
+    const sessionToken=getAccountConversationSessionToken();
+    const conversationId=activeConversationId;
+    const cursor=historyNextBefore;
+    historyOperationRef.current=true;setHistoryOperationBusy(true);setHistoryLoadingOlder(true);
+    try{
+      const page=await getAccountConversation(api,conversationId,{sessionToken,limit:16,before:cursor});
+      if(getAccountConversationSessionToken()!==sessionToken||sessionTokenRef.current!==sessionToken){
+        throw Object.assign(new Error('La session du compte a changé.'),{code:'BAYE_SESSION_CHANGED'});
+      }
+      if(!page)throw new Error('Cette conversation n’est plus accessible.');
+      const older=(page.messages||[]).map(message=>({role:message.role,content:message.content}));
+      setMessages(current=>[...older,...current].slice(-500));
+      setHistoryHasMore(Boolean(page.hasMore));
+      setHistoryNextBefore(page.nextBefore||null);
+      setHistoryError('');
+    }catch(err){
+      if(getAccountConversationSessionToken()!==sessionToken){
+        setMessages([]);setActiveConversationId(null);setSavedConversations([]);
+        setHistoryHasMore(false);setHistoryNextBefore(null);
+      }
+      setHistoryError(err.message||'Impossible de charger les messages précédents.');
+    }finally{
+      historyOperationRef.current=false;setHistoryOperationBusy(false);setHistoryLoadingOlder(false);
+    }
+  }
+
   async function removeSavedConversation(id){
     if(!window.confirm('Supprimer définitivement cette conversation enregistrée ?'))return;
     const sessionToken=getAccountConversationSessionToken();
@@ -132,7 +167,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       setSavedConversations(current=>current.filter(item=>item.id!==id));
       if(activeConversationId===id){
         setActiveConversationId(null);
-        setMessages([]);
+        setMessages([]);setHistoryHasMore(false);setHistoryNextBefore(null);
       }
       setHistoryError('');
     }catch(err){
@@ -381,11 +416,12 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   }
 
   function startNewConversation(){
-    if(busy||sendingRef.current)return;
+    if(busy||sendingRef.current||historyOperationRef.current)return;
     const hasContent=messages.length>0||Boolean(draft.trim())||attachments.length>0;
     if(hasContent&&!window.confirm('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés. Exporte d’abord les messages si tu souhaites les conserver.'))return;
     setMessages([]);
     setActiveConversationId(null);
+    setHistoryHasMore(false);setHistoryNextBefore(null);
     setHistoryError('');
     setDraft('');
     setAttachments([]);
@@ -437,6 +473,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
           </div>
         </div>}
 
+        {historyHasMore&&activeConversationId&&<button type="button" className="infinityLoadOlder" onClick={()=>{void loadOlderConversationMessages()}} disabled={historyLoadingOlder||historyOperationBusy||busy}>{historyLoadingOlder?'Chargement…':'Afficher les messages précédents'}</button>}
         {messages.map((message,index)=><article key={index} className={'infinityMessage '+message.role}>
           <div className="infinityMessageMark">{message.role==='assistant'?'∞':'VOUS'}</div>
           <div className="infinityMessageBody">

@@ -33,6 +33,7 @@ export default function WatermarkRemovalTool() {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [videoDuration, setVideoDuration] = useState(null);
+  const [mediaAspect, setMediaAspect] = useState(null);
   const pointerRef = useRef(null);
   const controllerRef = useRef(null);
   const resultUrlRef = useRef(null);
@@ -69,6 +70,7 @@ export default function WatermarkRemovalTool() {
     setSelections([]);
     setDraft(null);
     setVideoDuration(null);
+    setMediaAspect(null);
     setAuthorized(false);
     setFile(null);
     if (!selected) return;
@@ -101,6 +103,21 @@ export default function WatermarkRemovalTool() {
     const x = clamp((event.clientX - bounds.left) / bounds.width, 0, 1);
     const y = clamp((event.clientY - bounds.top) / bounds.height, 0, 1);
     return { x, y };
+  }
+
+  function setLoadedImageAspect(event) {
+    const image = event.currentTarget;
+    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+      setMediaAspect(image.naturalWidth / image.naturalHeight);
+    }
+  }
+
+  function setLoadedVideoAspect(event) {
+    const video = event.currentTarget;
+    if (video.videoWidth > 0 && video.videoHeight > 0) {
+      setMediaAspect(video.videoWidth / video.videoHeight);
+    }
+    setVideoDuration(video.duration);
   }
 
   function beginSelection(event) {
@@ -263,6 +280,7 @@ export default function WatermarkRemovalTool() {
     {file && <div className="watermarkRemovalPreview">
       <div
         className={'watermarkStage' + (selectMode ? ' selecting' : '')}
+        style={mediaAspect ? { aspectRatio: String(mediaAspect) } : undefined}
         onPointerDown={beginSelection}
         onPointerMove={moveSelection}
         onPointerUp={endSelection}
@@ -271,14 +289,14 @@ export default function WatermarkRemovalTool() {
         aria-label="Aperçu du média et sélection des zones à reconstruire"
       >
         {isImage
-          ? <img ref={mediaRef} src={mediaUrl} alt="Média source à modifier"/>
+          ? <img ref={mediaRef} src={mediaUrl} alt="Média source à modifier" onLoad={setLoadedImageAspect}/>
           : <video
               ref={mediaRef}
               src={mediaUrl}
               controls
               playsInline
               preload="metadata"
-              onLoadedMetadata={event => setVideoDuration(event.currentTarget.duration)}
+              onLoadedMetadata={setLoadedVideoAspect}
               aria-label="Aperçu de la vidéo source"
             />}
         {selections.map((selection, index) => <span

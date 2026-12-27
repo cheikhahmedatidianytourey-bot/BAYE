@@ -32,8 +32,8 @@ export function createAccountConversationRouter({ store, authenticateAccount } =
     if (!store) return unavailable(res);
     const rawLimit = req.query.limit;
     const rawBefore = req.query.before;
-    const limit = rawLimit === undefined ? 16 : (/^\\d+$/.test(String(rawLimit)) ? Number(rawLimit) : NaN);
-    const before = rawBefore === undefined ? null : (/^\\d+$/.test(String(rawBefore)) ? Number(rawBefore) : NaN);
+    const limit = rawLimit === undefined ? 16 : (/^\d+$/.test(String(rawLimit)) ? Number(rawLimit) : NaN);
+    const before = rawBefore === undefined ? null : (/^\d+$/.test(String(rawBefore)) ? Number(rawBefore) : NaN);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50
         || (before !== null && (!Number.isSafeInteger(before) || before < 1))) {
       return res.status(400).json({ error: 'Pagination invalide.' });

@@ -74,9 +74,9 @@ test('send preparation failures are covered by the same finally that releases th
 
 test('a failed send restores the prior transcript before allowing a retry', () => {
   const sendStart = conversation.indexOf('async function send()');
-  const sendEnd = conversation.indexOf('\\n  async function pickMedia', sendStart);
+  const sendEnd = conversation.indexOf('\n  async function pickMedia', sendStart);
   const send = conversation.slice(sendStart, sendEnd);
   assert.match(send, /const previousMessages=messages/);
-  assert.match(send, /catch\\(err\\)\\{[\\s\\S]*setMessages\\(previousMessages\\)/);
+  assert.match(send, /catch\(err\)\{[\s\S]*setMessages\(previousMessages\)/);
   assert.ok(send.indexOf('setMessages(previousMessages)') < send.indexOf('setDraft(content)'));
 });

@@ -18,3 +18,17 @@ test('session comparison is ephemeral and does not persist tokens', () => {
   assert.match(client, /return accountToken\(\)/);
   assert.doesNotMatch(client, /localStorage|indexedDB|document\.cookie/);
 });
+
+test('session changes are monitored while Studio or Chat remains mounted', () => {
+  assert.match(conversation, /window\.setInterval\(synchronize,250\)/);
+  assert.match(conversation, /baye:account-session-changed/);
+  assert.match(conversation, /synchronizeSessionNow\(\)/);
+  assert.match(conversation, /sessionTokenRef\.current!==sessionTokenAtSend/);
+});
+
+test('opening a saved conversation serializes against message sends', () => {
+  assert.match(conversation, /historyOperationRef\.current=true/);
+  assert.match(conversation, /historyOperationRef\.current\)/);
+  assert.match(conversation, /finally\{\s*historyOperationRef\.current=false/);
+  assert.match(conversation, /historyOperationBusy/);
+});

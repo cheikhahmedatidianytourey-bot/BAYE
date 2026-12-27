@@ -7,12 +7,23 @@ const MODULE = /^[a-z][a-z0-9_-]{0,31}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function keyFromEnvironment(value) {
-  if (typeof value !== 'string') throw new TypeError('BAYE_CONVERSATION_ENCRYPTION_KEY must be configured.');
+  if (typeof value !== 'string') throw new TypeError('Conversation encryption keys must be base64-encoded 32-byte values.');
   const key = Buffer.from(value, 'base64');
-  if (key.length !== 32 || key.toString('base64').replace(/=+$/, '') !== value.replace(/=+$/, '')) {
-    throw new TypeError('BAYE_CONVERSATION_ENCRYPTION_KEY must be a base64-encoded 32-byte key.');
-  }
+  if (key.length !== 32 || key.toString('base64').replace(/=+$/, '') !== value.replace(/=+$/, '')) throw new TypeError('Conversation encryption keys must be base64-encoded 32-byte values.');
   return key;
+}
+
+function buildKeyring({ encryptionKey, encryptionKeys, activeKeyVersion = 1 } = {}) {
+  const source = encryptionKeys && typeof encryptionKeys === 'object' && !Array.isArray(encryptionKeys) ? encryptionKeys : (encryptionKey ? { 1: encryptionKey } : {});
+  const keys = new Map();
+  for (const [rawVersion, encodedKey] of Object.entries(source)) {
+    const version = Number(rawVersion);
+    if (!Number.isSafeInteger(version) || version < 1 || version > 32767) throw new TypeError('Conversation key versions must be integers between 1 and 32767.');
+    keys.set(version, keyFromEnvironment(encodedKey));
+  }
+  const activeVersion = Number(activeKeyVersion);
+  if (!keys.size || !Number.isSafeInteger(activeVersion) || !keys.has(activeVersion)) throw new TypeError('The active conversation encryption key version is missing from the keyring.');
+  return { keys, activeVersion };
 }
 
 function assertId(value, label) {
@@ -41,30 +52,33 @@ function normalizeMessages(messages) {
   });
 }
 
-function aad(accountId, conversationId, sequence) {
-  return Buffer.from(accountId + ':' + conversationId + ':' + sequence, 'utf8');
+function aad(accountId, conversationId, sequence, keyVersion) {
+  return Buffer.from(accountId + ':' + conversationId + ':' + sequence + ':' + keyVersion, 'utf8');
 }
 
-function encryptContent(key, accountId, conversationId, sequence, content) {
+function encryptContent(key, accountId, conversationId, sequence, keyVersion, content) {
   const nonce = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(aad(accountId, conversationId, sequence));
+  cipher.setAAD(aad(accountId, conversationId, sequence, keyVersion));
   const ciphertext = Buffer.concat([cipher.update(content, 'utf8'), cipher.final()]);
-  return { ciphertext, nonce, authTag: cipher.getAuthTag() };
+  return { ciphertext, nonce, authTag: cipher.getAuthTag(), keyVersion };
 }
 
-function decryptContent(key, accountId, conversationId, sequence, row) {
+function decryptContent(keys, accountId, conversationId, sequence, row) {
+  const keyVersion = Number(row.key_version);
+  const key = keys.get(keyVersion);
+  if (!key) throw new Error('Conversation encryption key version is unavailable.');
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(row.nonce));
-  decipher.setAAD(aad(accountId, conversationId, sequence));
+  decipher.setAAD(aad(accountId, conversationId, sequence, keyVersion));
   decipher.setAuthTag(Buffer.from(row.auth_tag));
   return Buffer.concat([decipher.update(Buffer.from(row.ciphertext)), decipher.final()]).toString('utf8');
 }
 
-export function createAccountConversationStore({ pool, encryptionKey } = {}) {
+export function createAccountConversationStore({ pool, encryptionKey, encryptionKeys, activeKeyVersion = 1 } = {}) {
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
     throw new TypeError('PostgreSQL pool with query/connect required.');
   }
-  const key = keyFromEnvironment(encryptionKey);
+  const keyring = buildKeyring({ encryptionKey, encryptionKeys, activeKeyVersion });
 
   async function create(accountId, input = {}) {
     if (typeof input.module !== 'string' || !MODULE.test(input.module)) {
@@ -101,7 +115,7 @@ export function createAccountConversationStore({ pool, encryptionKey } = {}) {
     );
     if (!found.rows[0]) return null;
     const rows = await pool.query(
-      `SELECT sequence, role, ciphertext, nonce, auth_tag, created_at
+      `SELECT sequence, role, key_version, ciphertext, nonce, auth_tag, created_at
        FROM baye_conversation_messages
        WHERE conversation_id = $1 AND account_id = $2
        ORDER BY sequence ASC`,
@@ -109,7 +123,7 @@ export function createAccountConversationStore({ pool, encryptionKey } = {}) {
     );
     const messages = rows.rows.map((row) => ({
       role: row.role,
-      content: decryptContent(key, accountId, conversationId, Number(row.sequence), row),
+      content: decryptContent(keyring.keys, accountId, conversationId, Number(row.sequence), row),
       createdAt: row.created_at,
     }));
     return { ...found.rows[0], messages };
@@ -135,13 +149,12 @@ export function createAccountConversationStore({ pool, encryptionKey } = {}) {
       }
       for (let index = 0; index < messages.length; index++) {
         const sequence = current + index + 1;
-        const encrypted = encryptContent(key, accountId, conversationId, sequence, messages[index].content);
+        const encrypted = encryptContent(keyring.keys.get(keyring.activeVersion), accountId, conversationId, sequence, keyring.activeVersion, messages[index].content);
         await client.query(
           `INSERT INTO baye_conversation_messages
-           (account_id, conversation_id, sequence, role, ciphertext, nonce, auth_tag)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [accountId, conversationId, sequence, messages[index].role,
-            encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
+           (account_id, conversation_id, sequence, role, key_version, ciphertext, nonce, auth_tag)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [accountId, conversationId, sequence, messages[index].role, encrypted.keyVersion, encrypted.ciphertext, encrypted.nonce, encrypted.authTag],
         );
       }
       const updated = await client.query(

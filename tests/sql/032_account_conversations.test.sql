@@ -62,3 +62,14 @@ BEGIN
 END $$;
 
 ROLLBACK;
+
+DO $$ DECLARE rejected BOOLEAN := FALSE; BEGIN
+  BEGIN
+    INSERT INTO baye_conversation_messages
+      (account_id, conversation_id, sequence, role, key_version, ciphertext, nonce, auth_tag)
+    VALUES
+      ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 2, 'assistant', 0, decode('04', 'hex'), decode(repeat('ef', 12), 'hex'), decode(repeat('ab', 16), 'hex'));
+  EXCEPTION WHEN check_violation THEN rejected := TRUE;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'invalid conversation key version was not rejected'; END IF;
+END $$;

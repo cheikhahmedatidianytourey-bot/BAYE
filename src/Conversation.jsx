@@ -28,26 +28,45 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   const [activeConversationId,setActiveConversationId]=useState(null);
   const [historyStatus,setHistoryStatus]=useState('idle');
   const [historyError,setHistoryError]=useState('');
+  const [historyOperationBusy,setHistoryOperationBusy]=useState(false);
+  const [sessionEpoch,setSessionEpoch]=useState(0);
   const recognitionRef=useRef(null);
   const draftBaseRef=useRef('');
   const endRef=useRef(null);
   const sendingRef=useRef(false);
-  const sessionTokenRef=useRef(null);
+  const historyOperationRef=useRef(false);
+  const sessionTokenRef=useRef(getAccountConversationSessionToken());
+
+  function synchronizeSessionNow(){
+    const currentToken=getAccountConversationSessionToken();
+    if(sessionTokenRef.current===currentToken)return true;
+    sessionTokenRef.current=currentToken;
+    setMessages([]);setDraft('');setAttachments([]);setSavedConversations([]);
+    setActiveConversationId(null);setError('');setHistoryError('');
+    setHistoryStatus(currentToken?'loading':'guest');
+    stopVoice();stopSpeaking();
+    setSessionEpoch(value=>value+1);
+    return false;
+  }
 
   useEffect(()=>{endRef.current?.scrollIntoView({behavior:'auto',block:'end'});},[messages,busy]);
+
+  // sessionStorage has no same-tab storage event; polling closes that gap while the view stays mounted.
+  useEffect(()=>{
+    const synchronize=()=>{synchronizeSessionNow();};
+    const onStorage=event=>{if(!event||event.key==='baye.account.session')synchronize();};
+    window.addEventListener('focus',synchronize);
+    window.addEventListener('storage',onStorage);
+    window.addEventListener('baye:account-session-changed',synchronize);
+    const interval=window.setInterval(synchronize,250);
+    return()=>{window.clearInterval(interval);window.removeEventListener('focus',synchronize);window.removeEventListener('storage',onStorage);window.removeEventListener('baye:account-session-changed',synchronize);};
+  },[]);
 
   useEffect(()=>{
     if(!active)return undefined;
     let current=true;
     const sessionToken=getAccountConversationSessionToken();
-    if(sessionTokenRef.current!==sessionToken){
-      sessionTokenRef.current=sessionToken;
-      setMessages([]);
-      setActiveConversationId(null);
-      setDraft('');
-      setAttachments([]);
-      setSavedConversations([]);
-    }
+    if(sessionTokenRef.current!==sessionToken){synchronizeSessionNow();return undefined;}
     setHistoryStatus('loading');
     setHistoryError('');
     (async()=>{
@@ -76,13 +95,14 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       }
     })();
     return()=>{current=false;};
-  },[api,active]);
+  },[api,active,sessionEpoch]);
 
   async function openSavedConversation(id){
-    if(busy||sendingRef.current)return;
+    if(busy||sendingRef.current||historyOperationRef.current)return;
+    if(!synchronizeSessionNow())return;
     const sessionToken=getAccountConversationSessionToken();
-    setHistoryError('');
-    setHistoryStatus('loading');
+    historyOperationRef.current=true;setHistoryOperationBusy(true);
+    setHistoryError('');setHistoryStatus('loading');
     try{
       const conversation=await getAccountConversation(api,id,{sessionToken});
       if(getAccountConversationSessionToken()!==sessionToken)throw Object.assign(new Error('La session du compte a changé.'),{code:'BAYE_SESSION_CHANGED'});
@@ -97,6 +117,8 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       if(getAccountConversationSessionToken()!==sessionToken){setMessages([]);setActiveConversationId(null);setSavedConversations([]);}
       setHistoryStatus('unavailable');
       setHistoryError(err.message||'Impossible de charger cette conversation.');
+    }finally{
+      historyOperationRef.current=false;setHistoryOperationBusy(false);
     }
   }
 
@@ -153,8 +175,11 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
 
   async function send(){
     const content=draft.trim();
+    if(!synchronizeSessionNow()){
+      setError('La session du compte vient de changer. Le transcript a été effacé ; vérifie le compte avant de continuer.');return;
+    }
     const sessionTokenAtSend=getAccountConversationSessionToken();
-    if((!content&&!attachments.length)||busy||sendingRef.current)return;
+    if((!content&&!attachments.length)||busy||sendingRef.current||historyOperationRef.current)return;
     sendingRef.current=true;
     const selectedAttachments=attachments;
     const previousMessages=messages;
@@ -172,6 +197,9 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       const mediaPrompt=mediaFrames.length>1
         ? baseMediaPrompt+'\\n\\nLes visuels sont réunis dans une planche numérotée VISUEL 1, VISUEL 2, etc. Analyse chaque zone et compare-les lorsque cela aide à répondre. Si ces visuels proviennent d’une vidéo, il s’agit seulement d’images extraites ; aucun son n’est fourni.'
         : baseMediaPrompt;
+      if(getAccountConversationSessionToken()!==sessionTokenAtSend||sessionTokenRef.current!==sessionTokenAtSend){
+        throw Object.assign(new Error('La session du compte a changé pendant la préparation.'),{code:'BAYE_SESSION_CHANGED'});
+      }
       const userContent=visionImage
         ? [{type:'text',text:mediaPrompt},{type:'image_url',image_url:{url:visionImage,detail:'low'}}]
         : content;
@@ -188,7 +216,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       setDraft('');
       setAttachments([]);
       const data=await requestChat(api,next,{kind,accountSessionToken:sessionTokenAtSend});
-      if(getAccountConversationSessionToken()!==sessionTokenAtSend){
+      if(getAccountConversationSessionToken()!==sessionTokenAtSend||sessionTokenRef.current!==sessionTokenAtSend){
         throw Object.assign(new Error('La session du compte a changé pendant l’envoi.'),{code:'BAYE_SESSION_CHANGED'});
       }
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
@@ -373,7 +401,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
         <div><span>BAYE <b>INFINITY</b></span><small>BY WEMAD · CONVERSATION CORE</small></div>
       </div>
       <div className="infinityHeaderStatus"><i/>{busy?'EN COURS':'ESPACE ACTIF'}</div>
-      <button type="button" className="infinityNew" onClick={startNewConversation} disabled={busy} aria-label="Nouvelle discussion" title="Nouvelle discussion">＋</button>
+      <button type="button" className="infinityNew" onClick={startNewConversation} disabled={busy||historyOperationBusy} aria-label="Nouvelle discussion" title="Nouvelle discussion">＋</button>
     </header>
 
     <div className="infinityIntro">
@@ -388,7 +416,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
         <div className="infinityHistoryList">
           {savedConversations.length===0&&<p>{historyStatus==='loading'?'Chargement de votre historique…':'Aucune conversation enregistrée pour le moment.'}</p>}
           {savedConversations.map(item=><div className="infinityHistoryItem" key={item.id}>
-            <button type="button" onClick={()=>openSavedConversation(item.id)} disabled={busy||historyStatus==='loading'}>
+            <button type="button" onClick={()=>openSavedConversation(item.id)} disabled={busy||historyOperationBusy||historyStatus==='loading'}>
               <b>{item.title||'Nouvelle conversation'}</b><small>{item.module.toUpperCase()} · {item.message_count} message(s)</small>
             </button>
             <button type="button" onClick={()=>removeSavedConversation(item.id)} aria-label="Supprimer cette conversation" title="Supprimer cette conversation">×</button>
@@ -434,10 +462,10 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       <div className="infinityComposer">
         <div className="infinityComposerTop"><span>MESSAGE À BAYE</span><small>{voiceState==='listening'?'MICRO ACTIF · PARLEZ':'ESPACE PRIVÉ DE SAISIE'}</small></div>
         <div className="infinityInput">
-          <BayePlusMenu disabled={busy} onCreateImage={()=>onCreateImage?.(draft.trim())} onPickMedia={pickMedia}/>
-          <button type="button" className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} disabled={busy} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>◖</button>
-          <textarea disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écrivez votre message…'} aria-label="Message à BAYE"/>
-          <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={(!draft.trim()&&!attachments.length)||busy} aria-busy={busy} aria-label={busy?'Envoi en cours':'Envoyer le message'} title={busy?'BAYE traite votre message':'Envoyer le message'}>{busy?'···':'↑'}</button>
+          <BayePlusMenu disabled={busy||historyOperationBusy} onCreateImage={()=>onCreateImage?.(draft.trim())} onPickMedia={pickMedia}/>
+          <button type="button" className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} disabled={busy||historyOperationBusy} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>◖</button>
+          <textarea disabled={busy||historyOperationBusy} value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écrivez votre message…'} aria-label="Message à BAYE"/>
+          <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={(!draft.trim()&&!attachments.length)||busy||historyOperationBusy} aria-busy={busy||historyOperationBusy} aria-label={busy?'Envoi en cours':'Envoyer le message'} title={busy?'BAYE traite votre message':'Envoyer le message'}>{busy?'···':'↑'}</button>
         </div>
         <div className="infinityComposerFoot"><span>ENTRÉE POUR ENVOYER</span><span>MAJ + ENTRÉE POUR UNE LIGNE</span></div>
       </div>

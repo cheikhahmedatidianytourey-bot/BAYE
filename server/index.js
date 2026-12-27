@@ -153,11 +153,15 @@ async function authenticateAccount(req, res, next) {
 }
 
 let accountConversationStore = null;
-if (ownerAdminPool && process.env.BAYE_CONVERSATION_ENCRYPTION_KEY) {
+const conversationKeyringConfigured = Boolean(process.env.BAYE_CONVERSATION_ENCRYPTION_KEYS || process.env.BAYE_CONVERSATION_ENCRYPTION_KEY);
+if (ownerAdminPool && conversationKeyringConfigured) {
   try {
+    const keyringConfig = process.env.BAYE_CONVERSATION_ENCRYPTION_KEYS ? JSON.parse(process.env.BAYE_CONVERSATION_ENCRYPTION_KEYS) : null;
     accountConversationStore = createAccountConversationStore({
       pool: ownerAdminPool,
       encryptionKey: process.env.BAYE_CONVERSATION_ENCRYPTION_KEY,
+      encryptionKeys: keyringConfig?.keys,
+      activeKeyVersion: keyringConfig?.activeVersion ?? 1,
     });
   } catch (error) {
     console.error('BAYE conversation storage disabled: invalid encryption configuration.', error?.message || error);

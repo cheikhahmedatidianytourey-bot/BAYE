@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createAccountConversationStore } from '../server/account-conversation-store.js';
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
+const KEY_V2 = Buffer.alloc(32, 9).toString('base64');
 const ACCOUNT = '4f4b1b54-3b22-4f90-9f36-9b0b8c4b9d10';
 const CONVERSATION = 'a9f7a7b0-5e5e-4f50-8d1e-2d2f7a2b3c44';
 
@@ -12,7 +13,8 @@ function poolWith(query) {
 
 test('conversation store requires PostgreSQL and a 32-byte encryption key', () => {
   assert.throws(() => createAccountConversationStore({ pool: { query() {} }, encryptionKey: KEY }), /query\/connect/);
-  assert.throws(() => createAccountConversationStore({ pool: poolWith(async () => ({ rows: [] })), encryptionKey: 'short' }), /32-byte key/);
+  assert.throws(() => createAccountConversationStore({ pool: poolWith(async () => ({ rows: [] })), encryptionKey: 'short' }), /32-byte values/);
+  assert.throws(() => createAccountConversationStore({ pool: poolWith(async () => ({ rows: [] })), encryptionKeys: { 2: KEY }, activeKeyVersion: 1 }), /active conversation encryption key version/);
 });
 
 test('conversation creation validates module and scopes insert to authenticated account', async () => {
@@ -87,7 +89,7 @@ test('messages are encrypted at rest and decrypt only through the owning account
         if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
         if (sql.includes('SELECT message_count')) return { rows: [{ message_count: metadata.message_count }] };
         if (sql.includes('INSERT INTO baye_conversation_messages')) {
-          stored.push({ sequence: values[2], role: values[3], ciphertext: values[4], nonce: values[5], auth_tag: values[6] });
+          stored.push({ sequence: values[2], role: values[3], key_version: values[4], ciphertext: values[5], nonce: values[6], auth_tag: values[7] });
           return { rows: [] };
         }
         if (sql.includes('UPDATE baye_conversations')) {
@@ -142,4 +144,31 @@ test('message batches enforce the shared conversation history character budget',
     { status: 400 },
   );
   assert.equal(calls, 0);
+});
+
+test('versioned keyring encrypts with active key and decrypts retained older versions', async () => {
+  const stored = [];
+  const metadata = { id: CONVERSATION, module: 'studio', title: 'Nouvelle conversation', message_count: 0 };
+  const pool = {
+    query: async (sql, values) => {
+      if (sql.includes('FROM baye_conversations WHERE id = $1 AND account_id = $2')) return { rows: values[1] === ACCOUNT ? [metadata] : [] };
+      if (sql.includes('FROM baye_conversation_messages')) return { rows: stored };
+      throw new Error('Unexpected pool query');
+    },
+    connect: async () => ({ query: async (sql, values = []) => {
+      if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return { rows: [] };
+      if (sql.includes('SELECT message_count')) return { rows: [{ message_count: metadata.message_count }] };
+      if (sql.includes('INSERT INTO baye_conversation_messages')) { stored.push({ sequence: values[2], role: values[3], key_version: values[4], ciphertext: values[5], nonce: values[6], auth_tag: values[7] }); return { rows: [] }; }
+      if (sql.includes('UPDATE baye_conversations')) { metadata.message_count = values[2]; return { rows: [metadata] }; }
+      throw new Error('Unexpected client query');
+    }, release() {} }),
+  };
+  const activeV2 = createAccountConversationStore({ pool, encryptionKeys: { 1: KEY, 2: KEY_V2 }, activeKeyVersion: 2 });
+  await activeV2.append(ACCOUNT, CONVERSATION, [{ role: 'user', content: 'Message chiffré avec v2' }]);
+  assert.equal(stored[0].key_version, 2);
+  const activeV1 = createAccountConversationStore({ pool, encryptionKeys: { 1: KEY, 2: KEY_V2 }, activeKeyVersion: 1 });
+  await activeV1.append(ACCOUNT, CONVERSATION, [{ role: 'assistant', content: 'Ancienne version v1' }]);
+  assert.equal(stored[1].key_version, 1);
+  const loaded = await activeV2.get(ACCOUNT, CONVERSATION);
+  assert.deepEqual(loaded.messages.map(message => message.content), ['Message chiffré avec v2', 'Ancienne version v1']);
 });

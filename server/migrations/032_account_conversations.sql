@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS baye_conversation_messages (
   conversation_id UUID NOT NULL,
   sequence INTEGER NOT NULL CHECK (sequence BETWEEN 1 AND 500),
   role TEXT NOT NULL CHECK (role IN ('user','assistant')),
-  ciphertext BYTEA NOT NULL CHECK (octet_length(ciphertext) BETWEEN 1 AND 24000),
+  ciphertext BYTEA NOT NULL CHECK (octet_length(ciphertext) BETWEEN 1 AND 56000),
   nonce BYTEA NOT NULL CHECK (octet_length(nonce) = 12),
   auth_tag BYTEA NOT NULL CHECK (octet_length(auth_tag) = 16),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

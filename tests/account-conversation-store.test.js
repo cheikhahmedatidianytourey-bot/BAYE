@@ -171,7 +171,7 @@ test('versioned keyring encrypts with active key and decrypts retained older ver
       if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return { rows: [] };
       if (sql.includes('SELECT message_count')) return { rows: [{ message_count: metadata.message_count }] };
       if (sql.includes('INSERT INTO baye_conversation_messages')) { stored.push({ sequence: values[2], role: values[3], key_version: values[4], ciphertext: values[5], nonce: values[6], auth_tag: values[7] }); return { rows: [] }; }
-      if (sql.includes('UPDATE baye_conversations')) { metadata.message_count = values[2]; return { rows: [metadata] }; }
+      if (sql.includes('UPDATE baye_conversations')) { metadata.message_count += Number(values[2]); return { rows: [metadata] }; }
       throw new Error('Unexpected client query');
     }, release() {} }),
   };

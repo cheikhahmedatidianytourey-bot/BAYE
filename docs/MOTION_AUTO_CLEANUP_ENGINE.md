@@ -85,3 +85,15 @@ L'interface ne téléverse pas la vidéo, ne propose pas de bouton de suppressio
 - L'adaptateur ne choisit pas encore les pistes vidéo alternatives, les sous-titres, les flux de données ou les codecs HDR spécifiques. Ces cas nécessitent des tests dédiés avant d'élargir la promesse de compatibilité.
 
 **Statut :** contrat de décodage intégral implémenté et tests simulés ajoutés ; exécution réelle sur les vidéos de référence et sur les environnements d'hébergement non vérifiée.
+
+## Orchestration locale du précontrôle média
+
+- `src/motion-media-orchestrator.js` enchaîne dans l'ordre : ouverture contrôlée du fichier local et lecture de sa signature, reconnaissance du conteneur, lecture des métadonnées par FFprobe, puis passe de décodage FFmpeg.
+- La signature est lue depuis le fichier local sans charger toute la vidéo en mémoire. La taille du fichier est vérifiée avant les outils externes ; les appels FFprobe/FFmpeg restent sans shell et conservent leurs propres délais et plafonds.
+- Si la signature est inconnue, si FFprobe échoue ou si FFmpeg échoue, le parcours s'arrête à l'étape concernée. Le rapport retourne `preflight_blocked` et ne prétend pas que le média est prêt.
+- Si plusieurs pistes vidéo sont déclarées, seule la première étant actuellement décodée, le résultat est `partial_validation` et le nombre de pistes non vérifiées est indiqué.
+- L'absence de piste audio est distinguée d'une piste audio effectivement passée dans la commande de décodage.
+- Le résultat `media_preflight_succeeded` signifie uniquement que le conteneur a été reconnu, que les métadonnées ont été lues et que la portée de décodage actuellement prise en charge a réussi. Il ne prouve ni synchronisation audiovisuelle perceptuelle, ni qualité visuelle, ni détection, reconstruction ou suppression de filigrane.
+- Aucun média n'est modifié, aucun fichier de sortie n'est créé et `cleanupReady` reste toujours `false`.
+
+Les tests de l'orchestrateur utilisent des fichiers et processus simulés. Ils valident l'ordre des étapes, les arrêts en cas d'échec, les pistes alternatives et les limites ; ils ne constituent pas encore un essai FFmpeg/FFprobe réel sur les vidéos de référence.

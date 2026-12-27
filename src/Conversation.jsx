@@ -3,7 +3,7 @@ import BayePlusMenu from './components/BayePlusMenu.jsx';
 import {requestChat} from './chat-request.js';
 import {prepareChatMediaFile,combineChatMediaFrames,CHAT_MEDIA_LIMITS} from './chat-media.js';
 import {buildConversationHistory} from './conversation-history.js';
-import {listAccountConversations,createAccountConversation,getAccountConversation,appendAccountConversation,deleteAccountConversation,hasAccountConversationSession} from './account-conversations.js';
+import {listAccountConversations,createAccountConversation,getAccountConversation,appendAccountConversation,deleteAccountConversation,hasAccountConversationSession,getAccountConversationSessionToken} from './account-conversations.js';
 // Conversation endpoint: POST /api/chat (transport and timeout are centralized in requestChat).
 
 const VOICE_LANGUAGES=[
@@ -32,12 +32,22 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   const draftBaseRef=useRef('');
   const endRef=useRef(null);
   const sendingRef=useRef(false);
+  const sessionTokenRef=useRef(null);
 
   useEffect(()=>{endRef.current?.scrollIntoView({behavior:'auto',block:'end'});},[messages,busy]);
 
   useEffect(()=>{
     if(!active)return undefined;
     let current=true;
+    const sessionToken=getAccountConversationSessionToken();
+    if(sessionTokenRef.current!==sessionToken){
+      sessionTokenRef.current=sessionToken;
+      setMessages([]);
+      setActiveConversationId(null);
+      setDraft('');
+      setAttachments([]);
+      setSavedConversations([]);
+    }
     setHistoryStatus('loading');
     setHistoryError('');
     (async()=>{
@@ -301,6 +311,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     if(hasContent&&!window.confirm('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés. Exporte d’abord les messages si tu souhaites les conserver.'))return;
     setMessages([]);
     setActiveConversationId(null);
+    setHistoryError('');
     setDraft('');
     setAttachments([]);
     setError('');

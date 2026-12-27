@@ -3,6 +3,7 @@ import BayePlusMenu from './components/BayePlusMenu.jsx';
 import {requestChat} from './chat-request.js';
 import {prepareChatMediaFile,combineChatMediaFrames,CHAT_MEDIA_LIMITS} from './chat-media.js';
 import {buildConversationHistory} from './conversation-history.js';
+import {listAccountConversations,createAccountConversation,getAccountConversation,appendAccountConversation,deleteAccountConversation,hasAccountConversationSession} from './account-conversations.js';
 // Conversation endpoint: POST /api/chat (transport and timeout are centralized in requestChat).
 
 const VOICE_LANGUAGES=[
@@ -13,7 +14,7 @@ const VOICE_LANGUAGES=[
   {code:'bm-ML',label:'Bambara · expérimental'},
 ];
 
-export default function Conversation({api,kind='Conversation',onKindChange,onCreateImage,onOpenModule,visionConfigured=false,visionStatusKnown=false}){
+export default function Conversation({api,kind='Conversation',onKindChange,onCreateImage,onOpenModule,visionConfigured=false,visionStatusKnown=false,active=false}){
   const [messages,setMessages]=useState([]);
   const [draft,setDraft]=useState('');
   const [attachments,setAttachments]=useState([]);
@@ -23,12 +24,78 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   const [speakingIndex,setSpeakingIndex]=useState(-1);
   const [voiceLanguage,setVoiceLanguage]=useState('fr-FR');
   const [autoRead,setAutoRead]=useState(false);
+  const [savedConversations,setSavedConversations]=useState([]);
+  const [activeConversationId,setActiveConversationId]=useState(null);
+  const [historyStatus,setHistoryStatus]=useState('idle');
+  const [historyError,setHistoryError]=useState('');
   const recognitionRef=useRef(null);
   const draftBaseRef=useRef('');
   const endRef=useRef(null);
   const sendingRef=useRef(false);
 
   useEffect(()=>{endRef.current?.scrollIntoView({behavior:'auto',block:'end'});},[messages,busy]);
+
+  useEffect(()=>{
+    if(!active)return undefined;
+    let current=true;
+    setHistoryStatus('loading');
+    setHistoryError('');
+    (async()=>{
+      try{
+        const result=await listAccountConversations(api);
+        if(!current)return;
+        if(!result.authenticated){
+          setSavedConversations([]);
+          setActiveConversationId(null);
+          setMessages([]);
+          setHistoryStatus('guest');
+          return;
+        }
+        setSavedConversations(result.conversations);
+        setHistoryStatus('ready');
+      }catch(err){
+        if(!current)return;
+        setHistoryStatus('unavailable');
+        setHistoryError(err.message||'Historique indisponible.');
+      }
+    })();
+    return()=>{current=false;};
+  },[api,active]);
+
+  async function openSavedConversation(id){
+    if(busy||sendingRef.current)return;
+    setHistoryError('');
+    setHistoryStatus('loading');
+    try{
+      const conversation=await getAccountConversation(api,id);
+      if(!conversation)throw new Error('Cette conversation n’est plus accessible.');
+      setMessages((conversation.messages||[]).map(message=>({role:message.role,content:message.content})).slice(-16));
+      setActiveConversationId(conversation.id);
+      setDraft('');
+      setAttachments([]);
+      stopSpeaking();
+      setHistoryStatus('ready');
+    }catch(err){
+      setHistoryStatus('unavailable');
+      setHistoryError(err.message||'Impossible de charger cette conversation.');
+    }
+  }
+
+  async function removeSavedConversation(id){
+    if(!window.confirm('Supprimer définitivement cette conversation enregistrée ?'))return;
+    try{
+      const deleted=await deleteAccountConversation(api,id);
+      if(!deleted)throw new Error('La conversation n’a pas pu être supprimée.');
+      setSavedConversations(current=>current.filter(item=>item.id!==id));
+      if(activeConversationId===id){
+        setActiveConversationId(null);
+        setMessages([]);
+      }
+      setHistoryError('');
+    }catch(err){
+      setHistoryError(err.message||'Suppression impossible.');
+    }
+  }
 
   useEffect(()=>()=>{recognitionRef.current?.stop?.();if('speechSynthesis' in window)window.speechSynthesis.cancel();},[]);
 
@@ -96,6 +163,38 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       setAttachments([]);
       const data=await requestChat(api,next,{kind});
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
+      if(hasAccountConversationSession()){
+        let conversationId=activeConversationId;
+        let createdDuringSave=false;
+        try{
+          if(!conversationId){
+            const created=await createAccountConversation(api,'global');
+            if(!created)throw new Error('Session de compte indisponible.');
+            conversationId=created.id;
+            createdDuringSave=true;
+          }
+          // Persist only text. Media binaries and previews are deliberately excluded.
+          await appendAccountConversation(api,conversationId,[
+            {role:'user',content:displayContent},
+            {role:'assistant',content:data.result},
+          ]);
+          setActiveConversationId(conversationId);
+          const refreshed=await listAccountConversations(api);
+          setSavedConversations(refreshed.conversations);
+          setHistoryStatus('ready');
+          setHistoryError('');
+        }catch(saveError){
+          if(createdDuringSave&&conversationId){
+            try{await deleteAccountConversation(api,conversationId);}catch{}
+          }
+          setHistoryStatus('unavailable');
+          setHistoryError(saveError.message||'La réponse est reçue, mais son enregistrement a échoué.');
+        }
+      }else{
+        setHistoryStatus('guest');
+        setSavedConversations([]);
+        setActiveConversationId(null);
+      }
       if(autoRead)speakText(data.result);
     }catch(err){
       // Roll back the optimistic user turn so retrying cannot duplicate it in API history.
@@ -193,6 +292,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     const hasContent=messages.length>0||Boolean(draft.trim())||attachments.length>0;
     if(hasContent&&!window.confirm('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés. Exporte d’abord les messages si tu souhaites les conserver.'))return;
     setMessages([]);
+    setActiveConversationId(null);
     setDraft('');
     setAttachments([]);
     setError('');
@@ -217,6 +317,19 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
 
     <div className="infinityStage">
       <div className="infinityStageBar"><span><i/> DIALOGUE EN DIRECT</span><span>{kind.toUpperCase()} <b>·</b> CORE 01</span></div>
+      {historyStatus!=='guest'&&<details className="infinityHistory">
+        <summary>Historique des conversations <b>{savedConversations.length}</b> <span>{historyStatus==='loading'?'Synchronisation…':historyStatus==='unavailable'?'Indisponible':'Compte connecté'}</span></summary>
+        <div className="infinityHistoryList">
+          {savedConversations.length===0&&<p>{historyStatus==='loading'?'Chargement de votre historique…':'Aucune conversation enregistrée pour le moment.'}</p>}
+          {savedConversations.map(item=><div className="infinityHistoryItem" key={item.id}>
+            <button type="button" onClick={()=>openSavedConversation(item.id)} disabled={busy||historyStatus==='loading'}>
+              <b>{item.title||'Nouvelle conversation'}</b><small>{item.module.toUpperCase()} · {item.message_count} message(s)</small>
+            </button>
+            <button type="button" onClick={()=>removeSavedConversation(item.id)} aria-label="Supprimer cette conversation" title="Supprimer cette conversation">×</button>
+          </div>)}
+          {historyError&&<p role="status">{historyError}</p>}
+        </div>
+      </details>}
       <div className="infinityTranscript" aria-live="polite">
         {messages.length===0&&<div className="infinityWelcome">
           <div className="infinityWelcomeOrb" aria-hidden="true"><span>∞</span><i/></div>
@@ -249,6 +362,8 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       {error&&<div className="infinityError" role="alert"><span>!</span><div><b>Envoi non abouti</b><p>{error}</p></div><button type="button" onClick={()=>setError('')} aria-label="Fermer le message">×</button></div>}
 
       {attachments.length>0&&<div className="infinityPending"><div><b>{attachments.length} média(x) ajouté(s)</b><small>{attachments.reduce((count,item)=>count+item.frames.length,0)} image(s) préparées pour l’envoi.</small></div><div className="bayeMediaPendingItems">{attachments.map((item,index)=><div className="bayeMediaPendingItem" key={index}><img src={item.preview} alt={item.kind==='video'?'Aperçu vidéo':'Aperçu image'}/><span>{item.kind==='video'?'VIDÉO':'IMAGE'}</span><button type="button" onClick={()=>setAttachments(current=>current.filter((_,itemIndex)=>itemIndex!==index))} disabled={busy} aria-label="Retirer le média">×</button></div>)}</div></div>}
+
+      {historyStatus==='unavailable'&&historyError&&<div className="infinityHistoryNotice" role="status">La réponse de BAYE reste disponible, mais l’historique du compte n’a pas pu être synchronisé : {historyError}</div>}
 
       <div className="infinityComposer">
         <div className="infinityComposerTop"><span>MESSAGE À BAYE</span><small>{voiceState==='listening'?'MICRO ACTIF · PARLEZ':'ESPACE PRIVÉ DE SAISIE'}</small></div>

@@ -1,5 +1,7 @@
 import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSCRIPTION_PLANS } from './subscription-policy.js';
 import { createAccountQuotaStore } from './account-quota-store.js';
+import { createAccountConversationStore } from './account-conversation-store.js';
+import { createAccountConversationRouter } from './account-conversation-router.js';
 import { OWNER_PERMISSIONS } from './owner-access.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
@@ -57,7 +59,7 @@ app.use((req,res,next)=>{
   res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=()');
   next();
 });
-app.use((req,res,next)=>express.json({limit:req.path==='/api/chat'?'8mb':'20kb'})(req,res,next));
+app.use((req,res,next)=>express.json({limit:req.path==='/api/chat'?'8mb':req.path.startsWith('/api/conversations')?'256kb':'20kb'})(req,res,next));
 const allowedOrigin = process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
 app.use(cors({origin: allowedOrigin, methods:['POST','GET','DELETE'], allowedHeaders:['Content-Type','Authorization']}));
 app.use('/api/', (req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});
@@ -149,6 +151,26 @@ async function authenticateAccount(req, res, next) {
     return res.status(503).json({ error: 'Authentification momentanément indisponible.' });
   }
 }
+
+let accountConversationStore = null;
+const conversationKeyringConfigured = Boolean(process.env.BAYE_CONVERSATION_ENCRYPTION_KEYS || process.env.BAYE_CONVERSATION_ENCRYPTION_KEY);
+if (ownerAdminPool && conversationKeyringConfigured) {
+  try {
+    const keyringConfig = process.env.BAYE_CONVERSATION_ENCRYPTION_KEYS ? JSON.parse(process.env.BAYE_CONVERSATION_ENCRYPTION_KEYS) : null;
+    accountConversationStore = createAccountConversationStore({
+      pool: ownerAdminPool,
+      encryptionKey: process.env.BAYE_CONVERSATION_ENCRYPTION_KEY,
+      encryptionKeys: keyringConfig?.keys,
+      activeKeyVersion: keyringConfig?.activeVersion ?? 1,
+    });
+  } catch (error) {
+    console.error('BAYE conversation storage disabled: invalid encryption configuration.', error?.message || error);
+  }
+}
+app.use('/api/conversations', createAccountConversationRouter({
+  store: accountConversationStore,
+  authenticateAccount,
+}));
 const authenticateBayeAdmin = ownerAdminStore
   ? createOwnerAdminAuthenticator({ store: ownerAdminStore })
   : (_req,res) => res.status(503).json({ error: 'Persistent admin storage is not configured.' });

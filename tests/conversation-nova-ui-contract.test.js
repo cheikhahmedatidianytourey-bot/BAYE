@@ -21,8 +21,8 @@ test('BAYE INFINITY renders the rebuilt immersive conversation experience', () =
 
 test('BAYE NOVA keeps Chat and Studio on the same shared conversation component', () => {
   assert.match(app, /tab==='Studio'\|\|tab==='Chat'\?null/);
-  assert.match(app, /<Conversation api=\{API\} kind=\{kind\} onKindChange=\{setKind\}/);
-  assert.match(conversation, /requestChat\(api,next,\{kind\}\)/);
+  assert.match(app, /<Conversation(?=[^>]*api=\{API\})(?=[^>]*kind=\{kind\})(?=[^>]*onKindChange=\{setKind\})(?=[^>]*active=\{tab==='Studio'\|\|tab==='Chat'\})[^>]*>/);
+  assert.match(conversation, /requestChat\(api,next,\{kind,accountSessionToken:sessionTokenAtSend\}\)/);
 });
 
 test('BAYE NOVA preserves media, voice and mode integrations', () => {
@@ -34,19 +34,19 @@ test('BAYE NOVA preserves media, voice and mode integrations', () => {
 
 test('starting a new discussion protects pending work and cannot interrupt an active response', () => {
   assert.match(conversation, /function startNewConversation\(\)/);
-  assert.match(conversation, /if\(busy\|\|sendingRef\.current\)return/);
+  assert.match(conversation, /if\(busy\|\|sendingRef\.current(?:\|\|historyOperationRef\.current)?\)return/);
   assert.match(conversation, /setAttachments\(\[\]\)/);
-  assert.match(conversation, /onClick=\{startNewConversation\} disabled=\{busy\}/);
+  assert.match(conversation, /onClick=\{startNewConversation\} disabled=\{busy\|\|historyOperationBusy\}/);
   assert.ok(conversation.includes('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés.'));
   assert.match(conversation, /Exporte d’abord les messages si tu souhaites les conserver/);
 });
 
 test('conversation controls cannot mutate pending media or draft during submission', () => {
-  assert.match(conversation, /<BayePlusMenu disabled=\{busy\}/);
-  assert.match(conversation, /<textarea disabled=\{busy\} value=\{draft\}/);
-  assert.match(conversation, /className=\{'voiceButton '[\s\S]*disabled=\{busy\}/);
+  assert.match(conversation, /<BayePlusMenu disabled=\{busy\|\|historyOperationBusy\}/);
+  assert.match(conversation, /<textarea disabled=\{busy\|\|historyOperationBusy\} value=\{draft\}/);
+  assert.match(conversation, /className=\{'voiceButton '[\s\S]*disabled=\{busy\|\|historyOperationBusy\}/);
   assert.match(conversation, /disabled=\{busy\} aria-label="Retirer le média"/);
-  assert.match(conversation, /aria-busy=\{busy\}/);
+  assert.match(conversation, /aria-busy=\{busy\|\|historyOperationBusy\}/);
 });
 
 test('BAYE NOVA adapts to mobile viewports and reduced-motion preferences', () => {
@@ -69,4 +69,22 @@ test('send preparation failures are covered by the same finally that releases th
   assert.ok(send.indexOf('try{') < send.indexOf('recognitionRef.current?.stop?.()'));
   assert.match(send, /finally\{sendingRef\.current=false;setBusy\(false\);\}/);
   assert.match(send, /catch\(err\)\{[\s\S]*setDraft\(content\);[\s\S]*setAttachments\(selectedAttachments\)/);
+});
+
+test('a failed send restores the prior transcript before allowing a retry', () => {
+  const sendStart = conversation.indexOf('async function send()');
+  const sendEnd = conversation.indexOf('\n  async function pickMedia', sendStart);
+  const send = conversation.slice(sendStart, sendEnd);
+  assert.match(send, /const previousMessages=messages/);
+  assert.match(send, /catch\(err\)\{[\s\S]*setMessages\(previousMessages\)/);
+  assert.ok(send.indexOf('setMessages(previousMessages)') < send.indexOf('setDraft(content)'));
+});
+
+
+test('BAYE conversation history exposes older-message pagination without discarding loaded messages', () => {
+  assert.match(conversation, /historyHasMore/);
+  assert.match(conversation, /historyNextBefore/);
+  assert.match(conversation, /loadOlderConversationMessages/);
+  assert.match(conversation, /setMessages\(current=>\[\.\.\.older,\.\.\.current\]\.slice\(-500\)\)/);
+  assert.match(conversation, /infinityLoadOlder/);
 });

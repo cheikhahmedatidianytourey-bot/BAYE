@@ -110,3 +110,18 @@ test('blocked browser storage safely behaves as guest', async () => {
     else delete globalThis.sessionStorage;
   }
 });
+
+
+test('conversation API can pin requests to a captured session during account changes', async () => {
+  await withSession('new-account-token', async () => {
+    let authorization;
+    await listAccountConversations('https://baye.example', {
+      sessionToken: 'original-account-token',
+      fetchImpl: async (_url, options) => {
+        authorization = options.headers.Authorization;
+        return { ok: true, json: async () => ({ conversations: [] }) };
+      },
+    });
+    assert.equal(authorization, 'Bearer original-account-token');
+  });
+});

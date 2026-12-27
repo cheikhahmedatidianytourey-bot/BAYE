@@ -67,16 +67,24 @@ export function inpaintWatermarkRect(imageData, rect) {
   }
   const width = imageData.width;
   const height = imageData.height;
-  const x0 = clamp(Math.floor(rect?.x), 0, width);
-  const y0 = clamp(Math.floor(rect?.y), 0, height);
-  const x1 = clamp(Math.ceil(rect?.x + rect?.width), 0, width);
-  const y1 = clamp(Math.ceil(rect?.y + rect?.height), 0, height);
+  const rectValues = [rect?.x, rect?.y, rect?.width, rect?.height];
+  if (!rectValues.every(Number.isFinite) || rect.x < 0 || rect.y < 0
+    || rect.width <= 0 || rect.height <= 0
+    || rect.x + rect.width > width || rect.y + rect.height > height) {
+    throw makeError('Les coordonnées de la zone à reconstruire sont invalides.', 'WATERMARK_SELECTION_INVALID');
+  }
+  const x0 = clamp(Math.floor(rect.x), 0, width);
+  const y0 = clamp(Math.floor(rect.y), 0, height);
+  const x1 = clamp(Math.ceil(rect.x + rect.width), 0, width);
+  const y1 = clamp(Math.ceil(rect.y + rect.height), 0, height);
   if (x1 - x0 < 2 || y1 - y0 < 2 || (x0 === 0 && y0 === 0 && x1 === width && y1 === height)) {
     throw makeError('La zone sélectionnée est trop petite ou couvre toute l’image.', 'WATERMARK_SELECTION_INVALID');
   }
 
+  // Keep one immutable source copy for reads, then write directly into the
+  // destination ImageData. This avoids a second full-size pixel buffer.
   const source = new Uint8ClampedArray(imageData.data);
-  const output = new Uint8ClampedArray(source);
+  const destination = imageData.data;
   const offset = (x, y) => ((y * width) + x) * 4;
   const read = (x, y, channel) => source[offset(x, y) + channel];
 
@@ -115,13 +123,12 @@ export function inpaintWatermarkRect(imageData, rect) {
         else if (hValue !== null) value = hValue;
         else if (vValue !== null) value = vValue;
         else throw makeError('La zone doit conserver au moins un bord de référence.', 'WATERMARK_REFERENCE_MISSING');
-        output[offset(x, y) + channel] = Math.round(value);
+        destination[offset(x, y) + channel] = Math.round(value);
       }
-      output[offset(x, y) + 3] = source[offset(x, y) + 3];
+      destination[offset(x, y) + 3] = source[offset(x, y) + 3];
     }
   }
 
-  imageData.data.set(output);
   return imageData;
 }
 
@@ -134,8 +141,13 @@ export function applyWatermarkSelections(context, width, height, selections) {
   for (const selection of normalized) {
     const x0 = clamp(Math.floor(selection.x * width), 0, width - 1);
     const y0 = clamp(Math.floor(selection.y * height), 0, height - 1);
-    const x1 = clamp(Math.ceil((selection.x + selection.width) * width), x0 + 2, width);
-    const y1 = clamp(Math.ceil((selection.y + selection.height) * height), y0 + 2, height);
+    const rawX1 = Math.ceil((selection.x + selection.width) * width);
+    const rawY1 = Math.ceil((selection.y + selection.height) * height);
+    if (rawX1 - x0 < 2 || rawY1 - y0 < 2) {
+      throw makeError('La zone sélectionnée est trop petite pour cette résolution.', 'WATERMARK_SELECTION_TOO_SMALL');
+    }
+    const x1 = clamp(rawX1, x0 + 2, width);
+    const y1 = clamp(rawY1, y0 + 2, height);
     const margin = 4;
     const left = Math.max(0, x0 - margin);
     const top = Math.max(0, y0 - margin);

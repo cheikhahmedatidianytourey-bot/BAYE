@@ -70,3 +70,59 @@ test('append validates the conversation identifier before opening a transaction'
   await assert.rejects(store.append(ACCOUNT, 'not-a-uuid', [{ role: 'user', content: 'Bonjour' }]), { status: 400 });
   assert.equal(connects, 0);
 });
+
+test('messages are encrypted at rest and decrypt only through the owning account context', async () => {
+  const stored = [];
+  const metadata = { id: CONVERSATION, module: 'studio', title: 'Essai', message_count: 0 };
+  const pool = {
+    query: async (sql, values) => {
+      if (sql.includes('FROM baye_conversations WHERE id = $1 AND account_id = $2')) {
+        return { rows: values[1] === ACCOUNT ? [metadata] : [] };
+      }
+      if (sql.includes('FROM baye_conversation_messages')) return { rows: stored };
+      throw new Error('Unexpected pool query');
+    },
+    connect: async () => ({
+      query: async (sql, values = []) => {
+        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+        if (sql.includes('SELECT message_count')) return { rows: [{ message_count: metadata.message_count }] };
+        if (sql.includes('INSERT INTO baye_conversation_messages')) {
+          stored.push({ sequence: values[2], role: values[3], ciphertext: values[4], nonce: values[5], auth_tag: values[6] });
+          return { rows: [] };
+        }
+        if (sql.includes('UPDATE baye_conversations')) {
+          metadata.message_count = values[2];
+          return { rows: [metadata] };
+        }
+        throw new Error('Unexpected client query');
+      },
+      release() {},
+    }),
+  };
+  const store = createAccountConversationStore({ pool, encryptionKey: KEY });
+  await store.append(ACCOUNT, CONVERSATION, [{ role: 'user', content: 'Bonjour BAYE' }]);
+  assert.equal(stored.length, 1);
+  assert.notEqual(stored[0].ciphertext.toString('utf8'), 'Bonjour BAYE');
+  const conversation = await store.get(ACCOUNT, CONVERSATION);
+  assert.equal(conversation.messages[0].content, 'Bonjour BAYE');
+});
+
+test('append rolls back its transaction if a message insert fails', async () => {
+  const statements = [];
+  const pool = {
+    query: async () => ({ rows: [] }),
+    connect: async () => ({
+      query: async (sql) => {
+        statements.push(sql);
+        if (sql.includes('SELECT message_count')) return { rows: [{ message_count: 0 }] };
+        if (sql.includes('INSERT INTO baye_conversation_messages')) throw new Error('simulated insert failure');
+        return { rows: [] };
+      },
+      release() { statements.push('RELEASE'); },
+    }),
+  };
+  const store = createAccountConversationStore({ pool, encryptionKey: KEY });
+  await assert.rejects(store.append(ACCOUNT, CONVERSATION, [{ role: 'user', content: 'Bonjour' }]), /simulated insert failure/);
+  assert.ok(statements.includes('ROLLBACK'));
+  assert.ok(statements.includes('RELEASE'));
+});

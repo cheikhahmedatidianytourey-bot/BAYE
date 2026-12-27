@@ -138,6 +138,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
 
   async function send(){
     const content=draft.trim();
+    const sessionTokenAtSend=getAccountConversationSessionToken();
     if((!content&&!attachments.length)||busy||sendingRef.current)return;
     sendingRef.current=true;
     const selectedAttachments=attachments;
@@ -171,14 +172,18 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       setMessages([...history,userMessage].slice(-16));
       setDraft('');
       setAttachments([]);
-      const data=await requestChat(api,next,{kind});
+      const data=await requestChat(api,next,{kind,accountSessionToken:sessionTokenAtSend});
+      if(getAccountConversationSessionToken()!==sessionTokenAtSend){
+        throw Object.assign(new Error('La session du compte a changé pendant l’envoi.'),{code:'BAYE_SESSION_CHANGED'});
+      }
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
-      if(hasAccountConversationSession()){
+      if(sessionTokenAtSend){
         let conversationId=activeConversationId;
         let createdDuringSave=false;
         try{
           if(!conversationId){
-            const created=await createAccountConversation(api,'global');
+            const created=await createAccountConversation(api,'global',{sessionToken:sessionTokenAtSend});
+            if(getAccountConversationSessionToken()!==sessionTokenAtSend)throw Object.assign(new Error('La session du compte a changé pendant l’enregistrement.'),{code:'BAYE_SESSION_CHANGED'});
             if(!created)throw new Error('Session de compte indisponible.');
             conversationId=created.id;
             createdDuringSave=true;
@@ -187,21 +192,23 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
           await appendAccountConversation(api,conversationId,[
             {role:'user',content:displayContent},
             {role:'assistant',content:data.result},
-          ]);
+          ],{sessionToken:sessionTokenAtSend});
+          if(getAccountConversationSessionToken()!==sessionTokenAtSend)throw Object.assign(new Error('La session du compte a changé pendant l’enregistrement.'),{code:'BAYE_SESSION_CHANGED'});
           setActiveConversationId(conversationId);
           setHistoryStatus('ready');
           setHistoryError('');
           createdDuringSave=false;
         }catch(saveError){
           if(createdDuringSave&&conversationId){
-            try{await deleteAccountConversation(api,conversationId);}catch{}
+            try{await deleteAccountConversation(api,conversationId,{sessionToken:sessionTokenAtSend});}catch{}
           }
           setHistoryStatus('unavailable');
           setHistoryError(saveError.message||'La réponse est reçue, mais son enregistrement a échoué.');
         }
         if(conversationId&&!createdDuringSave){
           try{
-            const refreshed=await listAccountConversations(api);
+            const refreshed=await listAccountConversations(api,{sessionToken:sessionTokenAtSend});
+            if(getAccountConversationSessionToken()!==sessionTokenAtSend)throw Object.assign(new Error('La session du compte a changé pendant la synchronisation.'),{code:'BAYE_SESSION_CHANGED'});
             setSavedConversations(refreshed.conversations);
           }catch(refreshError){
             setHistoryStatus('unavailable');
@@ -215,12 +222,23 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       }
       if(autoRead)speakText(data.result);
     }catch(err){
-      // Roll back the optimistic user turn so retrying cannot duplicate it in API history.
-      setMessages(previousMessages);
-      setDraft(content);
-      setAttachments(selectedAttachments);
-      const reason=err instanceof TypeError?'Connexion au moteur indisponible. Vérifie ton réseau puis réessaie.':(err.message||'Connexion impossible.');
-      setError(reason+' Ton message et ses médias ont été conservés pour réessayer.');
+      if(getAccountConversationSessionToken()!==sessionTokenAtSend||err?.code==='BAYE_SESSION_CHANGED'){
+        // Never carry one account's transcript into another account's active session.
+        setMessages([]);
+        setActiveConversationId(null);
+        setDraft('');
+        setAttachments([]);
+        setHistoryStatus('unavailable');
+        setHistoryError('La session a changé pendant l’opération. Recharge l’historique du compte avant de continuer.');
+        setError('La session du compte a changé pendant l’envoi. Le transcript local a été effacé pour protéger les comptes.');
+      }else{
+        // Roll back the optimistic user turn so retrying cannot duplicate it in API history.
+        setMessages(previousMessages);
+        setDraft(content);
+        setAttachments(selectedAttachments);
+        const reason=err instanceof TypeError?'Connexion au moteur indisponible. Vérifie ton réseau puis réessaie.':(err.message||'Connexion impossible.');
+        setError(reason+' Ton message et ses médias ont été conservés pour réessayer.');
+      }
     }
     finally{sendingRef.current=false;setBusy(false);}
   }

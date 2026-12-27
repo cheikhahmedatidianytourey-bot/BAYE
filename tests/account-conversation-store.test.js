@@ -18,16 +18,28 @@ test('conversation store requires PostgreSQL and a 32-byte encryption key', () =
 });
 
 test('conversation creation validates module and scopes insert to authenticated account', async () => {
-  let sql = '', values = [];
+  const statements = [];
+  let insertValues = [];
   const store = createAccountConversationStore({
-    pool: poolWith(async (statement, params) => { sql = statement; values = params; return { rows: [{ id: CONVERSATION, module: 'studio' }] }; }),
+    pool: poolWith(async (statement, params = []) => {
+      statements.push(statement);
+      if (statement.includes('SELECT id FROM baye_accounts')) return { rows: [{ id: ACCOUNT }] };
+      if (statement.includes('SELECT COUNT(*)')) return { rows: [{ total: 0 }] };
+      if (statement.includes('INSERT INTO baye_conversations')) {
+        insertValues = params;
+        return { rows: [{ id: CONVERSATION, module: 'studio' }] };
+      }
+      return { rows: [] };
+    }),
     encryptionKey: KEY,
   });
   await assert.rejects(store.create(ACCOUNT, { module: '../admin' }), { status: 400 });
   const created = await store.create(ACCOUNT, { module: 'studio', title: 'Ne pas stocker ce texte' });
   assert.equal(created.id, CONVERSATION);
-  assert.match(sql, /INSERT INTO baye_conversations/);
-  assert.deepEqual(values.slice(1), [ACCOUNT, 'studio']);
+  assert.ok(statements.some(statement => statement.includes('INSERT INTO baye_conversations')));
+  assert.ok(statements.includes('BEGIN'));
+  assert.ok(statements.includes('COMMIT'));
+  assert.deepEqual(insertValues.slice(1), [ACCOUNT, 'studio']);
 });
 
 test('conversation listing always filters by account and clamps the requested limit', async () => {
@@ -81,7 +93,7 @@ test('messages are encrypted at rest and decrypt only through the owning account
       if (sql.includes('FROM baye_conversations WHERE id = $1 AND account_id = $2')) {
         return { rows: values[1] === ACCOUNT ? [metadata] : [] };
       }
-      if (sql.includes('FROM baye_conversation_messages')) return { rows: stored };
+      if (sql.includes('FROM baye_conversation_messages')) return { rows: [...stored].sort((a, b) => Number(b.sequence) - Number(a.sequence)) };
       throw new Error('Unexpected pool query');
     },
     connect: async () => ({

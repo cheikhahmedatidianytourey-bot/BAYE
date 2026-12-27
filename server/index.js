@@ -59,7 +59,7 @@ app.use((req,res,next)=>{
   res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=()');
   next();
 });
-app.use((req,res,next)=>express.json({limit:req.path==='/api/chat'?'8mb':req.path.startsWith('/api/conversations')?'512kb':'20kb'})(req,res,next));
+app.use((req,res,next)=>express.json({limit:req.path==='/api/chat'?'8mb':req.path.startsWith('/api/conversations')?'128kb':'20kb'})(req,res,next));
 const allowedOrigin = process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
 app.use(cors({origin: allowedOrigin, methods:['POST','GET','DELETE'], allowedHeaders:['Content-Type','Authorization']}));
 app.use('/api/', (req,res,next)=>{res.setHeader('Cache-Control','no-store');next();});

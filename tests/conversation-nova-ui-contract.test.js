@@ -36,17 +36,17 @@ test('starting a new discussion protects pending work and cannot interrupt an ac
   assert.match(conversation, /function startNewConversation\(\)/);
   assert.match(conversation, /if\(busy\|\|sendingRef\.current\)return/);
   assert.match(conversation, /setAttachments\(\[\]\)/);
-  assert.match(conversation, /onClick=\{startNewConversation\} disabled=\{busy\}/);
+  assert.match(conversation, /onClick=\{startNewConversation\} disabled=\{busy\|\|historyOperationBusy\}/);
   assert.ok(conversation.includes('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés.'));
   assert.match(conversation, /Exporte d’abord les messages si tu souhaites les conserver/);
 });
 
 test('conversation controls cannot mutate pending media or draft during submission', () => {
-  assert.match(conversation, /<BayePlusMenu disabled=\{busy\}/);
-  assert.match(conversation, /<textarea disabled=\{busy\} value=\{draft\}/);
-  assert.match(conversation, /className=\{'voiceButton '[\s\S]*disabled=\{busy\}/);
+  assert.match(conversation, /<BayePlusMenu disabled=\{busy\|\|historyOperationBusy\}/);
+  assert.match(conversation, /<textarea disabled=\{busy\|\|historyOperationBusy\} value=\{draft\}/);
+  assert.match(conversation, /className=\{'voiceButton '[\s\S]*disabled=\{busy\|\|historyOperationBusy\}/);
   assert.match(conversation, /disabled=\{busy\} aria-label="Retirer le média"/);
-  assert.match(conversation, /aria-busy=\{busy\}/);
+  assert.match(conversation, /aria-busy=\{busy\|\|historyOperationBusy\}/);
 });
 
 test('BAYE NOVA adapts to mobile viewports and reduced-motion preferences', () => {

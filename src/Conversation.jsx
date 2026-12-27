@@ -3,6 +3,7 @@ import BayePlusMenu from './components/BayePlusMenu.jsx';
 import {requestChat} from './chat-request.js';
 import {prepareChatMediaFile,combineChatMediaFrames,CHAT_MEDIA_LIMITS} from './chat-media.js';
 import {buildConversationHistory} from './conversation-history.js';
+import {listAccountConversations,createAccountConversation,getAccountConversation,appendAccountConversation,deleteAccountConversation,hasAccountConversationSession,getAccountConversationSessionToken} from './account-conversations.js';
 // Conversation endpoint: POST /api/chat (transport and timeout are centralized in requestChat).
 
 const VOICE_LANGUAGES=[
@@ -13,7 +14,7 @@ const VOICE_LANGUAGES=[
   {code:'bm-ML',label:'Bambara · expérimental'},
 ];
 
-export default function Conversation({api,kind='Conversation',onKindChange,onCreateImage,onOpenModule,visionConfigured=false,visionStatusKnown=false}){
+export default function Conversation({api,kind='Conversation',onKindChange,onCreateImage,onOpenModule,visionConfigured=false,visionStatusKnown=false,active=false}){
   const [messages,setMessages]=useState([]);
   const [draft,setDraft]=useState('');
   const [attachments,setAttachments]=useState([]);
@@ -23,12 +24,160 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   const [speakingIndex,setSpeakingIndex]=useState(-1);
   const [voiceLanguage,setVoiceLanguage]=useState('fr-FR');
   const [autoRead,setAutoRead]=useState(false);
+  const [savedConversations,setSavedConversations]=useState([]);
+  const [activeConversationId,setActiveConversationId]=useState(null);
+  const [historyStatus,setHistoryStatus]=useState('idle');
+  const [historyError,setHistoryError]=useState('');
+  const [historyHasMore,setHistoryHasMore]=useState(false);
+  const [historyNextBefore,setHistoryNextBefore]=useState(null);
+  const [historyLoadingOlder,setHistoryLoadingOlder]=useState(false);
+  const [historyOperationBusy,setHistoryOperationBusy]=useState(false);
+  const [sessionEpoch,setSessionEpoch]=useState(0);
   const recognitionRef=useRef(null);
   const draftBaseRef=useRef('');
   const endRef=useRef(null);
   const sendingRef=useRef(false);
+  const historyOperationRef=useRef(false);
+  const sessionTokenRef=useRef(getAccountConversationSessionToken());
+
+  function synchronizeSessionNow(){
+    const currentToken=getAccountConversationSessionToken();
+    if(sessionTokenRef.current===currentToken)return true;
+    sessionTokenRef.current=currentToken;
+    setMessages([]);setDraft('');setAttachments([]);setSavedConversations([]);
+    setActiveConversationId(null);setHistoryHasMore(false);setHistoryNextBefore(null);setError('');setHistoryError('');
+    setHistoryStatus(currentToken?'loading':'guest');
+    stopVoice();stopSpeaking();
+    setSessionEpoch(value=>value+1);
+    return false;
+  }
 
   useEffect(()=>{endRef.current?.scrollIntoView({behavior:'auto',block:'end'});},[messages,busy]);
+
+  // sessionStorage has no same-tab storage event; polling closes that gap while the view stays mounted.
+  useEffect(()=>{
+    const synchronize=()=>{synchronizeSessionNow();};
+    const onStorage=event=>{if(!event||event.key==='baye.account.session')synchronize();};
+    window.addEventListener('focus',synchronize);
+    window.addEventListener('storage',onStorage);
+    window.addEventListener('baye:account-session-changed',synchronize);
+    const interval=window.setInterval(synchronize,250);
+    return()=>{window.clearInterval(interval);window.removeEventListener('focus',synchronize);window.removeEventListener('storage',onStorage);window.removeEventListener('baye:account-session-changed',synchronize);};
+  },[]);
+
+  useEffect(()=>{
+    if(!active)return undefined;
+    let current=true;
+    const sessionToken=getAccountConversationSessionToken();
+    if(sessionTokenRef.current!==sessionToken){synchronizeSessionNow();return undefined;}
+    setHistoryStatus('loading');
+    setHistoryError('');
+    (async()=>{
+      try{
+        const result=await listAccountConversations(api,{sessionToken});
+        if(!current)return;
+        if(getAccountConversationSessionToken()!==sessionToken){
+          setMessages([]);setActiveConversationId(null);setSavedConversations([]);
+          setHistoryStatus('unavailable');
+          setHistoryError('La session a changé. Rouvre Studio ou Chat pour recharger le compte actif.');
+          return;
+        }
+        if(!result.authenticated){
+          setSavedConversations([]);
+          setActiveConversationId(null);
+          setMessages([]);
+          setHistoryHasMore(false);setHistoryNextBefore(null);
+          setHistoryStatus('guest');
+          return;
+        }
+        setSavedConversations(result.conversations);
+        setHistoryStatus('ready');
+      }catch(err){
+        if(!current)return;
+        setHistoryStatus('unavailable');
+        setHistoryError(err.message||'Historique indisponible.');
+      }
+    })();
+    return()=>{current=false;};
+  },[api,active,sessionEpoch]);
+
+  async function openSavedConversation(id){
+    if(busy||sendingRef.current||historyOperationRef.current)return;
+    if(!synchronizeSessionNow())return;
+    const sessionToken=getAccountConversationSessionToken();
+    historyOperationRef.current=true;setHistoryOperationBusy(true);
+    setHistoryError('');setHistoryStatus('loading');
+    try{
+      const conversation=await getAccountConversation(api,id,{sessionToken});
+      if(getAccountConversationSessionToken()!==sessionToken)throw Object.assign(new Error('La session du compte a changé.'),{code:'BAYE_SESSION_CHANGED'});
+      if(!conversation)throw new Error('Cette conversation n’est plus accessible.');
+      setMessages((conversation.messages||[]).map(message=>({role:message.role,content:message.content})));
+      setHistoryHasMore(Boolean(conversation.hasMore));
+      setHistoryNextBefore(conversation.nextBefore||null);
+      setActiveConversationId(conversation.id);
+      setDraft('');
+      setAttachments([]);
+      stopSpeaking();
+      setHistoryStatus('ready');
+    }catch(err){
+      if(getAccountConversationSessionToken()!==sessionToken){setMessages([]);setActiveConversationId(null);setSavedConversations([]);}
+      setHistoryStatus('unavailable');
+      setHistoryError(err.message||'Impossible de charger cette conversation.');
+    }finally{
+      historyOperationRef.current=false;setHistoryOperationBusy(false);
+    }
+  }
+
+  async function loadOlderConversationMessages(){
+    if(!activeConversationId||!historyHasMore||!historyNextBefore||busy||sendingRef.current||historyOperationRef.current)return;
+    if(!synchronizeSessionNow())return;
+    const sessionToken=getAccountConversationSessionToken();
+    const conversationId=activeConversationId;
+    const cursor=historyNextBefore;
+    historyOperationRef.current=true;setHistoryOperationBusy(true);setHistoryLoadingOlder(true);
+    try{
+      const page=await getAccountConversation(api,conversationId,{sessionToken,limit:16,before:cursor});
+      if(getAccountConversationSessionToken()!==sessionToken||sessionTokenRef.current!==sessionToken){
+        throw Object.assign(new Error('La session du compte a changé.'),{code:'BAYE_SESSION_CHANGED'});
+      }
+      if(!page)throw new Error('Cette conversation n’est plus accessible.');
+      const older=(page.messages||[]).map(message=>({role:message.role,content:message.content}));
+      setMessages(current=>[...older,...current].slice(-500));
+      setHistoryHasMore(Boolean(page.hasMore));
+      setHistoryNextBefore(page.nextBefore||null);
+      setHistoryError('');
+    }catch(err){
+      if(getAccountConversationSessionToken()!==sessionToken){
+        setMessages([]);setActiveConversationId(null);setSavedConversations([]);
+        setHistoryHasMore(false);setHistoryNextBefore(null);
+      }
+      setHistoryError(err.message||'Impossible de charger les messages précédents.');
+    }finally{
+      historyOperationRef.current=false;setHistoryOperationBusy(false);setHistoryLoadingOlder(false);
+    }
+  }
+
+  async function removeSavedConversation(id){
+    if(!window.confirm('Supprimer définitivement cette conversation enregistrée ?'))return;
+    const sessionToken=getAccountConversationSessionToken();
+    try{
+      const deleted=await deleteAccountConversation(api,id,{sessionToken});
+      if(getAccountConversationSessionToken()!==sessionToken)throw Object.assign(new Error('La session du compte a changé.'),{code:'BAYE_SESSION_CHANGED'});
+      if(!deleted)throw new Error('La conversation n’a pas pu être supprimée.');
+      setSavedConversations(current=>current.filter(item=>item.id!==id));
+      if(activeConversationId===id){
+        setActiveConversationId(null);
+        setMessages([]);setHistoryHasMore(false);setHistoryNextBefore(null);
+      }
+      setHistoryError('');
+    }catch(err){
+      if(getAccountConversationSessionToken()!==sessionToken){
+        setMessages([]);setActiveConversationId(null);setSavedConversations([]);
+        setHistoryStatus('unavailable');
+      }
+      setHistoryError(err.message||'Suppression impossible.');
+    }
+  }
 
   useEffect(()=>()=>{recognitionRef.current?.stop?.();if('speechSynthesis' in window)window.speechSynthesis.cancel();},[]);
 
@@ -61,9 +210,14 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
 
   async function send(){
     const content=draft.trim();
-    if((!content&&!attachments.length)||busy||sendingRef.current)return;
+    if(!synchronizeSessionNow()){
+      setError('La session du compte vient de changer. Le transcript a été effacé ; vérifie le compte avant de continuer.');return;
+    }
+    const sessionTokenAtSend=getAccountConversationSessionToken();
+    if((!content&&!attachments.length)||busy||sendingRef.current||historyOperationRef.current)return;
     sendingRef.current=true;
     const selectedAttachments=attachments;
+    const previousMessages=messages;
     setBusy(true);
     setError('');
     try{
@@ -78,6 +232,9 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       const mediaPrompt=mediaFrames.length>1
         ? baseMediaPrompt+'\\n\\nLes visuels sont réunis dans une planche numérotée VISUEL 1, VISUEL 2, etc. Analyse chaque zone et compare-les lorsque cela aide à répondre. Si ces visuels proviennent d’une vidéo, il s’agit seulement d’images extraites ; aucun son n’est fourni.'
         : baseMediaPrompt;
+      if(getAccountConversationSessionToken()!==sessionTokenAtSend||sessionTokenRef.current!==sessionTokenAtSend){
+        throw Object.assign(new Error('La session du compte a changé pendant la préparation.'),{code:'BAYE_SESSION_CHANGED'});
+      }
       const userContent=visionImage
         ? [{type:'text',text:mediaPrompt},{type:'image_url',image_url:{url:visionImage,detail:'low'}}]
         : content;
@@ -93,14 +250,87 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
       setMessages([...history,userMessage].slice(-16));
       setDraft('');
       setAttachments([]);
-      const data=await requestChat(api,next,{kind});
+      const data=await requestChat(api,next,{kind,accountSessionToken:sessionTokenAtSend});
+      if(getAccountConversationSessionToken()!==sessionTokenAtSend||sessionTokenRef.current!==sessionTokenAtSend){
+        throw Object.assign(new Error('La session du compte a changé pendant l’envoi.'),{code:'BAYE_SESSION_CHANGED'});
+      }
       setMessages(current=>[...current,{role:'assistant',content:data.result,qualityEvaluation:data.qualityEvaluation||null,handoff:data.handoff||null}].slice(-16));
+      if(sessionTokenAtSend){
+        let conversationId=activeConversationId;
+        let createdDuringSave=false;
+        try{
+          if(!conversationId){
+            const created=await createAccountConversation(api,'global',{sessionToken:sessionTokenAtSend});
+            if(getAccountConversationSessionToken()!==sessionTokenAtSend)throw Object.assign(new Error('La session du compte a changé pendant l’enregistrement.'),{code:'BAYE_SESSION_CHANGED'});
+            if(!created)throw new Error('Session de compte indisponible.');
+            conversationId=created.id;
+            createdDuringSave=true;
+          }
+          // Persist only text. Media binaries and previews are deliberately excluded.
+          await appendAccountConversation(api,conversationId,[
+            {role:'user',content:displayContent},
+            {role:'assistant',content:data.result},
+          ],{sessionToken:sessionTokenAtSend});
+          if(getAccountConversationSessionToken()!==sessionTokenAtSend)throw Object.assign(new Error('La session du compte a changé pendant l’enregistrement.'),{code:'BAYE_SESSION_CHANGED'});
+          setActiveConversationId(conversationId);
+          setHistoryStatus('ready');
+          setHistoryError('');
+          createdDuringSave=false;
+        }catch(saveError){
+          if(createdDuringSave&&conversationId){
+            try{await deleteAccountConversation(api,conversationId,{sessionToken:sessionTokenAtSend});}catch{}
+          }
+          if(getAccountConversationSessionToken()!==sessionTokenAtSend||saveError?.code==='BAYE_SESSION_CHANGED'){
+            setMessages([]);setActiveConversationId(null);setDraft('');setAttachments([]);
+            setHistoryStatus('unavailable');
+            setHistoryError('La session a changé pendant l’opération. Recharge l’historique du compte avant de continuer.');
+            setError('La session du compte a changé. Le transcript local a été effacé pour protéger les comptes.');
+            return;
+          }
+          setHistoryStatus('unavailable');
+          setHistoryError(saveError.message||'La réponse est reçue, mais son enregistrement a échoué.');
+        }
+        if(conversationId&&!createdDuringSave){
+          try{
+            const refreshed=await listAccountConversations(api,{sessionToken:sessionTokenAtSend});
+            if(getAccountConversationSessionToken()!==sessionTokenAtSend)throw Object.assign(new Error('La session du compte a changé pendant la synchronisation.'),{code:'BAYE_SESSION_CHANGED'});
+            setSavedConversations(refreshed.conversations);
+          }catch(refreshError){
+            if(getAccountConversationSessionToken()!==sessionTokenAtSend||refreshError?.code==='BAYE_SESSION_CHANGED'){
+              setMessages([]);setActiveConversationId(null);setDraft('');setAttachments([]);
+              setHistoryStatus('unavailable');
+              setHistoryError('La session a changé pendant la synchronisation. Recharge l’historique du compte.');
+              setError('La session du compte a changé. Le transcript local a été effacé pour protéger les comptes.');
+              return;
+            }
+            setHistoryStatus('unavailable');
+            setHistoryError(refreshError.message||'La conversation est enregistrée, mais la liste ne peut pas être actualisée.');
+          }
+        }
+      }else{
+        setHistoryStatus('guest');
+        setSavedConversations([]);
+        setActiveConversationId(null);
+      }
       if(autoRead)speakText(data.result);
     }catch(err){
-      setDraft(content);
-      setAttachments(selectedAttachments);
-      const reason=err instanceof TypeError?'Connexion au moteur indisponible. Vérifie ton réseau puis réessaie.':(err.message||'Connexion impossible.');
-      setError(reason+' Ton message et ses médias ont été conservés pour réessayer.');
+      if(getAccountConversationSessionToken()!==sessionTokenAtSend||err?.code==='BAYE_SESSION_CHANGED'){
+        // Never carry one account's transcript into another account's active session.
+        setMessages([]);
+        setActiveConversationId(null);
+        setDraft('');
+        setAttachments([]);
+        setHistoryStatus('unavailable');
+        setHistoryError('La session a changé pendant l’opération. Recharge l’historique du compte avant de continuer.');
+        setError('La session du compte a changé pendant l’envoi. Le transcript local a été effacé pour protéger les comptes.');
+      }else{
+        // Roll back the optimistic user turn so retrying cannot duplicate it in API history.
+        setMessages(previousMessages);
+        setDraft(content);
+        setAttachments(selectedAttachments);
+        const reason=err instanceof TypeError?'Connexion au moteur indisponible. Vérifie ton réseau puis réessaie.':(err.message||'Connexion impossible.');
+        setError(reason+' Ton message et ses médias ont été conservés pour réessayer.');
+      }
     }
     finally{sendingRef.current=false;setBusy(false);}
   }
@@ -186,10 +416,13 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   }
 
   function startNewConversation(){
-    if(busy||sendingRef.current)return;
+    if(busy||sendingRef.current||historyOperationRef.current)return;
     const hasContent=messages.length>0||Boolean(draft.trim())||attachments.length>0;
     if(hasContent&&!window.confirm('Commencer une nouvelle discussion ? Les messages, le brouillon et les médias en attente seront effacés. Exporte d’abord les messages si tu souhaites les conserver.'))return;
     setMessages([]);
+    setActiveConversationId(null);
+    setHistoryHasMore(false);setHistoryNextBefore(null);
+    setHistoryError('');
     setDraft('');
     setAttachments([]);
     setError('');
@@ -204,7 +437,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
         <div><span>BAYE <b>INFINITY</b></span><small>BY WEMAD · CONVERSATION CORE</small></div>
       </div>
       <div className="infinityHeaderStatus"><i/>{busy?'EN COURS':'ESPACE ACTIF'}</div>
-      <button type="button" className="infinityNew" onClick={startNewConversation} disabled={busy} aria-label="Nouvelle discussion" title="Nouvelle discussion">＋</button>
+      <button type="button" className="infinityNew" onClick={startNewConversation} disabled={busy||historyOperationBusy} aria-label="Nouvelle discussion" title="Nouvelle discussion">＋</button>
     </header>
 
     <div className="infinityIntro">
@@ -214,6 +447,19 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
 
     <div className="infinityStage">
       <div className="infinityStageBar"><span><i/> DIALOGUE EN DIRECT</span><span>{kind.toUpperCase()} <b>·</b> CORE 01</span></div>
+      {historyStatus!=='guest'&&<details className="infinityHistory">
+        <summary>Historique des conversations <b>{savedConversations.length}</b> <span>{historyStatus==='loading'?'Synchronisation…':historyStatus==='unavailable'?'Indisponible':'Compte connecté'}</span></summary>
+        <div className="infinityHistoryList">
+          {savedConversations.length===0&&<p>{historyStatus==='loading'?'Chargement de votre historique…':'Aucune conversation enregistrée pour le moment.'}</p>}
+          {savedConversations.map(item=><div className="infinityHistoryItem" key={item.id}>
+            <button type="button" onClick={()=>openSavedConversation(item.id)} disabled={busy||historyOperationBusy||historyStatus==='loading'}>
+              <b>{item.title||'Nouvelle conversation'}</b><small>{item.module.toUpperCase()} · {item.message_count} message(s)</small>
+            </button>
+            <button type="button" onClick={()=>removeSavedConversation(item.id)} aria-label="Supprimer cette conversation" title="Supprimer cette conversation">×</button>
+          </div>)}
+          {historyError&&<p role="status">{historyError}</p>}
+        </div>
+      </details>}
       <div className="infinityTranscript" aria-live="polite">
         {messages.length===0&&<div className="infinityWelcome">
           <div className="infinityWelcomeOrb" aria-hidden="true"><span>∞</span><i/></div>
@@ -227,6 +473,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
           </div>
         </div>}
 
+        {historyHasMore&&activeConversationId&&<button type="button" className="infinityLoadOlder" onClick={()=>{void loadOlderConversationMessages()}} disabled={historyLoadingOlder||historyOperationBusy||busy}>{historyLoadingOlder?'Chargement…':'Afficher les messages précédents'}</button>}
         {messages.map((message,index)=><article key={index} className={'infinityMessage '+message.role}>
           <div className="infinityMessageMark">{message.role==='assistant'?'∞':'VOUS'}</div>
           <div className="infinityMessageBody">
@@ -247,13 +494,15 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
 
       {attachments.length>0&&<div className="infinityPending"><div><b>{attachments.length} média(x) ajouté(s)</b><small>{attachments.reduce((count,item)=>count+item.frames.length,0)} image(s) préparées pour l’envoi.</small></div><div className="bayeMediaPendingItems">{attachments.map((item,index)=><div className="bayeMediaPendingItem" key={index}><img src={item.preview} alt={item.kind==='video'?'Aperçu vidéo':'Aperçu image'}/><span>{item.kind==='video'?'VIDÉO':'IMAGE'}</span><button type="button" onClick={()=>setAttachments(current=>current.filter((_,itemIndex)=>itemIndex!==index))} disabled={busy} aria-label="Retirer le média">×</button></div>)}</div></div>}
 
+      {historyStatus==='unavailable'&&historyError&&<div className="infinityHistoryNotice" role="status">La réponse de BAYE reste disponible, mais l’historique du compte n’a pas pu être synchronisé : {historyError}</div>}
+
       <div className="infinityComposer">
         <div className="infinityComposerTop"><span>MESSAGE À BAYE</span><small>{voiceState==='listening'?'MICRO ACTIF · PARLEZ':'ESPACE PRIVÉ DE SAISIE'}</small></div>
         <div className="infinityInput">
-          <BayePlusMenu disabled={busy} onCreateImage={()=>onCreateImage?.(draft.trim())} onPickMedia={pickMedia}/>
-          <button type="button" className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} disabled={busy} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>◖</button>
-          <textarea disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écrivez votre message…'} aria-label="Message à BAYE"/>
-          <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={(!draft.trim()&&!attachments.length)||busy} aria-busy={busy} aria-label={busy?'Envoi en cours':'Envoyer le message'} title={busy?'BAYE traite votre message':'Envoyer le message'}>{busy?'···':'↑'}</button>
+          <BayePlusMenu disabled={busy||historyOperationBusy} onCreateImage={()=>onCreateImage?.(draft.trim())} onPickMedia={pickMedia}/>
+          <button type="button" className={'voiceButton '+(voiceState==='listening'?'listening':'')} onClick={voiceState==='listening'?stopVoice:startVoice} disabled={busy||historyOperationBusy} aria-label={voiceState==='listening'?'Arrêter le microphone':'Dicter un message'}>◖</button>
+          <textarea disabled={busy||historyOperationBusy} value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} rows={1} placeholder={voiceState==='listening'?'Je vous écoute…':'Écrivez votre message…'} aria-label="Message à BAYE"/>
+          <button type="button" className="sendButton" onClick={()=>{void send()}} disabled={(!draft.trim()&&!attachments.length)||busy||historyOperationBusy} aria-busy={busy||historyOperationBusy} aria-label={busy?'Envoi en cours':'Envoyer le message'} title={busy?'BAYE traite votre message':'Envoyer le message'}>{busy?'···':'↑'}</button>
         </div>
         <div className="infinityComposerFoot"><span>ENTRÉE POUR ENVOYER</span><span>MAJ + ENTRÉE POUR UNE LIGNE</span></div>
       </div>
@@ -267,6 +516,6 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
         </div>
       </details>
     </div>
-    <p className="infinityDisclosure">{visionStatusKnown?(visionConfigured?'CONFIGURATION VISION PRÉSENTE · Le moteur confirme chaque analyse au moment de l’envoi.':'MODULE VISION EN ATTENTE · Les médias peuvent être préparés, mais l’analyse visuelle n’est pas active.'):'STATUT DU MODULE VISION INCONNU · Vérifie sa disponibilité avant d’envoyer un média.'} La saisie et la lecture vocales dépendent des fonctions du navigateur et de l’appareil. Les vidéos sont analysées à partir d’images extraites ; leur piste audio n’est pas analysée.</p>
+    <p className="infinityDisclosure">{visionStatusKnown?(visionConfigured?'CONFIGURATION VISION PRÉSENTE · Le moteur confirme chaque analyse au moment de l’envoi.':'MODULE VISION EN ATTENTE · Les médias peuvent être préparés, mais l’analyse visuelle n’est pas active.'):'STATUT DU MODULE VISION INCONNU · Vérifie sa disponibilité avant d’envoyer un média.'} La saisie et la lecture vocales dépendent des fonctions du navigateur et de l’appareil. Les médias joints ne sont pas conservés dans l’historique durable. Les vidéos sont analysées à partir d’images extraites ; leur piste audio n’est pas analysée.</p>
   </section>;
 }

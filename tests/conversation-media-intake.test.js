@@ -21,7 +21,7 @@ test('backend accepts only bounded image data URLs and requires explicit vision 
   assert.match(index, /checked\.hasAttachments&&!visionStatus\.configured/);
   assert.match(index, /getVisionCapabilityStatus/);
   assert.match(index, /req\.path==='\/api\/chat'\?'8mb'/);
-  assert.match(index, /req\.path\.startsWith\('\/api\/conversations'\)\?'512kb':'20kb'/);
+  assert.match(index, /req\.path\.startsWith\('\/api\/conversations'\)\?'128kb':'20kb'/);
 });
 
 test('Global media composer discloses vision readiness and does not resend old binary payloads', () => {

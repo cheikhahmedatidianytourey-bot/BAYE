@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 
 const MAX_MESSAGES = 500;
 const MAX_CONTENT_CHARS = 6000;
+const MAX_TOTAL_CHARS = 14000;
 const MAX_TITLE_CHARS = 120;
 const MODULE = /^[a-z][a-z0-9_-]{0,31}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -23,6 +24,7 @@ function normalizeMessages(messages) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 16) {
     throw Object.assign(new TypeError('Entre 1 et 16 messages sont requis.'), { status: 400 });
   }
+  let totalChars = 0;
   return messages.map((message) => {
     if (!message || typeof message !== 'object' || Array.isArray(message)
         || !['user', 'assistant'].includes(message.role)
@@ -31,7 +33,12 @@ function normalizeMessages(messages) {
         || message.content.length > MAX_CONTENT_CHARS) {
       throw Object.assign(new TypeError('Message invalide : seuls les messages texte utilisateur ou BAYE sont conservés.'), { status: 400 });
     }
-    return { role: message.role, content: message.content.trim() };
+    const content = message.content.trim();
+    totalChars += content.length;
+    if (totalChars > MAX_TOTAL_CHARS) {
+      throw Object.assign(new TypeError('Historique trop volumineux.'), { status: 400 });
+    }
+    return { role: message.role, content };
   });
 }
 

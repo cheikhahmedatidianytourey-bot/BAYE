@@ -10,7 +10,7 @@ const server = await readFile(new URL('../server/index.js', import.meta.url), 'u
 test('five Outils shortcuts pass the chosen kind into the shared conversation', () => {
   assert.match(app, /const kinds=\['Texte','Idée de projet','Plan','Code','Message'\]/);
   assert.match(app, /onClick=\{\(\)=>openStudio\(k\)\}/);
-  assert.match(app, /<Conversation api=\{API\} kind=\{kind\} onKindChange=\{setKind\}/);
+  assert.match(app, /<Conversation(?=[^>]*api=\{API\})(?=[^>]*kind=\{kind\})(?=[^>]*onKindChange=\{setKind\})[^>]*>/);
   assert.match(conversation, /requestChat\(api,next,\{kind\}\)/);
   assert.match(conversation, /id="bayeConversationMode"/);
   assert.match(conversation, /value=\{kind\}/);

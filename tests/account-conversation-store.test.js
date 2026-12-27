@@ -126,3 +126,20 @@ test('append rolls back its transaction if a message insert fails', async () => 
   assert.ok(statements.includes('ROLLBACK'));
   assert.ok(statements.includes('RELEASE'));
 });
+
+test('message batches enforce the shared conversation history character budget', async () => {
+  let calls = 0;
+  const store = createAccountConversationStore({
+    pool: poolWith(async () => { calls++; return { rows: [] }; }),
+    encryptionKey: KEY,
+  });
+  await assert.rejects(
+    store.append(ACCOUNT, CONVERSATION, [
+      { role: 'user', content: 'x'.repeat(6000) },
+      { role: 'assistant', content: 'y'.repeat(6000) },
+      { role: 'user', content: 'z'.repeat(2001) },
+    ]),
+    { status: 400 },
+  );
+  assert.equal(calls, 0);
+});

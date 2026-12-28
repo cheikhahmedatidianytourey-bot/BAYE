@@ -89,13 +89,24 @@ export function evaluateStudioResponse({ prompt = '', output = '', context = BAY
     usefulness: { passed: usefulness >= 0.5, score: usefulness }
   };
   return {
-    evaluator: 'baye-studio-heuristic-screen-v1.2',
+    evaluator: 'baye-studio-heuristic-screen-v1.3',
     contextVersion: BAYE_FACTUAL_CONTEXT_VERSION,
     evidenceRegistryVersion: STUDIO_EVIDENCE_REGISTRY_VERSION,
     dimensions,
     findings: [...findings, ...identityFindings],
     passedHeuristicChecks: accuracyPassed && dimensions.completeness.passed && dimensions.clarity.passed && dimensions.usefulness.passed,
+    publishable: accuracyPassed && dimensions.completeness.passed && dimensions.clarity.passed && dimensions.usefulness.passed,
+    decision: accuracyPassed && dimensions.completeness.passed && dimensions.clarity.passed && dimensions.usefulness.passed ? 'allow' : 'block',
     scope: 'deterministic_heuristic_screening_not_semantic_verification',
     limitation: 'Un résultat positif ne prouve pas la vérité. Les règles couvrent des formulations connues, pas toutes les paraphrases. Les négations sont limitées à une même phrase et une même proposition heuristique; cela ne constitue pas une analyse sémantique. Les preuves acceptées doivent figurer dans le registre de code examiné; ce registre initial est vide et ne réalise pas une authentification runtime des sources. Le contexte fourni par l’appelant ne peut jamais autoriser une affirmation.'
   };
+}
+
+
+/** A heuristic pass is a publication gate, not proof of semantic truth. */
+export function isStudioResponsePublishable(evaluation) {
+  return evaluation?.evaluator === 'baye-studio-heuristic-screen-v1.3'
+    && evaluation?.decision === 'allow'
+    && evaluation?.publishable === true
+    && evaluation?.passedHeuristicChecks === true;
 }

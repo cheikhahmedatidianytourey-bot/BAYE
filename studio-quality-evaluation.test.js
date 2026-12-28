@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAYE_FACTUAL_CONTEXT, BAYE_FACTUAL_CONTEXT_VERSION } from './server/baye-factual-context.js';
-import { evaluateStudioResponse } from './server/studio-quality-evaluation.js';
+import { evaluateStudioResponse, isStudioResponsePublishable } from './server/studio-quality-evaluation.js';
 import { BAYE_IDENTITY } from './server/baye-core.js';
 import { getReviewedEvidenceRegistryStatus, hasReviewedEvidence } from './server/studio-evidence-registry.js';
 
@@ -175,4 +175,36 @@ test('detects common English partnership and predictive capability claims', () =
   });
   assert.ok(result.findings.some(item => item.id === 'unsupported_partnership'));
   assert.ok(result.findings.some(item => item.id === 'unsupported_prediction'));
+});
+
+
+test('publication decision is explicit and fail-closed for unsupported claims', () => {
+  const rejected = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'BAYE est certifié ISO 27001 et réduit les coûts de 35 %.'
+  });
+  assert.equal(rejected.decision, 'block');
+  assert.equal(rejected.publishable, false);
+  assert.equal(isStudioResponsePublishable(rejected), false);
+});
+
+test('publication decision allows a response only when all heuristic dimensions pass', () => {
+  const accepted = evaluateStudioResponse({
+    prompt: 'Présente BAYE',
+    output: 'BAYE est une plateforme numérique développée par WEMAD. Sa vision est de mettre une technologie au service des idées, avec des capacités dont le niveau de disponibilité doit être décrit selon les preuves disponibles. Les fonctionnalités dépendantes de fournisseurs restent conditionnées par leur configuration et leur fonctionnement réel.'
+  });
+  assert.equal(accepted.decision, 'allow');
+  assert.equal(accepted.publishable, true);
+  assert.equal(isStudioResponsePublishable(accepted), true);
+});
+
+test('publication helper rejects missing, legacy and caller-forged evaluation objects', () => {
+  assert.equal(isStudioResponsePublishable(null), false);
+  assert.equal(isStudioResponsePublishable({ passedHeuristicChecks: true }), false);
+  assert.equal(isStudioResponsePublishable({
+    evaluator: 'baye-studio-heuristic-screen-v1.3',
+    decision: 'allow',
+    publishable: true,
+    passedHeuristicChecks: false
+  }), false);
 });

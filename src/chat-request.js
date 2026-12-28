@@ -29,7 +29,15 @@ export async function requestChat(api, messages, { timeoutMs, fetchImpl = global
       signal: controller.signal
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'La réponse de BAYE est indisponible (HTTP ' + response.status + ').');
+    if (!response.ok) {
+      const error = new Error(data.error || 'La réponse de BAYE est indisponible (HTTP ' + response.status + ').');
+      error.status = response.status;
+      if (typeof data.code === 'string') error.code = data.code;
+      if (data.qualityEvaluation && typeof data.qualityEvaluation === 'object') {
+        error.qualityEvaluation = data.qualityEvaluation;
+      }
+      throw error;
+    }
     if (typeof data.result !== 'string' || !data.result.trim()) {
       throw new Error('BAYE a retourné une réponse vide.');
     }

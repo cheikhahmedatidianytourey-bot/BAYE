@@ -537,8 +537,13 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota(req => resolveChatQuot
     if(err instanceof AIProviderError){
       const mapped=getAIProviderErrorResponse(err);
       if(mapped?.retryAfterSeconds!==null&&mapped?.retryAfterSeconds!==undefined)res.setHeader('Retry-After',String(mapped.retryAfterSeconds));
+      const unavailableReply=buildProviderUnavailableReply(err.code);
+      const fallbackPrompt=Array.isArray(req.body?.messages)?req.body.messages.filter(message=>message?.role==='user').at(-1)?.content||'':'';
+      const qualityEvaluation=evaluateStudioResponse({prompt:fallbackPrompt,output:unavailableReply.result||unavailableReply.message||'',context:getBayeFactualContext()});
+      if(sendStudioQualityGate(res,qualityEvaluation))return;
       return res.status(200).json({
-        ...buildProviderUnavailableReply(err.code),
+        ...unavailableReply,
+        qualityEvaluation,
         requestKind:typeof req.body?.kind==='string'?req.body.kind:'Conversation',
         conversation:{scope:'current-session',messagesAccepted:Array.isArray(req.body?.messages)?req.body.messages.length:0,handledLocally:true}
       });

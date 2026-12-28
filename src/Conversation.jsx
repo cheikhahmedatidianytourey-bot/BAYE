@@ -20,6 +20,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
   const [attachments,setAttachments]=useState([]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [qualityReview,setQualityReview]=useState(null);
   const [voiceState,setVoiceState]=useState('idle');
   const [speakingIndex,setSpeakingIndex]=useState(-1);
   const [voiceLanguage,setVoiceLanguage]=useState('fr-FR');
@@ -45,7 +46,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     if(sessionTokenRef.current===currentToken)return true;
     sessionTokenRef.current=currentToken;
     setMessages([]);setDraft('');setAttachments([]);setSavedConversations([]);
-    setActiveConversationId(null);setHistoryHasMore(false);setHistoryNextBefore(null);setError('');setHistoryError('');
+    setActiveConversationId(null);setHistoryHasMore(false);setHistoryNextBefore(null);setError('');setQualityReview(null);setHistoryError('');
     setHistoryStatus(currentToken?'loading':'guest');
     stopVoice();stopSpeaking();
     setSessionEpoch(value=>value+1);
@@ -220,6 +221,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
     const previousMessages=messages;
     setBusy(true);
     setError('');
+    setQualityReview(null);
     try{
       recognitionRef.current?.stop?.();
       setVoiceState('idle');
@@ -329,6 +331,9 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
         setDraft(content);
         setAttachments(selectedAttachments);
         const reason=err instanceof TypeError?'Connexion au moteur indisponible. Vérifie ton réseau puis réessaie.':(err.message||'Connexion impossible.');
+        if(err?.code==='STUDIO_QUALITY_REVIEW_REQUIRED'&&err?.qualityEvaluation){
+          setQualityReview(err.qualityEvaluation);
+        }
         setError(reason+' Ton message et ses médias ont été conservés pour réessayer.');
       }
     }
@@ -490,7 +495,7 @@ export default function Conversation({api,kind='Conversation',onKindChange,onCre
         <div ref={endRef}/>
       </div>
 
-      {error&&<div className="infinityError" role="alert"><span>!</span><div><b>Envoi non abouti</b><p>{error}</p></div><button type="button" onClick={()=>setError('')} aria-label="Fermer le message">×</button></div>}
+      {error&&<div className="infinityError" role="alert"><span>!</span><div><b>{qualityReview?'Réponse retenue pour révision':'Envoi non abouti'}</b><p>{error}</p>{qualityReview&&<div className="chatQuality hint quiet"><small>CONTRÔLES HEURISTIQUES · PAS UNE PREUVE DE VÉRITÉ</small>{qualityReview.findings?.length>0?<ul>{qualityReview.findings.map((item,i)=><li key={i}>{item.label||item.id||'Signal détecté'}{item.excerpt?': '+item.excerpt:''}</li>)}</ul>:<p>Le contrôle de publication n’a pas pu confirmer toutes les conditions requises.</p>}<p>Révise le contenu et reformule la demande avant de réessayer.</p></div>}</div><button type="button" onClick={()=>{setError('');setQualityReview(null)}} aria-label="Fermer le message">×</button></div>}
 
       {attachments.length>0&&<div className="infinityPending"><div><b>{attachments.length} média(x) ajouté(s)</b><small>{attachments.reduce((count,item)=>count+item.frames.length,0)} image(s) préparées pour l’envoi.</small></div><div className="bayeMediaPendingItems">{attachments.map((item,index)=><div className="bayeMediaPendingItem" key={index}><img src={item.preview} alt={item.kind==='video'?'Aperçu vidéo':'Aperçu image'}/><span>{item.kind==='video'?'VIDÉO':'IMAGE'}</span><button type="button" onClick={()=>setAttachments(current=>current.filter((_,itemIndex)=>itemIndex!==index))} disabled={busy} aria-label="Retirer le média">×</button></div>)}</div></div>}
 

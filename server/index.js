@@ -402,8 +402,8 @@ function sendAIProviderError(res, error) {
   return true;
 }
 
-function sendStudioQualityGate(res, qualityEvaluation) {
-  if (isStudioResponsePublishable(qualityEvaluation)) return false;
+function sendStudioQualityGate(res, qualityEvaluation, { accuracyOnly = false } = {}) {
+  if (isStudioResponsePublishable(qualityEvaluation, { accuracyOnly })) return false;
   res.status(422).json({
     code: 'STUDIO_QUALITY_REVIEW_REQUIRED',
     error: 'La réponse est retenue : les contrôles heuristiques BAYE exigent une révision. Aucun résultat non validé n’est publié.',
@@ -492,7 +492,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota(req => resolveChatQuot
     const localResponse=checked.hasAttachments?null:resolveLocalChat(checked.messages);
     if(localResponse){
       const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:localResponse.result||localResponse.message||'',context:getBayeFactualContext()});
-      if(sendStudioQualityGate(res,qualityEvaluation))return;
+      if(sendStudioQualityGate(res,qualityEvaluation,{accuracyOnly:true}))return;
       return res.json({
         ...localResponse,
         qualityEvaluation,
@@ -506,7 +506,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota(req => resolveChatQuot
     if(!key&&!checked.hasAttachments){
       const unavailableReply=buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED');
       const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:unavailableReply.result||unavailableReply.message||'',context:getBayeFactualContext()});
-      if(sendStudioQualityGate(res,qualityEvaluation))return;
+      if(sendStudioQualityGate(res,qualityEvaluation,{accuracyOnly:true}))return;
       return res.status(200).json({
         ...unavailableReply,
         qualityEvaluation,
@@ -540,7 +540,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota(req => resolveChatQuot
       const unavailableReply=buildProviderUnavailableReply(err.code);
       const fallbackPrompt=Array.isArray(req.body?.messages)?req.body.messages.filter(message=>message?.role==='user').at(-1)?.content||'':'';
       const qualityEvaluation=evaluateStudioResponse({prompt:fallbackPrompt,output:unavailableReply.result||unavailableReply.message||'',context:getBayeFactualContext()});
-      if(sendStudioQualityGate(res,qualityEvaluation))return;
+      if(sendStudioQualityGate(res,qualityEvaluation,{accuracyOnly:true}))return;
       return res.status(200).json({
         ...unavailableReply,
         qualityEvaluation,

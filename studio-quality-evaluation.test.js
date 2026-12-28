@@ -208,3 +208,13 @@ test('publication helper rejects missing, legacy and caller-forged evaluation ob
     passedHeuristicChecks: false
   }), false);
 });
+
+
+test('local deterministic responses use accuracy and context checks without fabricated length requirements', () => {
+  const calculation = evaluateStudioResponse({ prompt: 'calcule 1 + 1', output: 'Résultat : 2' });
+  assert.equal(calculation.dimensions.accuracy.passed, true);
+  assert.equal(calculation.dimensions.contextFidelity.passed, true);
+  assert.equal(calculation.dimensions.usefulness.passed, false);
+  assert.equal(isStudioResponsePublishable(calculation, { accuracyOnly: true }), true);
+  assert.equal(isStudioResponsePublishable(calculation), false);
+});

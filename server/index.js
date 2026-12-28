@@ -28,7 +28,7 @@ import { readJsonLimited } from './ai/bounded-json.js';
 import { buildOperationalAudit } from './operational-audit.js';
 import { buildStudioInstruction } from './studio-engine.js';
 import { getBayeFactualContext } from './baye-factual-context.js';
-import { evaluateStudioResponse } from './studio-quality-evaluation.js';
+import { evaluateStudioResponse, isStudioResponsePublishable } from './studio-quality-evaluation.js';
 import { validateAppBuilderPrompt, parseGeneratedProject, buildAppBuilderInstruction } from './app-builder.js';
 import { inspectBuildTestRequest } from './project-build-test-api.js';
 import { runProjectBuildTest } from './project-build-test-runner.js';
@@ -402,6 +402,16 @@ function sendAIProviderError(res, error) {
   return true;
 }
 
+function sendStudioQualityGate(res, qualityEvaluation) {
+  if (isStudioResponsePublishable(qualityEvaluation)) return false;
+  res.status(422).json({
+    code: 'STUDIO_QUALITY_REVIEW_REQUIRED',
+    error: 'La réponse est retenue : les contrôles heuristiques BAYE exigent une révision. Aucun résultat non validé n’est publié.',
+    qualityEvaluation
+  });
+  return true;
+}
+
 async function callAI({key,endpoint,model,messages,max_tokens=4096,temperature=0.4}){
   return requestAICompletion({
     primary: { key, endpoint, model },
@@ -481,8 +491,11 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota(req => resolveChatQuot
     const domainContext=buildDomainSystemPrompt(requestedKind,userPrompt);
     const localResponse=checked.hasAttachments?null:resolveLocalChat(checked.messages);
     if(localResponse){
+      const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:localResponse.result||localResponse.message||'',context:getBayeFactualContext()});
+      if(sendStudioQualityGate(res,qualityEvaluation))return;
       return res.json({
         ...localResponse,
+        qualityEvaluation,
         domainRouting:domainContext.route,
         requestKind:requestedKind,
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
@@ -491,8 +504,12 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota(req => resolveChatQuot
 
     const key=process.env.AI_API_KEY;
     if(!key&&!checked.hasAttachments){
+      const unavailableReply=buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED');
+      const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:unavailableReply.result||unavailableReply.message||'',context:getBayeFactualContext()});
+      if(sendStudioQualityGate(res,qualityEvaluation))return;
       return res.status(200).json({
-        ...buildProviderUnavailableReply('AI_PROVIDER_NOT_CONFIGURED'),
+        ...unavailableReply,
+        qualityEvaluation,
         domainRouting:domainContext.route,
         requestKind:requestedKind,
         conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:true}
@@ -511,6 +528,7 @@ app.post('/api/chat', generationLimiter, enforceFreeQuota(req => resolveChatQuot
     const verification=verifyTextOutput(response.piece,{label:'chat_response',maxLength:50000});
     if(!verification.passed)return res.status(502).json({error:'BAYE a produit une réponse invalide. Réessaie.'});
     const qualityEvaluation=evaluateStudioResponse({prompt:userPrompt,output:response.piece,context:getBayeFactualContext()});
+    if(sendStudioQualityGate(res,qualityEvaluation))return;
     res.json({result:response.piece,model:response.model||model,provider:response.providerId||'primary',conversation:{scope:'current-session',messagesAccepted:checked.messages.length,handledLocally:false},domainRouting:domainContext.route,requestKind:requestedKind,verification:{passed:true,scope:'structural_only'},qualityEvaluation});
   }catch(err){
     if(err instanceof VisionProviderError){
@@ -548,6 +566,7 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
         const outputVerification = verifyTextOutput(gigukResult.output, { label: 'giguk_generation_result', maxLength: 100000 });
         if (!outputVerification.passed) return res.status(502).json({ code: 'GIGUK_INVALID_OUTPUT', error: 'GIGUÉK a produit une sortie invalide. Réessaie.' });
         const qualityEvaluation = evaluateStudioResponse({ prompt, output: gigukResult.output, context: getBayeFactualContext() });
+        if (sendStudioQualityGate(res, qualityEvaluation)) return;
         return res.json({
           result: gigukResult.output,
           model: gigukResult.engine || gigukResult.core,
@@ -582,6 +601,7 @@ app.post('/api/generate', generationLimiter, enforceFreeQuota('text'), async (re
     const outputVerification=verifyTextOutput(output,{label:'generation_result',maxLength:100000});
     if(!outputVerification.passed)return res.status(502).json({error:'BAYE a produit une sortie invalide. Réessaie.',verification:outputVerification});
     const qualityEvaluation=evaluateStudioResponse({prompt,output,context:getBayeFactualContext()});
+    if(sendStudioQualityGate(res,qualityEvaluation))return;
     res.json({result:output,model:actualModel,provider:providerId,core:getCoreInfo(),domain:routed.route,partial:finishReason==='length',verification:{passed:true,scope:'structural_only',checks:outputVerification.checks},qualityEvaluation});
   } catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE gateway error',err);res.status(502).json({error:'Le moteur IA rencontre un problème. Réessaie plus tard.'});}
 });
@@ -616,6 +636,7 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
         const outputVerification = verifyTextOutput(finalResult.output, { label: 'giguk_agent_result', maxLength: 100000 });
         if (!outputVerification.passed) return res.status(502).json({ error: 'GIGUÉK Agent a produit un résultat invalide. Réessaie.' });
         const qualityEvaluation = evaluateStudioResponse({ prompt, output: finalResult.output, context: getBayeFactualContext() });
+        if (sendStudioQualityGate(res, qualityEvaluation)) return;
         return res.json({
           plan: planResult.output,
           result: finalResult.output,
@@ -652,6 +673,7 @@ app.post('/api/agent', generationLimiter, enforceFreeQuota('agent'), async (req,
     const outputVerification=verifyTextOutput(finalResponse.piece,{label:'final_response',maxLength:40000});
     if(!outputVerification.passed)return res.status(502).json({error:'BAYE Agent a produit une réponse invalide. Réessaie.',verification:outputVerification});
     const qualityEvaluation=evaluateStudioResponse({prompt,output:finalResponse.piece,context:getBayeFactualContext()});
+    if(sendStudioQualityGate(res,qualityEvaluation))return;
     res.json({result:finalResponse.piece,plan,model:finalResponse.model||model,provider:finalResponse.providerId||'primary',core:{...getCoreInfo(),agentMode:'prompted-review-plus-structural-verification',steps:2},verification:{passed:true,scope:'structural_only',plan:planVerification,result:outputVerification},qualityEvaluation});
   }catch(err){if(sendAIProviderError(res,err))return;console.error('BAYE agent error',err);res.status(502).json({error:'BAYE Agent n’a pas pu terminer. Réessaie plus tard.'});}
 });

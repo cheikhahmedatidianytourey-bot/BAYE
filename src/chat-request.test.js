@@ -31,6 +31,33 @@ test('requestChat reports HTTP errors clearly', async () => {
   );
 });
 
+test('requestChat preserves structured quality-gate details on HTTP 422', async () => {
+  const qualityEvaluation = {
+    evaluator: 'baye-studio-heuristic-screen-v1.3',
+    decision: 'block',
+    findings: [{ id: 'unsupported_metric', label: 'Métrique non étayée', excerpt: '35 %' }]
+  };
+  await assert.rejects(
+    requestChat('https://example.test', [{ role: 'user', content: 'Présente BAYE' }], {
+      fetchImpl: async () => ({
+        ok: false,
+        status: 422,
+        json: async () => ({
+          code: 'STUDIO_QUALITY_REVIEW_REQUIRED',
+          error: 'Réponse retenue pour révision.',
+          qualityEvaluation
+        })
+      })
+    }),
+    error => {
+      assert.equal(error.status, 422);
+      assert.equal(error.code, 'STUDIO_QUALITY_REVIEW_REQUIRED');
+      assert.deepEqual(error.qualityEvaluation, qualityEvaluation);
+      return true;
+    }
+  );
+});
+
 test('requestChat aborts a request that exceeds its timeout', async () => {
   await assert.rejects(
     requestChat('https://example.test', [{ role: 'user', content: 'Bonjour' }], {

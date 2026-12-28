@@ -104,9 +104,13 @@ export function evaluateStudioResponse({ prompt = '', output = '', context = BAY
 
 
 /** A heuristic pass is a publication gate, not proof of semantic truth. */
-export function isStudioResponsePublishable(evaluation) {
-  return evaluation?.evaluator === 'baye-studio-heuristic-screen-v1.3'
-    && evaluation?.decision === 'allow'
+export function isStudioResponsePublishable(evaluation, { accuracyOnly = false } = {}) {
+  if (evaluation?.evaluator !== 'baye-studio-heuristic-screen-v1.3') return false;
+  if (accuracyOnly) {
+    return evaluation?.dimensions?.accuracy?.passed === true
+      && evaluation?.dimensions?.contextFidelity?.passed === true;
+  }
+  return evaluation?.decision === 'allow'
     && evaluation?.publishable === true
     && evaluation?.passedHeuristicChecks === true;
 }

@@ -17,12 +17,6 @@ function seededRandom(seed) {
   };
 }
 
-function escapeXml(value) {
-  return String(value).replace(/[&<>"']/g, character => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
-  })[character]);
-}
-
 function backgroundSvg(random, index) {
   const base = Math.floor(random() * 100) + 70;
   const shapes = Array.from({ length: 9 }, (_, shapeIndex) => {

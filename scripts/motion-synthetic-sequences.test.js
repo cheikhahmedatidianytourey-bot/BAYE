@@ -91,8 +91,8 @@ test('rasterizes deterministic RGBA PNG image and opaque mask without dependenci
   assert.deepEqual([...first[0].maskPng.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.equal(first[0].imagePng.readUInt32BE(16), 320);
   assert.equal(first[0].imagePng.readUInt32BE(20), 180);
-  assert.equal(first[0].imagePng.readUInt32BE(24), 8);
-  assert.equal(first[0].imagePng.readUInt32BE(25), 6);
+  assert.equal(first[0].imagePng[24], 8);
+  assert.equal(first[0].imagePng[25], 6);
 });
 
 test('writes PNG pairs alongside SVG source frames', async () => {

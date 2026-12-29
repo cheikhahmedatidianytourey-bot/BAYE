@@ -77,6 +77,11 @@ export function evaluateMotionRoleReadiness(evidence) {
     reasons.push('detection_evidence_missing');
   } else {
     if (detection.status !== 'validated') reasons.push('detection_not_validated');
+    if (detection.detectorSource !== 'semantic_detector') reasons.push('semantic_detector_provenance_missing');
+    if (typeof detection.modelId !== 'string' || detection.modelId.trim().length === 0) {
+      reasons.push('semantic_detector_model_identity_missing');
+    }
+    if (detection.licenseApproved !== true) reasons.push('semantic_detector_license_not_approved');
     if (detection.semanticClassification !== true) reasons.push('semantic_classification_missing');
     if (detection.fullFrameCoverage !== true) reasons.push('full_frame_coverage_not_proven');
     if (detection.protectedElementsChecked !== true) reasons.push('protected_elements_not_checked');

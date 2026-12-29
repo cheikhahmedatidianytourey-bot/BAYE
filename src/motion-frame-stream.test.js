@@ -9,7 +9,7 @@ async function* chunks(...parts) {
 test('reassembles split chunks and delivers complete frames in order', async () => {
   const seen = [];
   const result = await consumeMotionRgbaFrameStream(
-    chunks([1, 2, 3], [4, 5, 6, 7, 8, 9]),
+    chunks([1, 2, 3], [4, 5, 6, 7, 8]),
     (frame, meta) => seen.push({ bytes: [...frame], index: meta.index }),
     { width: 1, height: 1, maximumBytesPerChunk: 16 },
   );

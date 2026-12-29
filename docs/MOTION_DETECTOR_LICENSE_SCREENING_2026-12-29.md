@@ -8,33 +8,41 @@ Aucun détecteur n'est approuvé pour l'intégration. Les candidats ci-dessous s
 
 ## Candidats examinés
 
-### 1. christophernavas/watermark-remover — candidat de segmentation à examiner
+### 1. christophernavas/watermark-remover — candidat de laboratoire, non approuvé
 - Fiche : https://huggingface.co/christophernavas/watermark-remover
-- La fiche annonce six modèles UNet++ spécialisés (texte centré, motifs de ligne, logos, texte superposé, texte répété, petits filigranes de coin), sous Apache-2.0.
+- La fiche actuelle annonce six modèles UNet++ spécialisés (texte centré, motifs de ligne, logos, texte superposé, texte répété, petits filigranes de coin), sous Apache-2.0.
 - Chaque poids annoncé fait environ 84 Mo ; six poids représentent environ 504 Mo.
-- La fiche indique explicitement « Best Val IoU: N/A » pour les six modèles. Elle décrit un entraînement sur des filigranes synthétiques, mais ne fournit pas de métrique indépendante permettant de mesurer la précision de segmentation.
+- La fiche actuelle indique explicitement « Best Val IoU: N/A » pour les six modèles.
+- **Correction historique importante :** une ancienne version de la fiche affichait IoU 97,48 % et taux de détection 95 % (20/21 images), sur des filigranes de type « Banana ». Ces chiffres appartiennent à une ancienne version et un petit jeu d'évaluation spécifique ; ils ne valident pas les six modèles actuellement publiés. L'historique montre que les anciens poids et descriptions ont été remplacés.
 - Le code d'utilisation documenté repose sur PyTorch et segmentation_models_pytorch. L'export ONNX, l'exécution WASM/Android, la latence et la mémoire n'ont pas été démontrés.
 - La fiche de modèle ne documente pas suffisamment le générateur de données, les licences des ressources d'entraînement ni la représentativité des données.
 - Conclusion : **candidat de laboratoire seulement**. Apache-2.0 est un signal favorable pour le dépôt et les poids tels que déclarés, mais ne suffit pas à établir toute la provenance juridique ni la qualité du modèle. Ne pas intégrer avant audit de provenance, inspection de sécurité des poids, reproduction de l'inférence et évaluation indépendante sur des vidéos autorisées.
 
-### 2. prithivMLmods/Watermark-Detection-SigLIP2 — rejeté pour la localisation
+### 2. aqumu/watermark-removal — piste de recherche, bloquée par la licence
+- Dépôt : https://github.com/aqumu/watermark-removal
+- Le dépôt décrit une segmentation U-Net automatique et un réseau de suppression séparé, entraînés à partir de triplets synthétiques (image propre, image filigranée, masque). Il décrit aussi un pipeline d'inférence image.
+- Le dépôt GitHub renvoie `license: null` et aucun fichier LICENSE n'a été trouvé à la racine lors de l'inspection. La présence de code public ne donne pas automatiquement un droit de réutilisation, de modification ou de redistribution.
+- Le README décrit un générateur qui télécharge des images depuis une source de données et des scripts d'entraînement ; les droits des images sources et des poids pré-entraînés éventuels doivent aussi être établis.
+- Les instructions sont basées sur Python/PyTorch ; aucun export ONNX ni exécution Android/WASM n'est démontré dans les éléments examinés.
+- Conclusion : **non intégrable tant qu'une licence explicite et la provenance des données/poids ne sont pas établies**. Ne pas cloner, installer, entraîner ou redistribuer comme composant BAYE à ce stade.
+
+### 3. prithivMLmods/Watermark-Detection-SigLIP2 — rejeté pour la localisation
 - Fiche : https://huggingface.co/prithivMLmods/Watermark-Detection-SigLIP2
 - La fiche annonce Apache-2.0 pour le modèle et une classification binaire image entière (watermark / no watermark), sans masque ni boîte de localisation.
-- La fiche annonce precision 0,9622 et recall 0,9048 pour la classe watermark, mais ce sont des résultats rapportés par l'auteur, pas une validation indépendante BAYE.
-- Le jeu de données référencé qwertyforce/scenery_watermarks est sous CC-BY-NC-4.0. Cette restriction non commerciale empêche de retenir ce modèle pour la trajectoire commerciale de BAYE sans clarification/licence distincte.
-- Conclusion : **non retenu**. Une classification image entière ne peut pas fournir directement le masque de pixels nécessaire au nettoyage.
+- La fiche annonce des métriques de classification rapportées par l'auteur, mais ce ne sont pas une validation indépendante BAYE.
+- Le jeu de données référencé qwertyforce/scenery_watermarks est identifié comme source d'entraînement ; la compatibilité de licence de toute la chaîne de données et des poids doit être établie avant usage commercial.
+- Conclusion : **non retenu pour la localisation**. Une classification image entière ne peut pas fournir directement le masque de pixels nécessaire au nettoyage.
 
-### 3. neptun-org/wam-onnx — rejeté pour le cas d'usage visible
+### 4. neptun-org/wam-onnx — rejeté pour le cas d'usage visible
 - Fiche : https://huggingface.co/neptun-org/wam-onnx
 - La fiche annonce MIT et un détecteur ONNX de filigranes invisibles dérivé du checkpoint MIT de Watermark Anything.
-- Le détecteur est destiné à détecter les filigranes encodés par cette famille de méthodes ; ce n'est pas un détecteur général de textes/logos visibles incrustés dans une vidéo.
-- Le poids du détecteur annoncé est d'environ 374 Mo.
+- Le détecteur vise les filigranes encodés par cette famille de méthodes ; ce n'est pas un détecteur général de textes/logos visibles incrustés dans une vidéo.
 - Conclusion : **non retenu pour le nettoyage de filigranes visibles**. Licence favorable, mais tâche fonctionnelle différente.
 
-### 4. corzent/yolo11x_watermark_detection — rejeté
+### 5. corzent/yolo11x_watermark_detection — rejeté
 - Fiche : https://huggingface.co/corzent/yolo11x_watermark_detection
-- Le dépôt affiche MIT et rapporte des métriques de détection, mais sa propre fiche précise : « research and educational purposes only » et interdit l'usage pour retirer des filigranes de contenus protégés par droit d'auteur.
-- Le checkpoint de base indiqué est fancyfeast/joycaption-watermark-detection ; la licence et la provenance complète de ce checkpoint et des données d'entraînement ne sont pas établies ici.
+- Le dépôt affiche MIT et rapporte des métriques de détection, mais sa propre fiche précise « research and educational purposes only » et interdit l'usage pour retirer des filigranes de contenus protégés par droit d'auteur.
+- Le checkpoint de base et la provenance complète des données d'entraînement ne sont pas établis ici.
 - Conclusion : **non retenu** pour BAYE.
 
 ## Règles de sélection
@@ -45,6 +53,9 @@ Un candidat futur devra satisfaire simultanément :
 4. Exécution locale gratuite démontrée sur le matériel cible, avec mémoire, stockage et temps mesurés.
 5. Tests vidéo temporels et validation indépendante avant d'autoriser la reconstruction/export.
 6. Échec fermé : aucune suppression automatique si la confiance ou la provenance ne satisfont pas les seuils BAYE.
+
+## Prochaine étape
+Ne pas intégrer ni télécharger les modèles listés. Chercher un modèle de segmentation dont les poids, le code, les données d'entraînement et les dépendances ont des droits explicites, ou construire un détecteur BAYE entraîné sur un corpus synthétique créé à partir d'images que BAYE a le droit d'utiliser. Toute génération de données doit utiliser des images sources libres ou autorisées, et des filigranes artificiels contrôlés. La qualité devra être mesurée sur un jeu de test distinct et jamais réutilisé pour l'entraînement.
 
 ## Statut
 **Détecteur sémantique : non sélectionné, non intégré, non testé.**

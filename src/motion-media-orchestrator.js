@@ -63,8 +63,6 @@ export async function inspectMotionMediaFile(filePath, options = {}) {
     metadata = await (options.probeImpl ?? probeMotionMediaFile)(filePath, {
       ...options.probeOptions,
       maximumInputBytes: settings.maximumInputBytes,
-      width: metadata.width,
-      height: metadata.height,
     });
   } catch (error) {
     return blocked('metadata', safeMessage(error), format);
@@ -75,6 +73,8 @@ export async function inspectMotionMediaFile(filePath, options = {}) {
     decode = await (options.decodeImpl ?? verifyMotionMediaDecode)(filePath, {
       ...options.decodeOptions,
       maximumInputBytes: settings.maximumInputBytes,
+      width: metadata.width,
+      height: metadata.height,
     });
   } catch (error) {
     return blocked('decode', safeMessage(error), format, metadata);

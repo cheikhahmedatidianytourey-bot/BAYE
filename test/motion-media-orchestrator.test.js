@@ -34,7 +34,7 @@ test('enchaîne format, métadonnées et décodage dans cet ordre', async () => 
   const result = await inspectMotionMediaFile('/tmp/clip.mp4', {
     openImpl: openImpl(),
     probeImpl: async () => { order.push('probe'); return metadata; },
-    decodeImpl: async () => { order.push('decode'); return decoded; },
+    decodeImpl: async (_path, options) => { order.push('decode'); assert.equal(options.width, metadata.width); assert.equal(options.height, metadata.height); return decoded; },
   });
   assert.deepEqual(order, ['probe', 'decode']);
   assert.equal(result.status, 'media_preflight_succeeded');

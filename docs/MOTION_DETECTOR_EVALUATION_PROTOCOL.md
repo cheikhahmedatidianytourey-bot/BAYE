@@ -201,3 +201,30 @@ Le rapport fournit :
 **Limites :** l'évaluateur ne lit pas encore directement les PNG du corpus, n'exécute aucun détecteur, ne produit aucun masque de prédiction et n'évalue ni la reconstruction, ni la qualité visuelle, ni l'audio, ni l'export. Il évalue seulement les tableaux de masques fournis. Les métriques calculées sur le corpus synthétique ne constituent pas une validation réelle du détecteur. Les intervalles pixel ne doivent pas être interprétés comme des intervalles indépendants au niveau clip.
 
 Statut de cette implémentation : **code ajouté ; exécution CI et tests à confirmer**. Aucun modèle n'est approuvé et le nettoyage automatique reste bloqué.
+
+## 11. Adaptateur du corpus PNG vers l'évaluateur
+
+Le script `scripts/motion-png-dataset-adapter.js` lit les masques PNG RGBA opaques noir/blanc du corpus et les fichiers de prédiction fournis séparément. Il vérifie la signature PNG, les CRC des chunks, l'ordre IHDR/IDAT/IEND, les dimensions, le format RGBA 8 bits non entrelacé, les filtres PNG pris en charge, l'opacité et les valeurs binaires. Les fichiers trop volumineux, incomplets, corrompus ou de dimensions incompatibles sont rejetés.
+
+Commande :
+
+```bash
+npm run motion:sequences -- ./artifacts/motion-sequences 25 8
+npm run motion:evaluate-png -- ./artifacts/motion-sequences ./artifacts/motion-predictions test ./artifacts/motion-test-report.json
+```
+
+Les prédictions doivent exister sous la même arborescence de partition et de séquence, avec le nom `frame-NNN.prediction.png`, par exemple :
+
+```text
+motion-predictions/
+  test/
+    sequence-00017/
+      frame-000.prediction.png
+      frame-001.prediction.png
+```
+
+Chaque prédiction doit être un PNG RGBA 8 bits, opaque, dont chaque pixel est noir (0) ou blanc (255), avec exactement les dimensions du masque de référence. Le choix explicite de la partition (`train`, `validation` ou `test`) empêche de mélanger silencieusement les partitions ; la partition par défaut de la commande est `test`.
+
+**Échec fermé :** une prédiction manquante, un fichier PNG invalide, une métadonnée incohérente ou une différence de dimensions arrête l'évaluation. L'adaptateur ne crée jamais une prédiction de remplacement et n'assimile jamais automatiquement le masque de vérité terrain à une sortie de détecteur.
+
+**Limite actuelle :** aucun détecteur BAYE ne produit encore ces masques de prédiction. Cette étape connecte les artefacts PNG à l'évaluateur lorsque des prédictions indépendantes sont disponibles ; elle ne détecte aucun filigrane, ne nettoie aucune image et ne constitue pas une validation de détecteur. Les tests automatisés utilisent de petites fixtures synthétiques et ne prouvent pas la performance sur vidéo réelle ni sur Samsung.

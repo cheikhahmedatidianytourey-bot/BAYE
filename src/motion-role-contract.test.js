@@ -15,6 +15,9 @@ function completeEvidence() {
     newOutputRequired: true,
     detection: {
       status: 'validated',
+      detectorSource: 'semantic_detector',
+      modelId: 'test-semantic-detector-v1',
+      licenseApproved: true,
       semanticClassification: true,
       fullFrameCoverage: true,
       protectedElementsChecked: true,
@@ -65,6 +68,17 @@ test('blocks media without explicit authorization', () => {
   const evidence = completeEvidence();
   evidence.mediaAuthorization = false;
   assert.ok(evaluateMotionRoleReadiness(evidence).reasons.includes('media_authorization_not_confirmed'));
+});
+
+test('blocks missing semantic detector identity or explicit license approval', () => {
+  const evidence = completeEvidence();
+  evidence.detection.detectorSource = 'motion_heuristic';
+  evidence.detection.modelId = '';
+  evidence.detection.licenseApproved = false;
+  const reasons = evaluateMotionRoleReadiness(evidence).reasons;
+  assert.ok(reasons.includes('semantic_detector_provenance_missing'));
+  assert.ok(reasons.includes('semantic_detector_model_identity_missing'));
+  assert.ok(reasons.includes('semantic_detector_license_not_approved'));
 });
 
 test('blocks heuristic-only detection and mandatory manual review', () => {

@@ -160,3 +160,44 @@ Ne jamais publier les vidéos privées, les preuves d'autorisation, les secrets 
 - Nettoyage automatique et export vidéo : **bloqués** jusqu'à validation indépendante du détecteur, de la reconstruction, de l'audio et du fichier final.
 
 Cette note ne modifie pas le moteur d'exécution. Elle n'autorise ni téléchargement de modèle, ni dépense, ni appel fournisseur, ni fusion, ni déploiement Render.
+
+
+## 10. Évaluateur local de masques — première implémentation
+
+Les fichiers `scripts/motion-mask-evaluator.js` et `scripts/motion-mask-evaluator.test.js` fournissent une première implémentation locale, sans dépendance externe ni appel réseau.
+
+Commande :
+```bash
+npm run motion:evaluate -- ./artifacts/motion-evaluation-input.json ./artifacts/motion-evaluation-report.json
+```
+
+Le fichier d'entrée JSON doit contenir un tableau `frames`. Chaque entrée décrit une image annotée :
+```json
+{
+  "objectIouThreshold": 0.75,
+  "frames": [
+    {
+      "clipId": "clip-authorise-001",
+      "category": "fixed",
+      "width": 3,
+      "height": 2,
+      "truthMask": [0, 1, 1, 0, 0, 0],
+      "predictedMask": [0, 1, 0, 0, 1, 0],
+      "protectedMask": [1, 0, 0, 0, 0, 0]
+    }
+  ]
+}
+```
+
+Les masques sont des tableaux row-major de valeurs binaires `0`, `1` ou `255`, de longueur exactement égale à `width × height`. `truthMask` est l'annotation de référence ; `predictedMask` est la prédiction évaluée ; `protectedMask` est facultatif et marque les pixels légitimes à préserver. Les données d'entrée doivent être vérifiées et autorisées ; ne pas y inclure de vidéo privée ou de données personnelles.
+
+Le rapport fournit :
+- TP, FP, FN, TN, précision, rappel, IoU, Dice et taux de faux positifs pixel ;
+- intervalles de Wilson à 95 % pour précision et rappel pixel (sans prétendre corriger la dépendance entre pixels) ;
+- détection d'objets par composantes connexes 8-voisins et appariement IoU glouton ;
+- résultats par catégorie et par clip ;
+- images sans filigrane avec alarme, violations des masques de protection et détection des images positives par clip.
+
+**Limites :** l'évaluateur ne lit pas encore directement les PNG du corpus, n'exécute aucun détecteur, ne produit aucun masque de prédiction et n'évalue ni la reconstruction, ni la qualité visuelle, ni l'audio, ni l'export. Il évalue seulement les tableaux de masques fournis. Les métriques calculées sur le corpus synthétique ne constituent pas une validation réelle du détecteur. Les intervalles pixel ne doivent pas être interprétés comme des intervalles indépendants au niveau clip.
+
+Statut de cette implémentation : **code ajouté ; exécution CI et tests à confirmer**. Aucun modèle n'est approuvé et le nettoyage automatique reste bloqué.

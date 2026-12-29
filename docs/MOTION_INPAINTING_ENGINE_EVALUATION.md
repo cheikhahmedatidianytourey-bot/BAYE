@@ -24,6 +24,16 @@ Périmètre : recherche documentaire uniquement. Aucun modèle téléchargé, au
 - Le README annonce environ 12 Go de VRAM pour 640×360, 20 Go pour 960×540 et 33 Go pour 1280×720, pour une séquence de référence de 250 images. Il nécessite aussi plusieurs poids pré-entraînés ; le dossier Stable Diffusion complet dépasse 30 Go, avec un sous-ensemble minimal annoncé autour de 4 Go.
 - Conclusion : intéressant techniquement, mais non compatible avec l'environnement CPU-only déjà observé pour l'essai BAYE MOTION et non intégrable en l'état sans traiter la dépendance ProPainter, vérifier toutes les licences des poids et disposer d'un GPU suffisant. Aucun téléchargement ni lancement n'a été effectué.
 
+
+### VOID (Netflix) — rejeté pour BAYE en l'état
+
+- Projet : https://github.com/netflix/void-model
+- Le dépôt propose un inpainting vidéo temporel en deux passes, avec un modèle CogVideoX-Fun-V1.5-5b-InP et deux checkpoints VOID. La documentation indique un besoin d'au moins 40 Go de VRAM pour le notebook de démarrage.
+- La chaîne de génération des masques mentionne un appel à l'API Gemini et demande une clé API ; son étape initiale de sélection de points est manuelle. Cela ne satisfait ni le fonctionnement sans fournisseur externe ni le parcours automatique demandé.
+- Le modèle de base CogVideoX-Fun-V1.5-5b-InP fait environ 21,1 Go et sa licence CogVideoX indique que l'usage commercial nécessite une inscription et une licence commerciale de base. Le badge Apache-2.0 affiché pour le dépôt VOID ne remplace donc pas la vérification de la licence du modèle de base et des autres composants.
+- SAM2 est annoncé sous Apache-2.0 ; SAM3 possède une licence distincte qui doit être examinée séparément avant toute intégration.
+- Conclusion : candidat de recherche intéressant, mais rejeté pour l'intégration immédiate dans BAYE : matériel inaccessible/ non prouvé gratuitement, dépendance API Gemini dans le pipeline de masque, intervention manuelle initiale et contrainte de licence du modèle de base. Aucun téléchargement, appel Gemini, installation ou test d'inférence n'a été effectué.
+
 ## Contraintes d'environnement BAYE
 
 - Le test d'environnement antérieur a signalé PyTorch CPU et CUDA indisponible.
@@ -51,3 +61,12 @@ Ne pas installer ProPainter ou DiffuEraser dans BAYE à ce stade. Chercher d'abo
 - Modèle DiffuEraser : https://huggingface.co/lixiaowen/diffuEraser
 
 Aucun fournisseur externe n'a été appelé pour traiter des médias. Aucune vidéo utilisateur n'a été envoyée.
+
+
+## Sources supplémentaires — VOID et composants
+
+- VOID (dépôt officiel, pipeline, GPU, sélection de points et clé Gemini) : https://github.com/netflix/void-model
+- VOID model card : https://huggingface.co/netflix/void-model
+- Licence du modèle CogVideoX-Fun-V1.5-5b-InP : https://huggingface.co/alibaba-pai/CogVideoX-Fun-V1.5-5b-InP/blob/main/LICENSE
+- Dépôt SAM2 et licence : https://github.com/facebookresearch/sam2
+- Licence SAM3 : https://github.com/facebookresearch/sam3/blob/main/LICENSE

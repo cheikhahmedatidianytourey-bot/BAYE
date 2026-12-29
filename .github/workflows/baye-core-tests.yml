@@ -59,3 +59,5 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/032_account_conversations.test.sql
       - name: Run tests
         run: node --test
+      - name: Benchmark bounded Motion CPU prototypes
+        run: npm run benchmark:motion-cpu

@@ -97,3 +97,15 @@ test('Academy instructions explicitly qualify uncertain Wolof forms', () => {
   assert.match(instruction, /WOLOF : ne présente pas une traduction/i);
   assert.match(instruction, /validation par un locuteur compétent/i);
 });
+
+test('Academy inherits BAYE shared conversation style and evidence contract', () => {
+  const input = validateAcademyRequest({
+    subject: 'mathematics', level: 'secondary', program: 'senegal',
+    mode: 'solve', language: 'fr', prompt: 'Résoudre x² - 5x + 6 = 0'
+  });
+  const instruction = buildAcademyInstruction(input.value);
+  assert.match(instruction, /capable contemporary assistant in a real conversation/i);
+  assert.match(instruction, /Truth before fluency/i);
+  assert.match(instruction, /BAYE Academy \/ solve/);
+  assert.match(instruction, /Matière : Mathématiques/);
+});

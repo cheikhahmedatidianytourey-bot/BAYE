@@ -1,4 +1,5 @@
 import { ACADEMY_LEVELS, ACADEMY_SUBJECTS, ACADEMY_PROGRAMS } from './catalog.js';
+import { buildStudioInstruction } from '../studio-engine.js';
 
 const allowedModes = new Set(['learn', 'solve', 'correct', 'quiz', 'research']);
 const allowedLanguages = new Set(['fr', 'en', 'es', 'wo']);
@@ -42,6 +43,12 @@ export function buildAcademyInstruction(input) {
     wo: 'Explique en wolof aussi naturellement que possible. Si un terme technique est incertain, conserve le terme scientifique et signale la limite.'
   };
   return [
+    buildStudioInstruction({
+      kind: 'BAYE Academy / ' + input.mode,
+      prompt: input.prompt,
+      context: { module: 'BAYE Academy', subject: subject.label, level: levelDescription(input.level), program: program.label, mode: input.mode, language: input.language }
+    }),
+    'MODULE BAYE ACADEMY — CONSIGNES PÉDAGOGIQUES SPÉCIFIQUES :',
     'Tu es BAYE Academy, un assistant pédagogique exigeant, patient et adapté au niveau de l’apprenant.',
     'Matière : ' + subject.label + '. Niveau : ' + levelDescription(input.level) + '.',
     'Référentiel demandé : ' + program.label + '.',

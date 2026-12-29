@@ -59,6 +59,20 @@ test('rejects ambiguous static frames instead of guessing camera motion', () => 
   assert.ok(result.rejectedAlignments > 0);
 });
 
+test('does not claim reconstruction when global motion exceeds the configured search bound', () => {
+  const target = translatedFrame(48, 40);
+  const shiftedSource = translatedFrame(48, 40, 6, 0);
+  const result = reconstructWithGlobalTranslationPrototype(
+    [target, shiftedSource],
+    [targetMask, []],
+    { maximumShift: 4 },
+  );
+
+  assert.equal(result.complete, false);
+  assert.equal(result.unresolvedPixels, 1);
+  assert.equal(result.reconstructedPixels, 0);
+});
+
 test('rejects malformed dimensions and masks', () => {
   const first = translatedFrame(48, 40);
   assert.throws(

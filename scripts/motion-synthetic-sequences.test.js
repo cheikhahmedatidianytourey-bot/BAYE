@@ -3,12 +3,45 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import {
   generateSyntheticWatermarkSequence,
   generateSyntheticWatermarkSequences,
   rasterizeSyntheticWatermarkSequence,
   writeSyntheticWatermarkSequences,
 } from './motion-synthetic-sequences.js';
+
+function decodeRgbaPng(png) {
+  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  let offset = 8;
+  let width;
+  let height;
+  const idat = [];
+  while (offset < png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.toString('ascii', offset + 4, offset + 8);
+    const data = png.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      assert.equal(data[8], 8);
+      assert.equal(data[9], 6);
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    }
+    offset += 12 + length;
+    if (type === 'IEND') break;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * 4;
+  const pixels = Buffer.alloc(height * stride);
+  for (let y = 0; y < height; y += 1) {
+    const source = y * (stride + 1);
+    assert.equal(raw[source], 0, 'PNG doit utiliser le filtre sans transformation attendu');
+    raw.copy(pixels, y * stride, source + 1, source + 1 + stride);
+  }
+  return { width, height, pixels };
+}
 
 test('generates deterministic paired temporal frames and masks', () => {
   const first = generateSyntheticWatermarkSequence({ index: 1, seed: 77, frameCount: 8, pattern: 'moving' });
@@ -111,4 +144,30 @@ test('writes PNG pairs alongside SVG source frames', async () => {
   } finally {
     await rm(outputDir, { recursive: true, force: true });
   }
+});
+
+test('validates decoded PNG pixels, opaque negative masks and positive mask geometry', () => {
+  const negative = generateSyntheticWatermarkSequence({ index: 0, seed: 44, frameCount: 4, pattern: 'negative' });
+  const negativeRaster = rasterizeSyntheticWatermarkSequence(negative)[0];
+  const negativeMask = decodeRgbaPng(negativeRaster.maskPng);
+  assert.equal(negativeMask.width, 320);
+  assert.equal(negativeMask.height, 180);
+  for (let offset = 0; offset < negativeMask.pixels.length; offset += 4) {
+    assert.equal(negativeMask.pixels[offset], 0);
+    assert.equal(negativeMask.pixels[offset + 1], 0);
+    assert.equal(negativeMask.pixels[offset + 2], 0);
+    assert.equal(negativeMask.pixels[offset + 3], 255);
+  }
+
+  const positive = generateSyntheticWatermarkSequence({ index: 0, seed: 44, frameCount: 4, pattern: 'fixed' });
+  const positiveRaster = rasterizeSyntheticWatermarkSequence(positive)[0];
+  const decodedMask = decodeRgbaPng(positiveRaster.maskPng);
+  const decodedImage = decodeRgbaPng(positiveRaster.imagePng);
+  const pixel = (decoded, x, y) => [...decoded.pixels.subarray((y * decoded.width + x) * 4, (y * decoded.width + x) * 4 + 4)];
+  assert.deepEqual(pixel(decodedMask, 218, 132), [255, 255, 255, 255], 'centre du filigrane doit être marqué');
+  assert.deepEqual(pixel(decodedMask, 0, 0), [0, 0, 0, 255], 'fond hors filigrane doit rester noir et opaque');
+  assert.ok(decodedMask.pixels.some((value, index) => index % 4 === 0 && value === 255));
+  assert.ok(decodedMask.pixels.some((value, index) => index % 4 === 0 && value === 0));
+  assert.equal(pixel(decodedImage, 0, 0)[3], 255, 'image synthétique doit être opaque');
+  assert.notDeepEqual(pixel(decodedImage, 218, 132), pixel(decodedImage, 0, 0), 'zone du motif doit modifier les pixels image');
 });

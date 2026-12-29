@@ -97,3 +97,18 @@ L'interface ne téléverse pas la vidéo, ne propose pas de bouton de suppressio
 - Aucun média n'est modifié, aucun fichier de sortie n'est créé et `cleanupReady` reste toujours `false`.
 
 Les tests de l'orchestrateur utilisent des fichiers et processus simulés. Ils valident l'ordre des étapes, les arrêts en cas d'échec, les pistes alternatives et les limites ; ils ne constituent pas encore un essai FFmpeg/FFprobe réel sur les vidéos de référence.
+
+
+## Corpus synthétique BAYE — première brique de données contrôlées
+
+Le script `scripts/motion-synthetic-dataset.js` génère localement des paires SVG image/masque et des métadonnées, sans téléchargement, modèle tiers, dépendance ajoutée ni appel réseau. Les motifs sont géométriques et générés par BAYE ; les exemples négatifs ont un masque entièrement noir. Les échantillons sont répartis de façon déterministe en entraînement, validation et test, avec une graine reproductible.
+
+Commande depuis la racine du dépôt :
+
+```bash
+npm run motion:dataset -- ./artifacts/motion-synthetic-v1 100
+```
+
+Le manifeste indique le nombre d'échantillons, les répartitions et les limites. Les SVG peuvent être rasterisés par un futur pipeline d'entraînement contrôlé. Les données sont synthétiques et ne contiennent ni vidéos réelles ni ressources externes.
+
+**Portée exacte :** cette brique crée des données et des masques de vérité terrain pour la géométrie qu'elle génère. Elle n'entraîne aucun réseau, ne fournit aucun détecteur sémantique, ne mesure aucune précision sur le monde réel et n'autorise aucune suppression automatique. Un modèle devra être entraîné séparément, évalué sur un jeu de test distinct et confronté à des médias autorisés variés avant de pouvoir satisfaire le contrat de rôle BAYE MOTION.

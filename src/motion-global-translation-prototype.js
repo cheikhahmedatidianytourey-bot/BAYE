@@ -3,7 +3,7 @@ const DEFAULTS = Object.freeze({
   maximumWidth: 640,
   maximumHeight: 360,
   maximumPixels: 230400,
-  maximumShift: 8,
+  maximumShift: 4,
   minimumSamples: 64,
   minimumTextureRange: 8,
   maximumMeanAbsoluteDifference: 18,
@@ -59,7 +59,7 @@ function luminance(data, pixel) {
 
 function estimateTranslation(target, source, targetMask, sourceMask, width, height, options) {
   const candidates = [];
-  const stride = Math.max(1, Math.floor(Math.sqrt((width * height) / 5000)));
+  const stride = Math.max(1, Math.ceil(Math.sqrt((width * height) / 1200)));
   for (let dy = -options.maximumShift; dy <= options.maximumShift; dy += 1) {
     for (let dx = -options.maximumShift; dx <= options.maximumShift; dx += 1) {
       let error = 0;

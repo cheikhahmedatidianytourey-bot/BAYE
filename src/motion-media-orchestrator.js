@@ -3,6 +3,7 @@ import path from 'node:path';
 import { inspectMotionMediaFormat } from './motion-media-format.js';
 import { probeMotionMediaFile } from './motion-media-probe.js';
 import { verifyMotionMediaDecode } from './motion-media-decode.js';
+import { evaluateMotionRoleReadiness } from './motion-role-contract.js';
 
 const DEFAULTS = Object.freeze({
   maximumInputBytes: 2 * 1024 * 1024 * 1024,
@@ -52,9 +53,10 @@ export async function inspectMotionMediaFile(filePath, options = {}) {
       decode: null,
       audioStatus: 'not_checked',
       unverifiedVideoStreams: null,
+      roleReadiness: evaluateMotionRoleReadiness(null),
       cleanupReady: false,
       outputCreated: false,
-      reasons: format.reasons,
+      reasons: Object.freeze([...format.reasons, 'motion_role_gate_blocked']),
     });
   }
 
@@ -101,9 +103,10 @@ export async function inspectMotionMediaFile(filePath, options = {}) {
     decode,
     audioStatus,
     unverifiedVideoStreams,
+    roleReadiness: evaluateMotionRoleReadiness(null),
     cleanupReady: false,
     outputCreated: false,
-    reasons: Object.freeze(reasons),
+    reasons: Object.freeze([...reasons, 'motion_role_gate_blocked']),
     note: 'Le conteneur, les métadonnées et le décodage des pistes prises en charge ont été contrôlés. Cela ne prouve ni la détection, ni la reconstruction, ni la qualité du nettoyage vidéo.',
   });
 }
@@ -121,9 +124,10 @@ function blocked(stage, reason, format = null, metadata = null) {
     decode: null,
     audioStatus: 'not_verified',
     unverifiedVideoStreams: null,
+    roleReadiness: evaluateMotionRoleReadiness(null),
     cleanupReady: false,
     outputCreated: false,
-    reasons: Object.freeze([reason]),
+    reasons: Object.freeze([reason, 'motion_role_gate_blocked']),
   });
 }
 

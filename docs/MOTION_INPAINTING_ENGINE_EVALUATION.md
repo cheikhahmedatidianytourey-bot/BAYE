@@ -125,3 +125,15 @@ Bornes du prototype : 2 à 24 images, maximum 640 × 360, maximum 230 400 pixels
 **Limites strictes :** prototype synthétique uniquement ; masque fourni explicitement ; caméra supposée fixe ; pas de flux optique, pas de suivi de mouvement, pas de détection automatique, pas de LaMa, pas d'encodage vidéo, pas de préservation audio. Les cinq tests ne constituent pas une validation vidéo réelle ni une preuve de performance sur Android.
 
 **Statut : prototype CPU isolé intégré à la branche, tests unitaires ciblés réussis ; moteur de nettoyage vidéo toujours non opérationnel.** Ne pas relier ce module à l'interface ou à l'export tant que le suivi de mouvement, la détection fiable et les preuves de qualité vidéo ne sont pas disponibles.
+
+
+## Mesures du benchmark CPU synthétique — commit 3967cd2
+
+Exécution GitHub Actions du 29 décembre 2026, sur le runner CI, avec les paramètres par défaut : images RGBA synthétiques de 320 × 180 ; 6 images pour le prototype temporel. Les deux prototypes ont terminé avec `complete: true`, 858 pixels masqués reconstruits et 0 pixel non résolu.
+
+| Prototype | Temps mesuré | Entrée / sortie | Variation heap | Variation RSS |
+|---|---:|---:|---:|---:|
+| Déplacement global | 28,31 ms | 460 800 / 460 800 octets | +317 368 octets | +3 571 712 octets |
+| Médiane temporelle, caméra fixe | 11,02 ms | 1 382 400 / 1 382 400 octets | −89 760 octets | +3 670 016 octets |
+
+Ces valeurs sont une mesure ponctuelle propre au runner GitHub et aux données synthétiques. La variation négative du heap reflète la mesure mémoire instantanée et ne signifie pas une économie mémoire garantie. Ces résultats ne démontrent ni la qualité sur une vraie vidéo, ni la vitesse, ni la consommation mémoire sur Android/Samsung. Ils ne valident pas la détection automatique, le flux optique dense, l'inpainting vidéo, l'encodage ou la préservation audio.

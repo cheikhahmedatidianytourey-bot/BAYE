@@ -129,3 +129,10 @@ npm run motion:sequences -- ./artifacts/motion-sequences-v1 25 8
 Les paramètres sont le dossier de sortie, le nombre de séquences et le nombre d'images par séquence (4 à 48). Le manifeste indique le total d'images, les partitions et les types de séquences.
 
 **Limites :** ces séquences restent des SVG synthétiques, pas des vidéos réelles ni un corpus représentatif. Elles testent la cohérence des masques et des trajectoires générées, mais ne prouvent ni la capacité d'un détecteur, ni sa précision, ni la qualité de reconstruction. Aucun réseau n'est entraîné et aucune suppression automatique n'est autorisée par cette étape.
+
+
+### Rasterisation locale PNG
+
+Le générateur de séquences produit désormais, pour chaque image SVG, une paire PNG RGBA 320×180 : `frame-NNN.image.png` et `frame-NNN.mask.png`. L'encodage PNG utilise uniquement les modules intégrés à Node.js ; aucune dépendance ni ressource réseau n'est ajoutée. Les SVG restent conservés comme sources inspectables. Les masques PNG sont opaques, noirs hors de la zone synthétique et blancs dans la région géométrique annotée.
+
+Cette rasterisation est déterministe et adaptée à la préparation de petits jeux de données expérimentaux. Elle n'est pas un rasteriseur SVG généraliste et ne prétend pas reproduire un rendu navigateur. La génération actuelle utilise des formes géométriques contrôlées. Les données PNG ne prouvent toujours aucune performance sur des vidéos réelles et ne constituent pas un modèle entraîné.

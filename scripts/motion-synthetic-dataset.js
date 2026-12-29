@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const WIDTH = 320;
 const HEIGHT = 180;
@@ -171,4 +172,18 @@ export async function writeSyntheticWatermarkDataset({ outputDir, count = 100, s
   };
   await writeFile(join(outputDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   return Object.freeze(manifest);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const outputDir = process.argv[2];
+  const count = process.argv[3] === undefined ? 100 : Number(process.argv[3]);
+  try {
+    const manifest = await writeSyntheticWatermarkDataset({ outputDir, count });
+    process.stdout.write(`Dataset BAYE généré : ${manifest.count} échantillons.\n`);
+    process.stdout.write(`Répartition : train=${manifest.splits.train}, validation=${manifest.splits.validation}, test=${manifest.splits.test}.\n`);
+    process.stdout.write(`Manifeste : ${join(outputDir, 'manifest.json')}\n`);
+  } catch (error) {
+    process.stderr.write(`Échec de génération du dataset : ${error.message}\n`);
+    process.exitCode = 1;
+  }
 }

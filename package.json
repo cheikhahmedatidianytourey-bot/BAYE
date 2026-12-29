@@ -10,7 +10,8 @@
     "start": "node server/index.js",
     "test": "node --test",
     "benchmark:motion-cpu": "node scripts/benchmark-motion-cpu-prototypes.js",
-    "motion:dataset": "node scripts/motion-synthetic-dataset.js"
+    "motion:dataset": "node scripts/motion-synthetic-dataset.js",
+    "motion:sequences": "node scripts/motion-synthetic-sequences.js"
   },
   "dependencies": {
     "@renderinc/sdk": "1.5.0",

@@ -60,3 +60,14 @@ Ne pas intégrer ni télécharger les modèles listés. Chercher un modèle de s
 ## Statut
 **Détecteur sémantique : non sélectionné, non intégré, non testé.**
 Cette note ne modifie pas le code d'exécution et ne rend pas le moteur opérationnel. Aucun changement n'est apporté à main, aucune fusion ni aucun déploiement Render.
+
+
+### 6. Diffusion-Dynamics/watermark-segmentation — piste de construction contrôlée, non approuvée
+- Dépôt : https://github.com/Diffusion-Dynamics/watermark-segmentation
+- Le dépôt contient un fichier LICENSE MIT pour le code du dépôt. Cela ne démontre pas que les poids pré-entraînés, les données d'arrière-plan, les logos d'exemple, les poids du backbone ou toutes les dépendances sont couverts par cette même licence.
+- Le README décrit un pipeline de segmentation d'images de logos, un générateur synthétique qui superpose des logos avec des variations d'échelle, rotation, opacité, position et mélange, et un entraînement PyTorch/segmentation_models.pytorch.
+- Le README propose un checkpoint pré-entraîné hébergé séparément et cite Flickr8k comme corpus d'arrière-plans de l'installation d'origine. La provenance/licence exacte du checkpoint externe, des poids de backbone, des images d'arrière-plan et des logos doit être vérifiée séparément. Aucun de ces fichiers n'a été téléchargé ni exécuté pour cette revue.
+- Le fichier requirements.txt épingle une pile Python/PyTorch étendue, y compris un dépôt Git en dépendance ; aucune preuve d'export ONNX, d'exécution Android/WASM, de latence CPU mobile ou de suivi vidéo temporel n'est fournie dans les fichiers examinés.
+- Le dépôt se présente comme un exemple minimal de segmentation et non comme un système vidéo prêt pour production. La segmentation image ne prouve ni la reconstruction des pixels ni la cohérence temporelle.
+- Conclusion : **piste de recherche pour concevoir un entraînement BAYE contrôlé, pas un modèle approuvé ni intégrable en l'état**. Une voie plus sûre serait de réimplémenter ou d'adapter uniquement après revue de chaque dépendance, de créer les exemples synthétiques à partir d'images sources et de logos explicitement autorisés, d'entraîner sans checkpoint externe tant que sa provenance n'est pas établie, puis de mesurer sur un test réel autorisé et indépendant. Ne pas cloner, installer, télécharger le checkpoint, entraîner ou intégrer à ce stade.
+

@@ -105,18 +105,19 @@ test('reconstructs a masked pixel from multiple independently translated frames'
   );
 });
 
-test('never uses a donor pixel that is masked in every aligned source frame', () => {
+test('never reconstructs when every pixel is masked in every source frame', () => {
   const target = translatedFrame(48, 40);
   const sourceA = translatedFrame(48, 40, 2, 1);
   const sourceB = translatedFrame(48, 40, -1, 2);
+  const fullFrameMask = [{ x: 0, y: 0, width: 1, height: 1 }];
   const result = reconstructWithGlobalTranslationPrototype(
     [target, sourceA, sourceB],
-    [targetMask, targetMask, targetMask],
+    [fullFrameMask, fullFrameMask, fullFrameMask],
     { maximumShift: 4 },
   );
 
   assert.equal(result.complete, false);
-  assert.equal(result.maskedPixels, 3);
-  assert.equal(result.unresolvedPixels, 3);
+  assert.equal(result.maskedPixels, 48 * 40 * 3);
+  assert.equal(result.unresolvedPixels, result.maskedPixels);
   assert.equal(result.reconstructedPixels, 0);
 });

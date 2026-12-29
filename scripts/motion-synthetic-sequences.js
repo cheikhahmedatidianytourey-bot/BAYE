@@ -144,6 +144,7 @@ function renderRasterPair(sequence, frame) {
   const base = 72 + Math.floor(random() * 95);
   const accent = 35 + Math.floor(random() * 90);
   drawRect(image, 0, 0, WIDTH, HEIGHT, [base, base + 7, base + 14]);
+  drawRect(mask, 0, 0, WIDTH, HEIGHT, [0, 0, 0]);
   for (let i = 0; i < 10; i += 1) {
     const x = Math.floor(random() * WIDTH), y = Math.floor(random() * HEIGHT);
     const radius = 5 + Math.floor(random() * 30), opacity = 0.12 + random() * 0.35;

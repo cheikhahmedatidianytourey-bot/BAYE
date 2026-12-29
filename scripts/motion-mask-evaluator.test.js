@@ -71,7 +71,7 @@ test('rejects invalid dimensions, non-binary masks and empty datasets', () => {
   assert.throws(() => evaluateWatermarkMasks({ frames: [frame({ width: 0 })] }), /dimensions/);
   assert.throws(() => evaluateWatermarkMasks({ frames: [frame({ truthMask: [0, 2, 0, 0, 0, 0] })] }), /non binaire/);
   assert.throws(() => evaluateWatermarkMasks({ frames: [frame({ predictedMask: [0] })] }), /dimensions incompatibles/);
-  assert.throws(() => evaluateWatermarkMasks({ frames: [frame()] }, { objectIouThreshold: 0 }), /IoU/);
+  assert.throws(() => evaluateWatermarkMasks({ frames: [frame()] }, { objectIouThreshold: 0 }), /objectIouThreshold/);
 });
 
 test('handles undefined ratios explicitly rather than inventing zero or one', () => {

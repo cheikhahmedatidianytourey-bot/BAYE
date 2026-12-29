@@ -198,7 +198,7 @@ export function evaluateWatermarkMasks(dataset, { objectIouThreshold = DEFAULT_O
     clipTemporal.frames += 1;
     if (hasTruth) {
       clipTemporal.positiveReferenceFrames += 1;
-      if (hasPrediction) clipTemporal.detectedPositiveFrames += 1;
+      if (counts.tp > 0) clipTemporal.detectedPositiveFrames += 1;
     }
     if (!hasTruth && hasPrediction) clipTemporal.falseAlarmFrames += 1;
     temporal.set(frame.clipId, clipTemporal);

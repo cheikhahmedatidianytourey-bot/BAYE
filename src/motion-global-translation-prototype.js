@@ -127,22 +127,24 @@ export function reconstructWithGlobalTranslationPrototype(frames, masks, options
   let rejectedAlignments = 0;
 
   for (let targetIndex = 0; targetIndex < frames.length; targetIndex += 1) {
+    const alignments = [];
+    for (let sourceIndex = 0; sourceIndex < frames.length; sourceIndex += 1) {
+      if (sourceIndex === targetIndex) continue;
+      const alignment = estimateTranslation(
+        frames[targetIndex].data, frames[sourceIndex].data,
+        frameMasks[targetIndex], frameMasks[sourceIndex], width, height, settings,
+      );
+      if (!alignment) rejectedAlignments += 1;
+      alignments.push({ sourceIndex, alignment });
+    }
     for (let pixel = 0; pixel < width * height; pixel += 1) {
       if (!frameMasks[targetIndex][pixel]) continue;
       maskedPixels += 1;
       const x = pixel % width;
       const y = Math.floor(pixel / width);
       const observed = [[], [], []];
-      for (let sourceIndex = 0; sourceIndex < frames.length; sourceIndex += 1) {
-        if (sourceIndex === targetIndex) continue;
-        const alignment = estimateTranslation(
-          frames[targetIndex].data, frames[sourceIndex].data,
-          frameMasks[targetIndex], frameMasks[sourceIndex], width, height, settings,
-        );
-        if (!alignment) {
-          rejectedAlignments += 1;
-          continue;
-        }
+      for (const { sourceIndex, alignment } of alignments) {
+        if (!alignment) continue;
         const sx = x + alignment.dx;
         const sy = y + alignment.dy;
         if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;

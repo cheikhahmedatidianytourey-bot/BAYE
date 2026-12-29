@@ -36,7 +36,7 @@ function png(width, height, values, { alpha = 255 } = {}) {
   }
   return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
-async function fixture({ omitPrediction = false, prediction = [0, 255, 0, 0], predictionWidth = 2 } = {}) {
+async function fixture({ omitPrediction = false, prediction = [0, 255, 255, 0], predictionWidth = 2 } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'baye-motion-png-adapter-'));
   const corpus = join(root, 'corpus');
   const predictions = join(root, 'predictions');
@@ -68,7 +68,7 @@ test('decodes opaque binary RGBA PNG masks and preserves dimensions', () => {
 
 test('rejects corrupt CRC, truncated PNG, non-binary and transparent masks', () => {
   const corrupt = png(2, 2, [0, 255, 255, 0]);
-  corrupt[corrupt.length - 9] ^= 1;
+  corrupt[41] ^= 1; // First IDAT data byte; keep chunk length intact.
   assert.throws(() => decodeBinaryRgbaPng(corrupt), /CRC/);
   assert.throws(() => decodeBinaryRgbaPng(Buffer.from([1, 2, 3])), /taille PNG/);
   assert.throws(() => decodeBinaryRgbaPng(png(2, 2, [0, 128, 255, 0])), /niveaux binaires/);

@@ -84,3 +84,39 @@ test('rejects malformed dimensions and masks', () => {
     /boîte normalisée valide/,
   );
 });
+
+test('reconstructs a masked pixel from multiple independently translated frames', () => {
+  const target = translatedFrame(48, 40);
+  const sourceA = translatedFrame(48, 40, 2, 1);
+  const sourceB = translatedFrame(48, 40, -1, 2);
+  const result = reconstructWithGlobalTranslationPrototype(
+    [target, sourceA, sourceB],
+    [targetMask, [], []],
+    { maximumShift: 4 },
+  );
+
+  assert.equal(result.complete, true);
+  assert.equal(result.maskedPixels, 1);
+  assert.equal(result.reconstructedPixels, 1);
+  assert.equal(result.unresolvedPixels, 0);
+  assert.deepEqual(
+    [...result.frames[0].slice((12 * 48 + 16) * 4, (12 * 48 + 16) * 4 + 4)],
+    basePixel(16, 12),
+  );
+});
+
+test('never uses a donor pixel that is masked in every aligned source frame', () => {
+  const target = translatedFrame(48, 40);
+  const sourceA = translatedFrame(48, 40, 2, 1);
+  const sourceB = translatedFrame(48, 40, -1, 2);
+  const result = reconstructWithGlobalTranslationPrototype(
+    [target, sourceA, sourceB],
+    [targetMask, targetMask, targetMask],
+    { maximumShift: 4 },
+  );
+
+  assert.equal(result.complete, false);
+  assert.equal(result.maskedPixels, 3);
+  assert.equal(result.unresolvedPixels, 3);
+  assert.equal(result.reconstructedPixels, 0);
+});

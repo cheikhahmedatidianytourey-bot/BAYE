@@ -108,3 +108,20 @@ Aucun fournisseur externe n'a été appelé pour traiter des médias. Aucune vid
 - ONNX Runtime Web — compatibilité WASM CPU, dont Chrome Android : https://onnxruntime.ai/docs/get-started/with-javascript/web.html
 - ONNX Runtime Web — inférence locale navigateur et modes CPU/GPU : https://onnxruntime.ai/docs/tutorials/web/
 - Licence ONNX Runtime MIT : https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+
+
+### Prototype CPU isolé — médiane temporelle à caméra fixe
+
+Prototype ajouté le 29 décembre 2026 dans :
+- `src/motion-temporal-background-prototype.js`
+- `src/motion-temporal-background-prototype.test.js`
+
+Le module reçoit des images RGBA de mêmes dimensions et un masque explicite par image. Pour chaque pixel masqué, il calcule la médiane des observations du même pixel dans les autres images où ce pixel n'est pas masqué. Les pixels hors masque sont copiés sans modification ; les données sources ne sont pas mutées. Si le fond n'est jamais observé à un pixel masqué, le pixel reste inchangé et le résultat est déclaré incomplet.
+
+Bornes du prototype : 2 à 24 images, maximum 640 × 360, maximum 230 400 pixels par image. Aucune dépendance externe, aucun poids de modèle, aucune requête réseau.
+
+**Validation locale ciblée : 5 tests réussis, 0 échec** avec Node.js v22.16.0 sur le module isolé. Les tests couvrent reconstruction depuis une observation propre, préservation hors masque et des entrées, refus lorsque le fond n'est jamais visible, médiane temporelle, dimensions/masques invalides et limite de nombre d'images.
+
+**Limites strictes :** prototype synthétique uniquement ; masque fourni explicitement ; caméra supposée fixe ; pas de flux optique, pas de suivi de mouvement, pas de détection automatique, pas de LaMa, pas d'encodage vidéo, pas de préservation audio. Les cinq tests ne constituent pas une validation vidéo réelle ni une preuve de performance sur Android.
+
+**Statut : prototype CPU isolé intégré à la branche, tests unitaires ciblés réussis ; moteur de nettoyage vidéo toujours non opérationnel.** Ne pas relier ce module à l'interface ou à l'export tant que le suivi de mouvement, la détection fiable et les preuves de qualité vidéo ne sont pas disponibles.

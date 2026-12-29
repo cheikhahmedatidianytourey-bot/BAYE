@@ -63,6 +63,8 @@ export async function inspectMotionMediaFile(filePath, options = {}) {
     metadata = await (options.probeImpl ?? probeMotionMediaFile)(filePath, {
       ...options.probeOptions,
       maximumInputBytes: settings.maximumInputBytes,
+      width: metadata.width,
+      height: metadata.height,
     });
   } catch (error) {
     return blocked('metadata', safeMessage(error), format);

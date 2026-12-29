@@ -166,6 +166,13 @@ test('validates decoded PNG pixels, opaque negative masks and positive mask geom
   const pixel = (decoded, x, y) => [...decoded.pixels.subarray((y * decoded.width + x) * 4, (y * decoded.width + x) * 4 + 4)];
   assert.deepEqual(pixel(decodedMask, 218, 132), [255, 255, 255, 255], 'centre du filigrane doit être marqué');
   assert.deepEqual(pixel(decodedMask, 0, 0), [0, 0, 0, 255], 'fond hors filigrane doit rester noir et opaque');
+  for (let offset = 0; offset < decodedMask.pixels.length; offset += 4) {
+    assert.ok(decodedMask.pixels[offset] === 0 || decodedMask.pixels[offset] === 255, 'masque doit être binaire');
+    assert.equal(decodedMask.pixels[offset + 1], decodedMask.pixels[offset]);
+    assert.equal(decodedMask.pixels[offset + 2], decodedMask.pixels[offset]);
+    assert.equal(decodedMask.pixels[offset + 3], 255, 'tous les pixels du masque doivent être opaques');
+    assert.equal(decodedImage.pixels[offset + 3], 255, 'tous les pixels image doivent être opaques');
+  }
   assert.ok(decodedMask.pixels.some((value, index) => index % 4 === 0 && value === 255));
   assert.ok(decodedMask.pixels.some((value, index) => index % 4 === 0 && value === 0));
   assert.equal(pixel(decodedImage, 0, 0)[3], 255, 'image synthétique doit être opaque');

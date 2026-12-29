@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   generateSyntheticWatermarkSequence,
   generateSyntheticWatermarkSequences,
+  rasterizeSyntheticWatermarkSequence,
   writeSyntheticWatermarkSequences,
 } from './motion-synthetic-sequences.js';
 
@@ -74,6 +75,39 @@ test('writes all frame pairs, sequence metadata and manifest', async () => {
     assert.equal(mask, sequence.frames[0].maskSvg);
     assert.equal(metadata.split, sequence.split);
     assert.equal(JSON.parse(await readFile(join(outputDir, 'manifest.json'), 'utf8')).totalFrames, 20);
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
+test('rasterizes deterministic RGBA PNG image and opaque mask without dependencies', async () => {
+  const sequence = generateSyntheticWatermarkSequence({ index: 0, seed: 44, frameCount: 4, pattern: 'negative' });
+  const first = rasterizeSyntheticWatermarkSequence(sequence);
+  const second = rasterizeSyntheticWatermarkSequence(sequence);
+  assert.equal(first.length, 4);
+  assert.deepEqual(first[0].imagePng, second[0].imagePng);
+  assert.deepEqual(first[0].maskPng, second[0].maskPng);
+  assert.deepEqual([...first[0].imagePng.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.deepEqual([...first[0].maskPng.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(first[0].imagePng.readUInt32BE(16), 320);
+  assert.equal(first[0].imagePng.readUInt32BE(20), 180);
+  assert.equal(first[0].imagePng.readUInt32BE(24), 8);
+  assert.equal(first[0].imagePng.readUInt32BE(25), 6);
+});
+
+test('writes PNG pairs alongside SVG source frames', async () => {
+  const outputDir = await mkdtemp(join(tmpdir(), 'baye-motion-png-'));
+  try {
+    await writeSyntheticWatermarkSequences({ outputDir, count: 5, frameCount: 4, seed: 81 });
+    const sequences = generateSyntheticWatermarkSequences({ count: 5, frameCount: 4, seed: 81 });
+    const sequence = sequences[0];
+    const directory = join(outputDir, sequence.split, sequence.id);
+    const image = await readFile(join(directory, 'frame-000.image.png'));
+    const mask = await readFile(join(directory, 'frame-000.mask.png'));
+    assert.deepEqual([...image.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.deepEqual([...mask.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(image.readUInt32BE(16), 320);
+    assert.equal(mask.readUInt32BE(20), 180);
   } finally {
     await rm(outputDir, { recursive: true, force: true });
   }

@@ -1,5 +1,5 @@
 export const MOTION_AUTO_CLEANUP_DEFAULTS = Object.freeze({
-  minimumDetectionConfidence: 0.9,
+  minimumDetectionConfidence: 0.98,
   minimumObservedFrames: 2,
   maximumGapFrames: 1,
   minimumIntersectionOverUnion: 0.12,
@@ -47,6 +47,27 @@ function normalizeBox(box) {
   return Object.freeze({ x: box.x, y: box.y, width: box.width, height: box.height });
 }
 
+function normalizeProvenance(provenance) {
+  if (!provenance || typeof provenance !== 'object' || Array.isArray(provenance)) {
+    return null;
+  }
+  const valid = provenance.source === 'semantic_detector'
+    && typeof provenance.modelId === 'string' && provenance.modelId.trim().length > 0
+    && typeof provenance.evidenceId === 'string' && provenance.evidenceId.trim().length > 0
+    && provenance.semanticClassification === true
+    && provenance.fullFrameCoverage === true
+    && provenance.licenseApproved === true
+    && provenance.falsePositiveRisk === 'controlled'
+    && provenance.requiresUserReview === false;
+  if (!valid) return null;
+  return Object.freeze({
+    source: provenance.source,
+    modelId: provenance.modelId,
+    evidenceId: provenance.evidenceId,
+    licenseApproved: provenance.licenseApproved,
+  });
+}
+
 function normalizeFrame(frame, previousIndex) {
   if (!frame || !Number.isSafeInteger(frame.frameIndex) || frame.frameIndex < 0
     || frame.frameIndex <= previousIndex || !Array.isArray(frame.detections)) {
@@ -62,7 +83,12 @@ function normalizeFrame(frame, previousIndex) {
       || detection.confidence < 0 || detection.confidence > 1) {
       throw new TypeError(`Détection ${index + 1} invalide.`);
     }
-    return Object.freeze({ kind: detection.kind, confidence: detection.confidence, box: normalizeBox(detection.box) });
+    return Object.freeze({
+      kind: detection.kind,
+      confidence: detection.confidence,
+      box: normalizeBox(detection.box),
+      provenance: normalizeProvenance(detection.provenance),
+    });
   });
 
   return Object.freeze({ frameIndex: frame.frameIndex, sceneCutBefore: frame.sceneCutBefore === true, detections });
@@ -94,6 +120,7 @@ function aspectRatioSimilarity(a, b) {
 
 function associationScore(track, detection, frameIndex, options) {
   if (track.kind !== detection.kind) return null;
+  if (track.provenance.modelId !== detection.provenance.modelId) return null;
   const gap = frameIndex - track.lastFrameIndex;
   if (gap < 1 || gap > options.maximumGapFrames + 1) return null;
 
@@ -107,9 +134,9 @@ function associationScore(track, detection, frameIndex, options) {
 }
 
 /**
- * Associates detector candidates over sampled frames. It does not detect
- * watermarks itself and does not alter pixels. It accepts only explicit
- * watermark/logo classes; ordinary captions and scene text are excluded.
+ * Associates only detections carrying the required semantic-detector contract.
+ * Provenance fields are declarations, not cryptographic proof of model identity,
+ * license rights, or detector quality. This module does not detect or alter pixels.
  */
 export function trackWatermarkDetections(frameDetections, options = {}) {
   if (!Array.isArray(frameDetections) || frameDetections.length < 1) {
@@ -135,6 +162,7 @@ export function trackWatermarkDetections(frameDetections, options = {}) {
     const eligibleCandidates = frame.detections.filter(detection =>
       TARGET_KINDS.has(detection.kind)
       && detection.confidence >= settings.minimumDetectionConfidence
+      && detection.provenance !== null
     );
     const availableTracks = tracks.filter(track => track.active
       && frame.frameIndex - track.lastFrameIndex <= settings.maximumGapFrames + 1);
@@ -167,6 +195,7 @@ export function trackWatermarkDetections(frameDetections, options = {}) {
       tracks.push({
         id: `watermark-${nextTrackId++}`,
         kind: detection.kind,
+        provenance: detection.provenance,
         firstFrameIndex: frame.frameIndex,
         lastFrameIndex: frame.frameIndex,
         lastBox: detection.box,
@@ -190,6 +219,7 @@ export function trackWatermarkDetections(frameDetections, options = {}) {
     return Object.freeze({
       id: track.id,
       kind: track.kind,
+      provenance: track.provenance,
       firstFrameIndex: track.firstFrameIndex,
       lastFrameIndex: track.lastFrameIndex,
       observedFrames: track.observations.length,
@@ -213,7 +243,8 @@ export function buildWatermarkMaskPlan(tracks, options = {}) {
   const masks = [];
 
   for (const track of tracks) {
-    if (!track?.eligible || !Array.isArray(track.observations)) continue;
+    if (!track?.eligible || !Array.isArray(track.observations)
+      || !track.provenance || track.provenance.source !== 'semantic_detector') continue;
     for (const observation of track.observations) {
       const box = normalizeBox(observation.box);
       const paddingX = box.width * settings.maskPadding;
@@ -225,6 +256,8 @@ export function buildWatermarkMaskPlan(tracks, options = {}) {
         kind: track.kind,
         frameIndex: observation.frameIndex,
         confidence: observation.confidence,
+        detectorModelId: track.provenance.modelId,
+        detectionEvidenceId: track.provenance.evidenceId,
         box: Object.freeze({
           x, y,
           width: Math.min(1, box.x + box.width + paddingX) - x,

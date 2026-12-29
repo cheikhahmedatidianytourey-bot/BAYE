@@ -70,3 +70,20 @@ Aucun fournisseur externe n'a été appelé pour traiter des médias. Aucune vid
 - Licence du modèle CogVideoX-Fun-V1.5-5b-InP : https://huggingface.co/alibaba-pai/CogVideoX-Fun-V1.5-5b-InP/blob/main/LICENSE
 - Dépôt SAM2 et licence : https://github.com/facebookresearch/sam2
 - Licence SAM3 : https://github.com/facebookresearch/sam3/blob/main/LICENSE
+
+
+### LaMa ONNX — brique image candidate, pas moteur vidéo
+
+- Référence du modèle : https://huggingface.co/Carve/LaMa-ONNX
+- Le modèle ONNX publié est sous Apache-2.0 selon sa fiche et pèse environ 208 Mo ; son entrée est de taille fixe 512×512. OpenCV Zoo publie également une variante LaMa sous Apache-2.0.
+- LaMa réalise de l'inpainting d'image. Il ne fournit pas, à lui seul, le suivi d'un filigrane entre les images, la cohérence temporelle, la segmentation automatique ni l'export vidéo.
+- Une architecture hybride pourrait être étudiée : suivi/flux optique et mémoire de fond entre les images, puis LaMa seulement pour les pixels jamais observés auparavant, avec composition des zones modifiées et conservation des pixels hors masque. Cette architecture est une hypothèse de conception, pas une capacité actuellement codée ou testée dans BAYE.
+- Risques à mesurer avant intégration : scintillement entre images, dérive du flux optique, bords visibles, mémoire sur les longues vidéos, performances CPU et qualité sur filigranes mobiles/transparents.
+- Conclusion : **meilleure piste de prototypage à faible coût matériel**, car un modèle ONNX d'image est bien plus léger que les candidats vidéo diffusion ; mais ce n'est pas encore une solution automatique complète. Il faut aussi vérifier les licences des outils de segmentation/suivi choisis et tester l'inférence sur le matériel réellement disponible. Aucun poids téléchargé, aucune dépendance installée et aucun test d'inférence effectué.
+
+
+## Sources supplémentaires — LaMa
+
+- Fiche modèle LaMa ONNX et licence Apache-2.0 : https://huggingface.co/Carve/LaMa-ONNX
+- Poids ONNX (208 Mo, SHA-256 publié) : https://huggingface.co/Carve/LaMa-ONNX/blob/main/lama_fp32.onnx
+- OpenCV Zoo LaMa et licence Apache : https://github.com/opencv/opencv_zoo/blob/main/models/inpainting_lama/README.md

@@ -1,18 +1,21 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { stat as nodeStat } from 'node:fs/promises';
 import path from 'node:path';
+import { consumeMotionRgbaFrameStream } from './motion-frame-stream.js';
 
 const DEFAULTS = Object.freeze({
   ffmpegPath: 'ffmpeg',
   timeoutMs: 10 * 60 * 1000,
   maximumInputBytes: 2 * 1024 * 1024 * 1024,
   maximumLogBytes: 256 * 1024,
+  maximumWidth: 1920,
+  maximumHeight: 1080,
 });
 
 /**
- * Performs a full decode pass of the first video stream and all audio streams.
- * Output is discarded; no media file is created or modified.
- * A successful pass is still not evidence of watermark detection or cleanup.
+ * Decodes the primary video stream to a bounded RGBA frame stream while
+ * decoding optional audio streams to FFmpeg's null muxer. Frames are consumed
+ * sequentially; no output media is created and no cleanup is performed.
  */
 export async function verifyMotionMediaDecode(filePath, options = {}) {
   const settings = { ...DEFAULTS, ...options };
@@ -23,8 +26,15 @@ export async function verifyMotionMediaDecode(filePath, options = {}) {
   if (typeof settings.ffmpegPath !== 'string' || !settings.ffmpegPath
     || !Number.isSafeInteger(settings.timeoutMs) || settings.timeoutMs < 100
     || !Number.isSafeInteger(settings.maximumInputBytes) || settings.maximumInputBytes < 1
-    || !Number.isSafeInteger(settings.maximumLogBytes) || settings.maximumLogBytes < 1024) {
-    throw new RangeError('Configuration de décodage vidéo invalide.');
+    || !Number.isSafeInteger(settings.maximumLogBytes) || settings.maximumLogBytes < 1024
+    || !Number.isSafeInteger(settings.width) || settings.width < 1
+    || !Number.isSafeInteger(settings.height) || settings.height < 1
+    || settings.width > settings.maximumWidth || settings.height > settings.maximumHeight) {
+    throw new RangeError('Configuration de décodage vidéo invalide ou résolution supérieure à 1080p.');
+  }
+  const frameBytes = settings.width * settings.height * 4;
+  if (!Number.isSafeInteger(frameBytes) || frameBytes > 16 * 1024 * 1024) {
+    throw new RangeError('Image RGBA trop volumineuse pour la limite mémoire du décodeur.');
   }
   const fileStat = await (options.statImpl ?? nodeStat)(filePath);
   if (!fileStat.isFile() || fileStat.size <= 0 || fileStat.size > settings.maximumInputBytes) {
@@ -35,8 +45,9 @@ export async function verifyMotionMediaDecode(filePath, options = {}) {
   const args = [
     '-nostdin', '-hide_banner', '-v', 'error', '-xerror',
     '-i', filePath,
-    '-map', '0:v:0', '-map', '0:a?',
-    '-f', 'null', '-'
+    '-map', '0:v:0', '-fps_mode', 'passthrough',
+    '-pix_fmt', 'rgba', '-f', 'rawvideo', 'pipe:1',
+    '-map', '0:a?', '-f', 'null', '-',
   ];
 
   return new Promise((resolve, reject) => {
@@ -45,7 +56,7 @@ export async function verifyMotionMediaDecode(filePath, options = {}) {
       child = spawnImpl(settings.ffmpegPath, args, {
         shell: false,
         windowsHide: true,
-        stdio: ['ignore', 'ignore', 'pipe'],
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (error) {
       reject(new Error(`Impossible de démarrer ffmpeg : ${error.message}`));
@@ -54,6 +65,10 @@ export async function verifyMotionMediaDecode(filePath, options = {}) {
 
     let stderr = '';
     let settled = false;
+    let processClosed = false;
+    let closeCode = null;
+    let framesDecoded = 0;
+    let streamError = null;
     const finish = (error, result) => {
       if (settled) return;
       settled = true;
@@ -74,8 +89,37 @@ export async function verifyMotionMediaDecode(filePath, options = {}) {
       }
     });
     child.once('error', error => finish(new Error(`ffmpeg indisponible : ${error.message}`)));
-    child.once('close', code => {
+    const closed = new Promise((resolveClose, rejectClose) => {
+      child.once('close', code => {
+        processClosed = true;
+        closeCode = code;
+        resolveClose(code);
+      });
+      child.once('error', rejectClose);
+    });
+
+    const consume = consumeMotionRgbaFrameStream(child.stdout, async (frame, metadata) => {
+      if (typeof options.onFrame === 'function') {
+        await options.onFrame(frame, metadata);
+      }
+      framesDecoded += 1;
+    }, {
+      width: settings.width,
+      height: settings.height,
+      maximumFrames: settings.maximumFrames ?? 108000,
+      maximumBytesPerChunk: Math.max(16 * 1024 * 1024, frameBytes),
+    }).catch(error => {
+      streamError = error;
+      if (!processClosed) child.kill('SIGKILL');
+      throw error;
+    });
+
+    Promise.all([consume, closed]).then(([streamResult, code]) => {
       if (settled) return;
+      if (streamError) {
+        finish(streamError);
+        return;
+      }
       if (code !== 0) {
         finish(new Error(`Décodage intégral échoué (code ${code}) : ${stderr.slice(0, 1000)}`));
         return;
@@ -84,11 +128,16 @@ export async function verifyMotionMediaDecode(filePath, options = {}) {
         status: 'full_decode_succeeded',
         videoDecoded: true,
         audioDecoded: true,
+        framesDecoded,
+        frameWidth: settings.width,
+        frameHeight: settings.height,
+        frameFormat: 'rgba',
         outputCreated: false,
         cleanupReady: false,
-        note: 'La passe FFmpeg complète a réussi pour la première piste vidéo et les pistes audio. La reconstruction, la synchronisation perceptuelle et le nettoyage ne sont pas validés.'
+        note: 'Les images vidéo ont été consommées en RGBA, une par une, et les pistes audio ont été décodées vers null. Aucune reconstruction ni suppression de filigrane n’a été effectuée.',
+        stream: streamResult,
       }));
-    });
+    }).catch(error => finish(error));
   });
 }
 

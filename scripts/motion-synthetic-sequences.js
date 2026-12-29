@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { deflateSync } from 'node:zlib';
 
 const WIDTH = 320;
 const HEIGHT = 180;
@@ -71,6 +72,108 @@ function imageSvg(background, position) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">${background}${position ? overlaySvg(position) : ''}</svg>\n`;
 }
 
+
+
+
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  let value = n;
+  for (let bit = 0; bit < 8; bit += 1) value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1);
+  return value >>> 0;
+});
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type, data) {
+  const name = Buffer.from(type, 'ascii');
+  const length = Buffer.alloc(4); length.writeUInt32BE(data.length);
+  const checksum = Buffer.alloc(4); checksum.writeUInt32BE(crc32(Buffer.concat([name, data])));
+  return Buffer.concat([length, name, data, checksum]);
+}
+function encodePng(width, height, rgba) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4);
+  header[8] = 8; header[9] = 6;
+  const scanlines = Buffer.alloc(height * (1 + width * 4));
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (1 + width * 4);
+    scanlines[row] = 0;
+    rgba.copy(scanlines, row + 1, y * width * 4, (y + 1) * width * 4);
+  }
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', header), pngChunk('IDAT', deflateSync(scanlines)), pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+function blendPixel(buffer, x, y, color, alpha = 1) {
+  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return;
+  const offset = (y * WIDTH + x) * 4;
+  for (let channel = 0; channel < 3; channel += 1) {
+    buffer[offset + channel] = Math.round(buffer[offset + channel] * (1 - alpha) + color[channel] * alpha);
+  }
+  buffer[offset + 3] = 255;
+}
+function drawRect(buffer, x, y, width, height, color, alpha = 1) {
+  for (let py = Math.max(0, y); py < Math.min(HEIGHT, y + height); py += 1)
+    for (let px = Math.max(0, x); px < Math.min(WIDTH, x + width); px += 1) blendPixel(buffer, px, py, color, alpha);
+}
+function drawCircle(buffer, cx, cy, radius, color, alpha = 1) {
+  const r2 = radius * radius;
+  for (let y = Math.max(0, cy - radius); y <= Math.min(HEIGHT - 1, cy + radius); y += 1)
+    for (let x = Math.max(0, cx - radius); x <= Math.min(WIDTH - 1, cx + radius); x += 1)
+      if ((x - cx) ** 2 + (y - cy) ** 2 <= r2) blendPixel(buffer, x, y, color, alpha);
+}
+function drawLine(buffer, x1, y1, x2, y2, width, color) {
+  const dx = Math.abs(x2 - x1), sx = x1 < x2 ? 1 : -1;
+  const dy = -Math.abs(y2 - y1), sy = y1 < y2 ? 1 : -1;
+  let error = dx + dy;
+  while (true) {
+    drawCircle(buffer, x1, y1, Math.floor(width / 2), color);
+    if (x1 === x2 && y1 === y2) break;
+    const twice = 2 * error;
+    if (twice >= dy) { error += dy; x1 += sx; }
+    if (twice <= dx) { error += dx; y1 += sy; }
+  }
+}
+function renderRasterPair(sequence, frame) {
+  const image = Buffer.alloc(WIDTH * HEIGHT * 4);
+  const mask = Buffer.alloc(WIDTH * HEIGHT * 4);
+  const sceneIndex = frame.metadata.sceneIndex;
+  const random = seededRandom((sequence.seed + sequence.index * 7919 + sceneIndex * 104729) >>> 0);
+  const base = 72 + Math.floor(random() * 95);
+  const accent = 35 + Math.floor(random() * 90);
+  drawRect(image, 0, 0, WIDTH, HEIGHT, [base, base + 7, base + 14]);
+  for (let i = 0; i < 10; i += 1) {
+    const x = Math.floor(random() * WIDTH), y = Math.floor(random() * HEIGHT);
+    const radius = 5 + Math.floor(random() * 30), opacity = 0.12 + random() * 0.35;
+    drawCircle(image, x, y, radius, [accent, base, 255 - accent], opacity);
+  }
+  if (frame.metadata.overlayPresent) {
+    const x = frame.metadata.overlayX, y = frame.metadata.overlayY;
+    drawCircle(image, x, y, 13, [255, 255, 255], 0.78);
+    drawCircle(image, x, y, 8, [48, 48, 48], 0.78);
+    drawLine(image, x - 17, y, x + 17, y, 3, [255, 255, 255]);
+    drawLine(image, x, y - 17, x, y + 17, 3, [255, 255, 255]);
+    drawRect(image, x + 23, y - 8, 38, 4, [255, 255, 255], 0.78);
+    drawRect(image, x + 23, y - 1, 29, 4, [255, 255, 255], 0.78);
+    drawRect(image, x + 23, y + 6, 34, 4, [255, 255, 255], 0.78);
+    drawCircle(mask, x, y, 13, [255, 255, 255]);
+    drawLine(mask, x - 17, y, x + 17, y, 3, [255, 255, 255]);
+    drawLine(mask, x, y - 17, x, y + 17, 3, [255, 255, 255]);
+    drawRect(mask, x + 23, y - 8, 38, 4, [255, 255, 255]);
+    drawRect(mask, x + 23, y - 1, 29, 4, [255, 255, 255]);
+    drawRect(mask, x + 23, y + 6, 34, 4, [255, 255, 255]);
+  }
+  return { imagePng: encodePng(WIDTH, HEIGHT, image), maskPng: encodePng(WIDTH, HEIGHT, mask) };
+}
+export function rasterizeSyntheticWatermarkSequence(sequence) {
+  if (!sequence || !Array.isArray(sequence.frames) || !Number.isSafeInteger(sequence.index) || !Number.isSafeInteger(sequence.seed)) {
+    throw new TypeError('Séquence synthétique BAYE invalide.');
+  }
+  return sequence.frames.map(frame => ({ frameIndex: frame.frameIndex, ...renderRasterPair(sequence, frame) }));
+}
+
 export function generateSyntheticWatermarkSequence({ index, seed = 20261229, frameCount = 8, pattern } = {}) {
   if (!Number.isSafeInteger(index) || index < 0) throw new RangeError('index doit être un entier positif ou nul.');
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('seed doit être un entier non signé sur 32 bits.');
@@ -135,10 +238,14 @@ export async function writeSyntheticWatermarkSequences({ outputDir, count = 25, 
   for (const sequence of sequences) {
     const directory = join(outputDir, sequence.split, sequence.id);
     await mkdir(directory, { recursive: true });
+    const rasterFrames = rasterizeSyntheticWatermarkSequence(sequence);
     for (const frame of sequence.frames) {
+      const raster = rasterFrames[frame.frameIndex];
       const prefix = `frame-${String(frame.frameIndex).padStart(3, '0')}`;
       await writeFile(join(directory, `${prefix}.image.svg`), frame.imageSvg, 'utf8');
       await writeFile(join(directory, `${prefix}.mask.svg`), frame.maskSvg, 'utf8');
+      await writeFile(join(directory, `${prefix}.image.png`), raster.imagePng);
+      await writeFile(join(directory, `${prefix}.mask.png`), raster.maskPng);
       await writeFile(join(directory, `${prefix}.json`), `${JSON.stringify(frame.metadata, null, 2)}\n`, 'utf8');
     }
     await writeFile(join(directory, 'sequence.json'), `${JSON.stringify({
@@ -150,6 +257,7 @@ export async function writeSyntheticWatermarkSequences({ outputDir, count = 25, 
   const manifest = {
     schemaVersion: 1,
     generator: 'BAYE synthetic temporal watermark sequences v1',
+    rasterFormat: 'PNG RGBA 320x180, dependency-free Node encoder',
     seed, sequenceCount: sequences.length, frameCountPerSequence: frameCount,
     totalFrames: sequences.length * frameCount,
     splits: Object.fromEntries(['train', 'validation', 'test'].map(split => [
@@ -160,9 +268,9 @@ export async function writeSyntheticWatermarkSequences({ outputDir, count = 25, 
     ])),
     splitUnit: 'whole_sequence',
     limitations: [
-      'Synthetic SVG frames only; not representative of real-world video distribution.',
+      'Synthetic SVG and deterministic PNG frames only; not representative of real-world video distribution.',
       'Sequence-level splits prevent frames from one sequence crossing splits.',
-      'Masks cover generated geometric overlays only.',
+      'SVG and PNG masks cover generated geometric overlays only.',
       'No trained detector, model weights, benchmark score, or real-video performance is provided.',
       'Do not use this dataset alone to authorize automatic removal.',
     ],

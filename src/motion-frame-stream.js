@@ -7,7 +7,7 @@ const DEFAULTS = Object.freeze({
   width: 640,
   height: 360,
   maximumFrames: 108000,
-  maximumBytesPerChunk: 4 * 1024 * 1024,
+  maximumBytesPerChunk: 16 * 1024 * 1024,
 });
 
 export async function consumeMotionRgbaFrameStream(chunks, onFrame, options = {}) {

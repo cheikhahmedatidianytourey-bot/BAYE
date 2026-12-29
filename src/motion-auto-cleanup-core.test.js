@@ -34,9 +34,13 @@ test('links a persistent watermark across sampled frames only with declared sema
 });
 
 test('tracks a moving watermark at the shared 0.98 confidence threshold', () => {
+  const moved = {
+    ...fixed(),
+    box: { x: 0.92, y: 0.05, width: 0.08, height: 0.08 },
+  };
   const tracks = trackWatermarkDetections([
     makeFrame(0, [fixed()]),
-    makeFrame(1, [fixed(0.98, 'watermark', semanticProvenance)]),
+    makeFrame(1, [moved]),
   ], { maximumCenterDistance: 0.15, minimumIntersectionOverUnion: 0.25 });
   assert.equal(tracks.length, 1);
   assert.equal(tracks[0].observedFrames, 2);
@@ -124,7 +128,7 @@ test('does not join detections produced by different model identities', () => {
 
 test('rejects malformed boxes and non-monotonic frame indices', () => {
   assert.throws(() => trackWatermarkDetections([
-    makeFrame(0, [fixed(0.99, 'watermark', semanticProvenance) && {
+    makeFrame(0, [{
       ...fixed(), box: { x: 0.9, y: 0, width: 0.2, height: 0.2 },
     }]),
   ]), /boîte de détection/);

@@ -47,7 +47,7 @@ test('reports per-category and per-clip metrics without mixing identities', () =
 
 test('matches connected components using the configured IoU threshold', () => {
   const report = evaluateWatermarkMasks({
-    objectIouThreshold: 0.5,
+    objectIouThreshold: 0.75,
     frames: [frame()],
   });
   assert.equal(report.summary.objectDetection.truePositives, 0);

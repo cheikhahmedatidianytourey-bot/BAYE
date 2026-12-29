@@ -10,7 +10,7 @@ function frame(width, height, pixel) {
   return { width, height, data };
 }
 
-const onePixel = [{ x: 0, y: 0, width: 1, height: 1 }];
+const onePixel = [{ x: 0, y: 0, width: 0.5, height: 1 }];
 
 test('reconstructs an occluded pixel from another frame and preserves unmasked pixels', () => {
   const clean = frame(2, 1, [20, 40, 60]);

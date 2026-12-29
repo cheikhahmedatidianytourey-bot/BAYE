@@ -87,3 +87,24 @@ Aucun fournisseur externe n'a été appelé pour traiter des médias. Aucune vid
 - Fiche modèle LaMa ONNX et licence Apache-2.0 : https://huggingface.co/Carve/LaMa-ONNX
 - Poids ONNX (208 Mo, SHA-256 publié) : https://huggingface.co/Carve/LaMa-ONNX/blob/main/lama_fp32.onnx
 - OpenCV Zoo LaMa et licence Apache : https://github.com/opencv/opencv_zoo/blob/main/models/inpainting_lama/README.md
+
+
+
+### Piste CPU navigateur — OpenCV.js + ONNX Runtime Web + LaMa
+
+Évaluation documentaire du 29 décembre 2026 ; aucune dépendance ajoutée et aucun prototype exécuté.
+
+- **Suivi classique : OpenCV.js / Farneback.** La documentation officielle OpenCV.js expose `calcOpticalFlowFarneback` pour calculer un champ de mouvement dense entre deux images. Les versions OpenCV 4.5.0 et ultérieures sont sous Apache-2.0. Cette brique n'a pas besoin d'un modèle neuronal ni de poids séparés pour le flux optique.
+- **Inférence image : ONNX Runtime Web.** La documentation officielle indique que le backend WebAssembly (CPU) fonctionne dans Chrome Android et les navigateurs modernes, et que l'inférence peut rester dans le navigateur, hors ligne après chargement des ressources, sans envoyer la vidéo au serveur. Le dépôt ONNX Runtime indique une licence MIT. La fiche et les dépendances du modèle LaMa doivent toutefois être vérifiées séparément.
+- **Architecture à prototyper, sans la considérer comme validée :** décoder localement les images ; détecter/valider une zone candidate ; calculer le flux optique entre images successives ; transporter le masque et les observations de fond ; reconstruire en priorité avec les pixels du fond observés dans d'autres images ; appeler LaMa uniquement pour les parties qui restent inconnues ; recomposer en conservant strictement les pixels hors masque ; réencoder vidéo et audio en contrôlant les métadonnées.
+- **Limite fondamentale :** Farneback estime le déplacement apparent des pixels, pas leur signification. Il ne sait pas reconnaître à lui seul un filigrane plutôt qu'une enseigne, un logo de vêtement ou un objet fixe. Ses hypothèses de constance d'intensité et de voisinage de mouvement peuvent échouer avec occultations, changements de scène, reflets, flou, zooms ou mouvements rapides. Le détecteur sémantique/anti-faux-positifs reste donc le verrou principal.
+- **Compatibilité matérielle :** le support WASM CPU dans Chrome Android est documenté, mais cela ne prouve ni la vitesse, ni la mémoire, ni la capacité à traiter une vidéo longue sur le Samsung cible. Le modèle LaMa annoncé à environ 208 Mo impose en outre un téléchargement initial important ; le budget RAM/stockage et le temps d'inférence doivent être mesurés sur appareil réel.
+- **Décision :** meilleure voie d'essai sans GPU payant à ce stade, parce qu'elle évite un serveur GPU et peut rester locale au navigateur. **Statut : piste théorique, non intégrée, non testée, non opérationnelle.** Ne pas ajouter les dépendances ni télécharger les poids avant un essai contrôlé sur appareil réel et une vérification complète des licences du modèle, des poids et des composants livrés.
+
+#### Sources officielles complémentaires
+
+- OpenCV.js — flux optique dense Farneback : https://github.com/opencv/opencv/blob/5.x/doc/js_tutorials/js_video/js_lucas_kanade/js_lucas_kanade.markdown
+- Licence OpenCV 4.5.0+ Apache-2.0 : https://opencv.org/license/
+- ONNX Runtime Web — compatibilité WASM CPU, dont Chrome Android : https://onnxruntime.ai/docs/get-started/with-javascript/web.html
+- ONNX Runtime Web — inférence locale navigateur et modes CPU/GPU : https://onnxruntime.ai/docs/tutorials/web/
+- Licence ONNX Runtime MIT : https://github.com/microsoft/onnxruntime/blob/main/LICENSE

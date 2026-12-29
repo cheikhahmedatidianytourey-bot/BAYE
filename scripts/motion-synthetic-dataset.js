@@ -79,8 +79,9 @@ export function generateSyntheticWatermarkSample({ index, seed = 20261229, negat
   const overlay = geometry
     ? `<g transform="${geometry.transform}" opacity=".76">${geometry.mark}${geometry.bars}</g>`
     : '';
+  const maskMark = '<circle cx="0" cy="0" r="13" fill="white"/><path d="M-17 0 H17 M0 -17 V17" stroke="white" stroke-width="3"/>';
   const mask = geometry
-    ? `<g transform="${geometry.transform}" fill="white" stroke="white" stroke-width="3">${geometry.mark}${geometry.bars}</g>`
+    ? `<g transform="${geometry.transform}" fill="white" stroke="white" stroke-width="3">${maskMark}${geometry.bars}</g>`
     : '<rect width="100%" height="100%" fill="black"/>';
   const imageSvg = svgDocument(`${background}${overlay}`);
   const maskSvg = svgDocument(`<rect width="100%" height="100%" fill="black"/>${mask}`);

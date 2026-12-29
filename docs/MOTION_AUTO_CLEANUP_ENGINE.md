@@ -112,3 +112,20 @@ npm run motion:dataset -- ./artifacts/motion-synthetic-v1 100
 Le manifeste indique le nombre d'échantillons, les répartitions et les limites. Les SVG peuvent être rasterisés par un futur pipeline d'entraînement contrôlé. Les données sont synthétiques et ne contiennent ni vidéos réelles ni ressources externes.
 
 **Portée exacte :** cette brique crée des données et des masques de vérité terrain pour la géométrie qu'elle génère. Elle n'entraîne aucun réseau, ne fournit aucun détecteur sémantique, ne mesure aucune précision sur le monde réel et n'autorise aucune suppression automatique. Un modèle devra être entraîné séparément, évalué sur un jeu de test distinct et confronté à des médias autorisés variés avant de pouvoir satisfaire le contrat de rôle BAYE MOTION.
+
+
+## Corpus synthétique temporel BAYE — séquences vidéo contrôlées
+
+Le script `scripts/motion-synthetic-sequences.js` génère des séquences SVG image/masque pour tester les comportements temporels avant tout entraînement ou intégration. Il couvre cinq motifs contrôlés : superposition fixe, superposition mobile, superposition intermittente, séquence négative sans superposition et changement de scène. Les métadonnées indiquent la présence et la position du motif par image.
+
+La séparation entraînement/validation/test est faite **au niveau de la séquence entière** : aucune image d'une même séquence ne traverse plusieurs partitions. Cela évite une fuite triviale entre images voisines d'une même séquence.
+
+Commande :
+
+```bash
+npm run motion:sequences -- ./artifacts/motion-sequences-v1 25 8
+```
+
+Les paramètres sont le dossier de sortie, le nombre de séquences et le nombre d'images par séquence (4 à 48). Le manifeste indique le total d'images, les partitions et les types de séquences.
+
+**Limites :** ces séquences restent des SVG synthétiques, pas des vidéos réelles ni un corpus représentatif. Elles testent la cohérence des masques et des trajectoires générées, mais ne prouvent ni la capacité d'un détecteur, ni sa précision, ni la qualité de reconstruction. Aucun réseau n'est entraîné et aucune suppression automatique n'est autorisée par cette étape.

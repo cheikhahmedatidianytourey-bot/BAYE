@@ -41,6 +41,10 @@ test('enchaîne format, métadonnées et décodage dans cet ordre', async () => 
   assert.deepEqual(order, ['probe', 'decode']);
   assert.equal(result.status, 'media_preflight_succeeded');
   assert.equal(result.audioStatus, 'decode_pass_succeeded');
+  assert.equal(result.roleReadiness.status, 'blocked');
+  assert.equal(result.roleReadiness.mayStartPipeline, false);
+  assert.ok(result.roleReadiness.reasons.includes('evidence_missing_or_invalid'));
+  assert.ok(result.reasons.includes('motion_role_gate_blocked'));
   assert.equal(result.cleanupReady, false);
   assert.equal(result.outputCreated, false);
 });
@@ -109,4 +113,16 @@ test('bloque les chemins distants et les fichiers trop volumineux', async () => 
   });
   assert.equal(result.status, 'preflight_blocked');
   assert.equal(result.stage, 'file');
+});
+
+test('ne permet jamais de démarrer le nettoyage depuis le seul précontrôle média', async () => {
+  const result = await inspectMotionMediaFile('/tmp/clip.mp4', {
+    openImpl: openImpl(),
+    probeImpl: async () => metadata,
+    decodeImpl: async () => decoded,
+  });
+  assert.equal(result.status, 'media_preflight_succeeded');
+  assert.equal(result.roleReadiness.mayStartPipeline, false);
+  assert.equal(result.cleanupReady, false);
+  assert.equal(result.outputCreated, false);
 });

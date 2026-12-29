@@ -18,6 +18,8 @@ const metadata = {
   status: 'probe_succeeded',
   videoStreamCount: 1,
   audioStreamCount: 1,
+  width: 1280,
+  height: 720,
   fullDecodeVerified: false,
   cleanupReady: false,
 };

@@ -23,9 +23,15 @@ export async function verifyMotionMediaDecode(filePath, options = {}) {
     || filePath.includes('\0') || /^[a-z][a-z0-9+.-]*:\/\//i.test(filePath)) {
     throw new TypeError('Le chemin média doit être un chemin de fichier local absolu.');
   }
+  if (!Number.isSafeInteger(settings.maximumInputBytes) || settings.maximumInputBytes < 1) {
+    throw new RangeError('Limite de taille du média invalide.');
+  }
+  const fileStat = await (options.statImpl ?? nodeStat)(filePath);
+  if (!fileStat.isFile() || fileStat.size <= 0 || fileStat.size > settings.maximumInputBytes) {
+    throw new TypeError('Le média doit être un fichier local non vide et respecter la limite de taille.');
+  }
   if (typeof settings.ffmpegPath !== 'string' || !settings.ffmpegPath
     || !Number.isSafeInteger(settings.timeoutMs) || settings.timeoutMs < 100
-    || !Number.isSafeInteger(settings.maximumInputBytes) || settings.maximumInputBytes < 1
     || !Number.isSafeInteger(settings.maximumLogBytes) || settings.maximumLogBytes < 1024
     || !Number.isSafeInteger(settings.width) || settings.width < 1
     || !Number.isSafeInteger(settings.height) || settings.height < 1
@@ -35,10 +41,6 @@ export async function verifyMotionMediaDecode(filePath, options = {}) {
   const frameBytes = settings.width * settings.height * 4;
   if (!Number.isSafeInteger(frameBytes) || frameBytes > 16 * 1024 * 1024) {
     throw new RangeError('Image RGBA trop volumineuse pour la limite mémoire du décodeur.');
-  }
-  const fileStat = await (options.statImpl ?? nodeStat)(filePath);
-  if (!fileStat.isFile() || fileStat.size <= 0 || fileStat.size > settings.maximumInputBytes) {
-    throw new TypeError('Le média doit être un fichier local non vide et respecter la limite de taille.');
   }
 
   const spawnImpl = options.spawnImpl ?? nodeSpawn;

@@ -149,7 +149,7 @@ const ownerWebAuthnLimiter = rateLimit({
   message: { error: 'Trop de tentatives OWNER. Attendez cinq minutes.' }
 });
 
-app.get('/api/owner/access', authenticateBayeOwner, async (_req,res) => {
+app.get('/api/owner/access', ownerWebAuthnLimiter, authenticateBayeOwner, async (_req,res) => {
   if (!ownerWebAuthnStore) return res.status(503).json({ error: 'Sécurité OWNER WebAuthn non configurée.' });
   try {
     const status = await ownerWebAuthnStore.getStatus();

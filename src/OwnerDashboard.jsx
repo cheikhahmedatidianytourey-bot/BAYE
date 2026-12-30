@@ -35,7 +35,9 @@ export default function OwnerDashboard() {
   const [sessionExpiresAt, setSessionExpiresAt] = useState(0);
   const [owner, setOwner] = useState(null);
   const [admins, setAdmins] = useState([]);
+  const [adminsAvailable, setAdminsAvailable] = useState(false);
   const [audit, setAudit] = useState({ items: [], page: 1, pageSize: 25, total: 0 });
+  const [auditAvailable, setAuditAvailable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -43,16 +45,38 @@ export default function OwnerDashboard() {
   const [form, setForm] = useState({ displayName: '', email: '', permissions: ['users:read'] });
 
   async function openDashboard(nextSessionToken, expiresIn = 600) {
+    // A verified WebAuthn session is authoritative. Optional dashboard data
+    // must never turn a successful authentication into a false login failure.
     setToken('');
-    const registry = await api('/api/owner/admins', nextSessionToken);
-    const auditLog = await api('/api/owner/audit?page=1&pageSize=25', nextSessionToken);
     setSessionToken(nextSessionToken);
     setSessionExpiresAt(Date.now() + Math.max(1, Number(expiresIn) || 600) * 1000);
     setOwner({ authenticated: true, principal: { id: 'Propriétaire' } });
-    setAdmins(registry.admins || []);
-    setAudit(auditLog);
-    setToken('');
+    setAdmins([]);
+    setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+    setAdminsAvailable(false);
+    setAuditAvailable(false);
     setNeedsRegistration(false);
+
+    const results = await Promise.allSettled([
+      api('/api/owner/admins', nextSessionToken),
+      api('/api/owner/audit?page=1&pageSize=25', nextSessionToken),
+    ]);
+    const failures = [];
+    if (results[0].status === 'fulfilled') {
+      setAdmins(results[0].value.admins || []);
+      setAdminsAvailable(true);
+    } else {
+      failures.push('registre des administrateurs');
+    }
+    if (results[1].status === 'fulfilled') {
+      setAudit(results[1].value);
+      setAuditAvailable(true);
+    } else {
+      failures.push('journal d’audit');
+    }
+    if (failures.length) {
+      setError('Session OWNER ouverte, mais chargement indisponible : ' + failures.join(' et ') + '. Réessayez avec Actualiser.');
+    }
   }
 
   async function connect(event) {
@@ -100,7 +124,8 @@ export default function OwnerDashboard() {
     const activeToken = sessionToken;
     if (activeToken) await api('/api/owner/logout', activeToken, { method: 'POST', body: '{}' }).catch(() => {});
     setToken(''); setSessionToken(''); setSessionExpiresAt(0); setNeedsRegistration(false); setOwner(null); setAdmins([]);
-    setAudit({ items: [], page: 1, pageSize: 25, total: 0 }); setNewCredential('');
+    setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+    setAdminsAvailable(false); setAuditAvailable(false); setNewCredential('');
     setError(''); setNotice('');
   }
 
@@ -112,7 +137,9 @@ export default function OwnerDashboard() {
       setSessionExpiresAt(0);
       setOwner(null);
       setAdmins([]);
+      setAdminsAvailable(false);
       setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+      setAuditAvailable(false);
       setNewCredential('');
       setError('La session OWNER a expiré. Authentifiez-vous de nouveau.');
     };
@@ -127,11 +154,13 @@ export default function OwnerDashboard() {
   async function refreshAdmins() {
     const result = await api('/api/owner/admins', sessionToken);
     setAdmins(result.admins || []);
+    setAdminsAvailable(true);
   }
 
   async function refreshAudit(page = 1) {
     const result = await api('/api/owner/audit?page=' + page + '&pageSize=25', sessionToken);
     setAudit(result);
+    setAuditAvailable(true);
   }
 
   async function createAdmin(event) {
@@ -143,6 +172,7 @@ export default function OwnerDashboard() {
         method: 'POST', body: JSON.stringify(form),
       });
       setAdmins(current => [result.admin, ...current.filter(item => item.id !== result.admin.id)]);
+      setAdminsAvailable(true);
       setNewCredential(result.credential);
       setForm({ displayName: '', email: '', permissions: ['users:read'] });
       setNotice('Administrateur créé. Copiez son jeton maintenant : il ne sera plus affiché.');
@@ -228,7 +258,7 @@ export default function OwnerDashboard() {
           <small className="ownerHint">Le jeton est généré aléatoirement et affiché une seule fois. Les permissions OWNER ne sont jamais attribuables aux administrateurs.</small>
         </form>
         <div className="panel ownerRegistry"><p className="eyebrow">REGISTRE PERSISTANT</p><h3>Accès enregistrés</h3>
-          {admins.length === 0 ? <p className="ownerEmpty">Aucun administrateur enregistré.</p> : admins.map(admin => <article className="ownerAdmin" key={admin.id}>
+          {!adminsAvailable ? <p className="ownerEmpty">Registre indisponible. Utilisez « Actualiser » pour réessayer.</p> : admins.length === 0 ? <p className="ownerEmpty">Aucun administrateur enregistré.</p> : admins.map(admin => <article className="ownerAdmin" key={admin.id}>
             <div className="ownerAdminTop"><div><b>{admin.displayName}</b><small>{admin.email}</small></div><span className={'ownerState ' + (admin.status === 'active' ? 'active' : 'revoked')}>{admin.status === 'active' ? 'ACTIF' : 'RÉVOQUÉ'}</span></div>
             <div className="ownerTags">{(admin.permissions || []).map(permission => <span key={permission}>{permission}</span>)}</div>
             <div className="ownerAdminFoot"><small>Dernière activité : {admin.lastUsedAt ? new Date(admin.lastUsedAt).toLocaleString('fr-FR') : 'Jamais'}</small>
@@ -241,7 +271,7 @@ export default function OwnerDashboard() {
       <div className="ownerSectionHead"><div><p className="eyebrow">GOUVERNANCE / 02</p><h2>Journal d’audit</h2></div><button className="secondary" onClick={() => refreshAudit(audit.page).catch(err => setError(err.message))}>Actualiser ↻</button></div>
       <div className="panel ownerRegistry" aria-live="polite">
         <p className="eyebrow">ÉVÉNEMENTS SENSIBLES / {audit.total} ENREGISTRÉS</p>
-        {audit.items.length === 0 ? <p className="ownerEmpty">Aucun événement d’audit enregistré.</p> : audit.items.map(item => <article className="ownerAdmin" key={item.id}>
+        {!auditAvailable ? <p className="ownerEmpty">Journal d’audit indisponible. Utilisez « Actualiser » pour réessayer.</p> : audit.items.length === 0 ? <p className="ownerEmpty">Aucun événement d’audit enregistré.</p> : audit.items.map(item => <article className="ownerAdmin" key={item.id}>
           <div className="ownerAdminTop"><div><b>{item.action}</b><small>{item.actorRole} · {item.actorId}</small></div><span className="ownerState active">{item.targetType}</span></div>
           <div className="ownerAdminFoot"><small>Cible : {item.targetId} · {item.createdAt ? new Date(item.createdAt).toLocaleString('fr-FR') : 'Date inconnue'}</small></div>
         </article>)}

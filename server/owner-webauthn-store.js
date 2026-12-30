@@ -146,6 +146,10 @@ export function createOwnerWebAuthnStore({ pool, ownerId } = {}) {
   async function createSession() {
     const token = crypto.randomBytes(32).toString('base64url');
     await pool.query(
+      "DELETE FROM baye_owner_sessions WHERE owner_id = $1 AND (expires_at <= NOW() OR revoked_at IS NOT NULL) AND created_at < NOW() - INTERVAL '1 day'",
+      [ownerId],
+    );
+    await pool.query(
       'INSERT INTO baye_owner_sessions (owner_id, token_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL \'10 minutes\')',
       [ownerId, hashToken(token)],
     );

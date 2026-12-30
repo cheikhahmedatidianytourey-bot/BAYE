@@ -21,7 +21,7 @@ test('OWNER WebAuthn session store returns a verified owner principal only for a
       assert.match(sql, /UPDATE baye_owner_sessions/);
       assert.equal(params[0], 'owner-test');
       assert.equal(params[1], sessionHash);
-      return { rows: [{ token_hash: sessionHash }] };
+      return { rows: [{ id: 'session-row-1' }] };
     },
     connect: async () => { throw new Error('unexpected connection'); },
   };

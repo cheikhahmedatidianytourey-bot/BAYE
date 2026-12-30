@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS baye_owner_webauthn_challenges (
 );
 CREATE INDEX IF NOT EXISTS baye_owner_webauthn_challenges_expiry_idx
   ON baye_owner_webauthn_challenges(expires_at);
+CREATE INDEX IF NOT EXISTS baye_owner_webauthn_challenges_lookup_idx
+  ON baye_owner_webauthn_challenges(owner_id, purpose, challenge);
 
 CREATE TABLE IF NOT EXISTS baye_owner_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
 const API = 'https://baye-ai-gateway.onrender.com';
 const PERMISSIONS = [
@@ -29,6 +30,8 @@ async function api(path, token, options = {}) {
 
 export default function OwnerDashboard() {
   const [token, setToken] = useState('');
+  const [sessionToken, setSessionToken] = useState('');
+  const [needsRegistration, setNeedsRegistration] = useState(false);
   const [owner, setOwner] = useState(null);
   const [admins, setAdmins] = useState([]);
   const [audit, setAudit] = useState({ items: [], page: 1, pageSize: 25, total: 0 });
@@ -38,33 +41,72 @@ export default function OwnerDashboard() {
   const [newCredential, setNewCredential] = useState('');
   const [form, setForm] = useState({ displayName: '', email: '', permissions: ['users:read'] });
 
+  async function openDashboard(nextSessionToken) {
+    const registry = await api('/api/owner/admins', nextSessionToken);
+    const auditLog = await api('/api/owner/audit?page=1&pageSize=25', nextSessionToken);
+    setSessionToken(nextSessionToken);
+    setOwner({ authenticated: true, principal: { id: 'Propriétaire' } });
+    setAdmins(registry.admins || []);
+    setAudit(auditLog);
+    setToken('');
+    setNeedsRegistration(false);
+  }
+
   async function connect(event) {
     event.preventDefault();
     if (!token.trim() || loading) return;
     setLoading(true); setError(''); setNotice('');
     try {
-      const access = await api('/api/owner/access', token.trim());
-      const registry = await api('/api/owner/admins', token.trim());
-      const auditLog = await api('/api/owner/audit?page=1&pageSize=25', token.trim());
-      setOwner(access); setAdmins(registry.admins || []); setAudit(auditLog);
+      const access = await api('/api/owner/access', sessionToken);
+      if (!access.passkeyEnrolled) {
+        setNeedsRegistration(true);
+        setNotice('Première configuration : enregistrez la passkey sur ce téléphone. Android demandera une vérification locale.');
+        return;
+      }
+      const ceremony = await api('/api/owner/webauthn/auth/options', sessionToken, { method: 'POST', body: '{}' });
+      const assertion = await startAuthentication({ optionsJSON: ceremony.options });
+      const verified = await api('/api/owner/webauthn/auth/verify', sessionToken, {
+        method: 'POST', body: JSON.stringify({ response: assertion, challenge: ceremony.challenge }),
+      });
+      await openDashboard(verified.sessionToken);
     } catch (err) {
       setOwner(null); setAdmins([]);
-      setError(err.message || 'Authentification impossible.');
+      setError(err.message || 'Authentification OWNER impossible.');
     } finally { setLoading(false); }
   }
 
-  function disconnect() {
-    setToken(''); setOwner(null); setAdmins([]); setAudit({ items: [], page: 1, pageSize: 25, total: 0 }); setNewCredential('');
+  async function registerPasskey() {
+    if (!token.trim() || loading) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      if (!window.PublicKeyCredential) throw new Error('Ce navigateur ne prend pas en charge les passkeys WebAuthn.');
+      const ceremony = await api('/api/owner/webauthn/register/options', token.trim(), { method: 'POST', body: '{}' });
+      const attestation = await startRegistration({ optionsJSON: ceremony.options });
+      const verified = await api('/api/owner/webauthn/register/verify', token.trim(), {
+        method: 'POST', body: JSON.stringify({ response: attestation, challenge: ceremony.challenge }),
+      });
+      await openDashboard(verified.sessionToken);
+      setNotice('Passkey OWNER enregistrée et vérifiée. Session temporaire ouverte.');
+    } catch (err) {
+      setError(err.message || 'Enregistrement de la passkey impossible.');
+    } finally { setLoading(false); }
+  }
+
+  async function disconnect() {
+    const activeToken = sessionToken;
+    if (activeToken) await api('/api/owner/logout', activeToken, { method: 'POST', body: '{}' }).catch(() => {});
+    setToken(''); setSessionToken(''); setNeedsRegistration(false); setOwner(null); setAdmins([]);
+    setAudit({ items: [], page: 1, pageSize: 25, total: 0 }); setNewCredential('');
     setError(''); setNotice('');
   }
 
   async function refreshAdmins() {
-    const result = await api('/api/owner/admins', token.trim());
+    const result = await api('/api/owner/admins', sessionToken);
     setAdmins(result.admins || []);
   }
 
   async function refreshAudit(page = 1) {
-    const result = await api('/api/owner/audit?page=' + page + '&pageSize=25', token.trim());
+    const result = await api('/api/owner/audit?page=' + page + '&pageSize=25', sessionToken);
     setAudit(result);
   }
 
@@ -89,7 +131,7 @@ export default function OwnerDashboard() {
     if (!window.confirm('Révoquer immédiatement l’accès de ' + admin.displayName + ' ?')) return;
     setLoading(true); setError(''); setNotice('');
     try {
-      await api('/api/owner/admins/' + encodeURIComponent(admin.id), token.trim(), {
+      await api('/api/owner/admins/' + encodeURIComponent(admin.id), sessionToken, {
         method: 'DELETE', body: JSON.stringify({ reason: 'Révocation depuis BAYE OWNER' }),
       });
       await refreshAdmins();
@@ -130,7 +172,12 @@ export default function OwnerDashboard() {
       <input id="owner-token" type="password" autoComplete="off" value={token}
         onChange={event => setToken(event.target.value)} placeholder="Coller le jeton propriétaire" required />
       <button className="primary wide" type="submit" disabled={loading || !token.trim()}>{loading ? 'Vérification…' : 'Authentifier le propriétaire ↗'}</button>
-      <small className="ownerHint">Le serveur doit disposer de BAYE_OWNER_TOKEN_SHA256 et de DATABASE_URL. Aucun secret ne doit être placé dans le code frontend.</small>
+      <small className="ownerHint">Le secret OWNER sert uniquement à démarrer la cérémonie. Les données du tableau de bord exigent ensuite une passkey WebAuthn vérifiée par le serveur.</small>
+      {needsRegistration && <div className="ownerPasskeySetup">
+        <p><b>Première configuration de la passkey</b></p>
+        <p>Android peut demander votre empreinte ou le code de déverrouillage de l’appareil. BAYE ne reçoit ni ne stocke ce code ni vos données biométriques.</p>
+        <button className="primary wide" type="button" onClick={registerPasskey} disabled={loading}>{loading ? 'Enregistrement…' : 'Enregistrer la passkey sur ce téléphone'}</button>
+      </div>}
     </form> : <>
       <div className="ownerToolbar">
         <div><span className="ownerOnline"/> <b>Session OWNER authentifiée</b><small>{owner.principal?.id || 'Propriétaire'}</small></div>

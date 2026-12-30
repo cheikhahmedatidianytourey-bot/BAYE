@@ -262,6 +262,7 @@ app.post('/api/owner/webauthn/auth/verify', ownerWebAuthnLimiter, authenticateBa
     }
     const updated = await ownerWebAuthnStore.updateCredentialCounter(
       credential.id,
+      credential.counter,
       verification.authenticationInfo.newCounter
     );
     if (!updated) return res.status(401).json({ error: 'Passkey OWNER désactivée.' });

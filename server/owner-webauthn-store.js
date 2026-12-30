@@ -76,6 +76,19 @@ export function createOwnerWebAuthnStore({ pool, ownerId } = {}) {
     }
   }
 
+  async function consumeEnrollmentAuthorization() {
+    const result = await pool.query(
+      `INSERT INTO baye_owner_enrollment_authorizations (owner_id, consumed_at)
+       VALUES ($1, NOW())
+       ON CONFLICT (owner_id) DO UPDATE
+         SET consumed_at = NOW()
+         WHERE baye_owner_enrollment_authorizations.consumed_at IS NULL
+       RETURNING owner_id`,
+      [ownerId],
+    );
+    return Boolean(result.rows[0]);
+  }
+
   async function listActiveCredentials() {
     const result = await pool.query(
       "SELECT credential_id, public_key, counter, transports FROM baye_owner_passkeys WHERE owner_id = $1 AND status = 'active' ORDER BY created_at ASC",
@@ -182,7 +195,7 @@ export function createOwnerWebAuthnStore({ pool, ownerId } = {}) {
   }
 
   return Object.freeze({
-    getStatus, saveChallenge, consumeChallenge, listActiveCredentials,
+    getStatus, saveChallenge, consumeChallenge, consumeEnrollmentAuthorization, listActiveCredentials,
     getActiveCredential, saveCredential, updateCredentialCounter,
     createSession, authenticateSession, revokeSession,
   });

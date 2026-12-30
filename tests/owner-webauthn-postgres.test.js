@@ -39,6 +39,33 @@ test('PostgreSQL atomically accepts only one concurrent positive counter update'
   }
 });
 
+test('PostgreSQL consumes the first OWNER enrollment authorization exactly once under concurrency', {
+  skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
+}, async () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const ownerId = 'owner-enrollment-race-' + crypto.randomUUID();
+
+  try {
+    const store = createOwnerWebAuthnStore({ pool, ownerId });
+    const outcomes = await Promise.all([
+      store.consumeEnrollmentAuthorization(),
+      store.consumeEnrollmentAuthorization(),
+      store.consumeEnrollmentAuthorization(),
+      store.consumeEnrollmentAuthorization(),
+    ]);
+
+    assert.equal(outcomes.filter(Boolean).length, 1, 'exactly one concurrent enrollment authorization must be consumed');
+    const saved = await pool.query(
+      'SELECT consumed_at FROM baye_owner_enrollment_authorizations WHERE owner_id = $1',
+      [ownerId],
+    );
+    assert.ok(saved.rows[0]?.consumed_at, 'the one-time authorization must be persisted as consumed');
+  } finally {
+    await pool.query('DELETE FROM baye_owner_enrollment_authorizations WHERE owner_id = $1', [ownerId]);
+    await pool.end();
+  }
+});
+
 test('PostgreSQL permits authenticators whose WebAuthn counter remains zero', {
   skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
 }, async () => {

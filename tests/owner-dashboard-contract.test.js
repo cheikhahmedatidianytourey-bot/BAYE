@@ -47,6 +47,16 @@ test('OWNER dashboard requires a platform WebAuthn ceremony before loading prote
   assert.match(dashboard, /api\('\/api\/owner\/audit\?page=1&pageSize=25', nextSessionToken\)/);
 });
 
+test('first OWNER passkey enrollment requires a separate one-time authorization token', () => {
+  assert.match(dashboard, /owner-enrollment-token/);
+  assert.match(dashboard, /enrollmentToken: enrollment/);
+  assert.match(server, /BAYE_OWNER_ENROLLMENT_TOKEN_SHA256/);
+  assert.match(server, /verifyOwnerEnrollmentToken\(req\.body\?\.enrollmentToken, ownerEnrollmentTokenHash\)/);
+  assert.match(server, /consumeEnrollmentAuthorization\(\)/);
+  assert.match(server, /L’autorisation initiale de passkey a déjà été utilisée/);
+  assert.match(server, /app\.post\('\/api\/owner\/webauthn\/register\/options', ownerWebAuthnLimiter, authenticateBayeOwner/);
+});
+
 test('OWNER raw secret is used only for bootstrap and passkey ceremonies', () => {
   assert.match(dashboard, /api\('\/api\/owner\/access', token\.trim\(\)\)/);
   assert.match(dashboard, /\/api\/owner\/webauthn\/auth\/options', token\.trim\(\)/);

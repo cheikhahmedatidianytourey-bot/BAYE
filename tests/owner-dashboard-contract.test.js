@@ -36,3 +36,20 @@ test('OWNER audit view uses a dedicated paginated server endpoint', () => {
   assert.match(dashboard, /refreshAudit/);
   assert.match(dashboard, /Journal d’audit/);
 });
+
+test('OWNER dashboard requires a platform WebAuthn ceremony before loading protected data', () => {
+  assert.match(dashboard, /startAuthentication/);
+  assert.match(dashboard, /startRegistration/);
+  assert.match(dashboard, /\/api\/owner\/webauthn\/auth\/verify/);
+  assert.match(dashboard, /\/api\/owner\/webauthn\/register\/verify/);
+  assert.match(dashboard, /userVerification/); // enforced by the server ceremony options
+  assert.match(dashboard, /api\('\/api\/owner\/admins', sessionToken\)/);
+  assert.match(dashboard, /api\('\/api\/owner\/audit\?page=1&pageSize=25', sessionToken\)/);
+});
+
+test('OWNER raw secret is used only for bootstrap and passkey ceremonies', () => {
+  assert.match(dashboard, /api\('\/api\/owner\/access', token\.trim\(\)\)/);
+  assert.match(dashboard, /\/api\/owner\/webauthn\/auth\/options', token\.trim\(\)/);
+  assert.doesNotMatch(dashboard, /api\('\/api\/owner\/admins', token\.trim\(\)/);
+  assert.doesNotMatch(dashboard, /api\('\/api\/owner\/audit[^']*', token\.trim\(\)/);
+});

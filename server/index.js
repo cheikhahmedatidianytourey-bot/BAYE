@@ -111,7 +111,7 @@ function secureBearerMatch(req,secret){
 }
 
 // BAYE OWNER: raw owner secret is a bootstrap factor only. Dashboard routes require a passkey session.
-const ownerId = process.env.BAYE_OWNER_ID?.trim() || 'primary-owner';
+const ownerId = process.env.BAYE_OWNER_ID?.trim() || '';
 const authenticateBayeOwner = createOwnerAuthenticator({
   ownerTokenHash: process.env.BAYE_OWNER_TOKEN_SHA256,
   ownerId
@@ -138,7 +138,7 @@ try {
 const ownerWebAuthnPool = process.env.DATABASE_URL
   ? new Pool({ connectionString: process.env.DATABASE_URL, max: 3, connectionTimeoutMillis: 5000 })
   : null;
-const ownerWebAuthnStore = ownerWebAuthnPool && ownerWebAuthnOrigin && ownerWebAuthnRpId
+const ownerWebAuthnStore = ownerWebAuthnPool && ownerWebAuthnOrigin && ownerWebAuthnRpId && ownerId
   ? createOwnerWebAuthnStore({ pool: ownerWebAuthnPool, ownerId })
   : null;
 const authenticateBayeOwnerSession = ownerWebAuthnStore

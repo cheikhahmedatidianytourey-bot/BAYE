@@ -37,3 +37,11 @@ test('unverified owner and admin objects cannot receive permissions by claiming 
   assert.equal(hasBayePermission(admin, 'system:manage'), false);
   assert.equal(hasBayePermission({ role: 'user', permissions: OWNER_PERMISSIONS }, 'billing:manage'), false);
 });
+
+
+test('OWNER bootstrap fails closed when the explicit owner identity is missing or malformed', () => {
+  assert.equal(resolveOwnerPrincipal({ authorization: 'Bearer ' + token, ownerTokenHash: tokenHash }), null);
+  assert.equal(resolveOwnerPrincipal({ authorization: 'Bearer ' + token, ownerTokenHash: tokenHash, ownerId: '  ' }), null);
+  assert.equal(resolveOwnerPrincipal({ authorization: 'Bearer ' + token, ownerTokenHash: tokenHash, ownerId: 'owner\\nforged' }), null);
+  assert.equal(resolveOwnerPrincipal({ authorization: 'Bearer ' + token, ownerTokenHash: tokenHash, ownerId: 'owner-test' })?.id, 'owner-test');
+});

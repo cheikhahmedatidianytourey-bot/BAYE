@@ -74,3 +74,9 @@ test('verified OWNER session opens independently from optional dashboard data', 
   assert.match(dashboard, /Journal d’audit indisponible/);
   assert.match(dashboard, /Session OWNER ouverte, mais chargement indisponible/);
 });
+
+
+test('OWNER server refuses an implicit default owner identity', () => {
+  assert.match(server, /const ownerId = process\\.env\\.BAYE_OWNER_ID\\?\\.trim\\(\\) \\|\\| ''/);
+  assert.match(server, /ownerWebAuthnRpId && ownerId/);
+});

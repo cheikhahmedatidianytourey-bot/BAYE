@@ -17,15 +17,16 @@ function validHash(value) {
   return typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
 }
 
-export function resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId = 'primary-owner' } = {}) {
-  if (!validHash(ownerTokenHash) || typeof authorization !== 'string') return null;
+export function resolveOwnerPrincipal({ authorization, ownerTokenHash, ownerId } = {}) {
+  if (!validHash(ownerTokenHash) || typeof authorization !== 'string'
+      || typeof ownerId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{2,63}$/.test(ownerId)) return null;
   const match = /^Bearer ([^\s]+)$/.exec(authorization);
   if (!match || match[1].length < 32) return null;
   const suppliedHash = crypto.createHash('sha256').update(match[1], 'utf8').digest();
   const expectedHash = Buffer.from(ownerTokenHash, 'hex');
   if (!crypto.timingSafeEqual(suppliedHash, expectedHash)) return null;
   const principal = Object.freeze({
-    id: typeof ownerId === 'string' && ownerId.trim() ? ownerId : 'primary-owner',
+    id: ownerId,
     role: 'owner',
     permissions: OWNER_PERMISSIONS,
   });

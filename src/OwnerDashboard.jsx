@@ -106,8 +106,8 @@ export default function OwnerDashboard() {
 
   useEffect(() => {
     if (!sessionToken || !sessionExpiresAt) return undefined;
-    const remaining = Math.max(0, sessionExpiresAt - Date.now());
-    const timer = window.setTimeout(() => {
+    const expireIfNeeded = () => {
+      if (Date.now() < sessionExpiresAt) return;
       setSessionToken('');
       setSessionExpiresAt(0);
       setOwner(null);
@@ -115,8 +115,13 @@ export default function OwnerDashboard() {
       setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
       setNewCredential('');
       setError('La session OWNER a expiré. Authentifiez-vous de nouveau.');
-    }, remaining);
-    return () => window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(expireIfNeeded, Math.max(0, sessionExpiresAt - Date.now()));
+    document.addEventListener('visibilitychange', expireIfNeeded);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', expireIfNeeded);
+    };
   }, [sessionToken, sessionExpiresAt]);
 
   async function refreshAdmins() {

@@ -73,3 +73,48 @@ test('OWNER session middleware attaches only the store-verified principal', asyn
   assert.equal(req.bayePrincipal, principal);
   assert.equal(req.bayeOwnerSessionToken, sessionToken);
 });
+
+
+test('OWNER WebAuthn challenges are consumed once and cannot be replayed', async () => {
+  let consumed = false;
+  const client = {
+    async query(sql) {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (/SELECT id FROM baye_owner_webauthn_challenges/.test(sql)) {
+        return { rows: consumed ? [] : [{ id: 'challenge-row-1' }] };
+      }
+      if (/UPDATE baye_owner_webauthn_challenges SET consumed_at/.test(sql)) {
+        consumed = true;
+        return { rows: [] };
+      }
+      throw new Error('Unexpected SQL: ' + sql);
+    },
+    release() {},
+  };
+  const store = createOwnerWebAuthnStore({
+    ownerId: 'owner-test',
+    pool: { query: async () => ({ rows: [] }), connect: async () => client },
+  });
+  assert.equal(await store.consumeChallenge('authentication', 'a-valid-challenge-value-123'), true);
+  assert.equal(consumed, true);
+  assert.equal(await store.consumeChallenge('authentication', 'a-valid-challenge-value-123'), false);
+});
+
+test('OWNER authenticator counters use compare-and-swap and reject stale concurrent assertions', async () => {
+  let currentCounter = 4;
+  const store = createOwnerWebAuthnStore({
+    ownerId: 'owner-test',
+    pool: {
+      async query(sql, params) {
+        assert.match(sql, /AND counter = \$3/);
+        if (currentCounter !== params[2]) return { rows: [] };
+        currentCounter = params[3];
+        return { rows: [{ id: 'credential-row-1' }] };
+      },
+      async connect() { throw new Error('unexpected connection'); },
+    },
+  });
+  assert.equal(await store.updateCredentialCounter('credential-id-123', 4, 5), true);
+  assert.equal(await store.updateCredentialCounter('credential-id-123', 4, 5), false);
+  assert.equal(currentCounter, 5);
+});

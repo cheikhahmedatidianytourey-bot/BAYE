@@ -60,6 +60,7 @@ export default function OwnerDashboard() {
     if (!token.trim() || loading) return;
     setLoading(true); setError(''); setNotice('');
     try {
+      if (!window.PublicKeyCredential) throw new Error('Ce navigateur ne prend pas en charge les passkeys WebAuthn.');
       const access = await api('/api/owner/access', token.trim());
       if (!access.passkeyEnrolled) {
         setNeedsRegistration(true);

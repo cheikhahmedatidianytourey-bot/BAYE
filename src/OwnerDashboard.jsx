@@ -30,6 +30,7 @@ async function api(path, token, options = {}) {
 
 export default function OwnerDashboard() {
   const [token, setToken] = useState('');
+  const [enrollmentToken, setEnrollmentToken] = useState('');
   const [sessionToken, setSessionToken] = useState('');
   const [needsRegistration, setNeedsRegistration] = useState(false);
   const [sessionExpiresAt, setSessionExpiresAt] = useState(0);
@@ -88,7 +89,8 @@ export default function OwnerDashboard() {
       const access = await api('/api/owner/access', token.trim());
       if (!access.passkeyEnrolled) {
         setNeedsRegistration(true);
-        setNotice('Première configuration : enregistrez la passkey sur ce téléphone. Android demandera une vérification locale.');
+        setEnrollmentToken('');
+        setNotice('Première configuration : une autorisation distincte, à usage unique, est nécessaire avant l’enregistrement de la passkey.');
         return;
       }
       const ceremony = await api('/api/owner/webauthn/auth/options', token.trim(), { method: 'POST', body: '{}' });
@@ -104,11 +106,15 @@ export default function OwnerDashboard() {
   }
 
   async function registerPasskey() {
-    if (!token.trim() || loading) return;
+    const enrollment = enrollmentToken.trim();
+    if (!token.trim() || enrollment.length < 32 || loading) return;
+    setEnrollmentToken('');
     setLoading(true); setError(''); setNotice('');
     try {
       if (!window.PublicKeyCredential) throw new Error('Ce navigateur ne prend pas en charge les passkeys WebAuthn.');
-      const ceremony = await api('/api/owner/webauthn/register/options', token.trim(), { method: 'POST', body: '{}' });
+      const ceremony = await api('/api/owner/webauthn/register/options', token.trim(), {
+        method: 'POST', body: JSON.stringify({ enrollmentToken: enrollment }),
+      });
       const attestation = await startRegistration({ optionsJSON: ceremony.options });
       const verified = await api('/api/owner/webauthn/register/verify', token.trim(), {
         method: 'POST', body: JSON.stringify({ response: attestation, challenge: ceremony.challenge }),
@@ -123,7 +129,7 @@ export default function OwnerDashboard() {
   async function disconnect() {
     const activeToken = sessionToken;
     if (activeToken) await api('/api/owner/logout', activeToken, { method: 'POST', body: '{}' }).catch(() => {});
-    setToken(''); setSessionToken(''); setSessionExpiresAt(0); setNeedsRegistration(false); setOwner(null); setAdmins([]);
+    setToken(''); setEnrollmentToken(''); setSessionToken(''); setSessionExpiresAt(0); setNeedsRegistration(false); setOwner(null); setAdmins([]);
     setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
     setAdminsAvailable(false); setAuditAvailable(false); setNewCredential('');
     setError(''); setNotice('');
@@ -230,7 +236,11 @@ export default function OwnerDashboard() {
       {needsRegistration && <div className="ownerPasskeySetup">
         <p><b>Première configuration de la passkey</b></p>
         <p>Android peut demander votre empreinte ou le code de déverrouillage de l’appareil. BAYE ne reçoit ni ne stocke ce code ni vos données biométriques.</p>
-        <button className="primary wide" type="button" onClick={registerPasskey} disabled={loading}>{loading ? 'Enregistrement…' : 'Enregistrer la passkey sur ce téléphone'}</button>
+        <label htmlFor="owner-enrollment-token">Autorisation distincte d’enrôlement (usage unique)</label>
+        <input id="owner-enrollment-token" type="password" autoComplete="off" value={enrollmentToken}
+          onChange={event => setEnrollmentToken(event.target.value)} placeholder="Coller l’autorisation initiale" minLength={32} required />
+        <small className="ownerHint">Cette autorisation est distincte du jeton OWNER. Le serveur la consomme une seule fois et ne conserve jamais sa valeur brute. En cas d’échec après consommation, une intervention de récupération côté serveur sera nécessaire.</small>
+        <button className="primary wide" type="button" onClick={registerPasskey} disabled={loading || enrollmentToken.trim().length < 32}>{loading ? 'Enregistrement…' : 'Enregistrer la passkey sur ce téléphone'}</button>
       </div>}
     </form> : <>
       <div className="ownerToolbar">

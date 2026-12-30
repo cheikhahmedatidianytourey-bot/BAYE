@@ -124,13 +124,17 @@ export function createOwnerWebAuthnStore({ pool, ownerId } = {}) {
     }
   }
 
-  async function updateCredentialCounter(credentialId, counter) {
-    if (!Number.isSafeInteger(counter) || counter < 0) throw new TypeError('Invalid authenticator counter.');
+  async function updateCredentialCounter(credentialId, expectedCounter, counter) {
+    if (!Number.isSafeInteger(expectedCounter) || expectedCounter < 0
+        || !Number.isSafeInteger(counter) || counter < 0 || counter < expectedCounter) {
+      throw new TypeError('Invalid authenticator counter.');
+    }
     const result = await pool.query(
-      `UPDATE baye_owner_passkeys SET counter = $3, last_used_at = NOW()
+      `UPDATE baye_owner_passkeys SET counter = $4, last_used_at = NOW()
         WHERE owner_id = $1 AND credential_id = $2 AND status = 'active'
+          AND counter = $3
         RETURNING id`,
-      [ownerId, credentialId, counter],
+      [ownerId, credentialId, expectedCounter, counter],
     );
     return Boolean(result.rows[0]);
   }

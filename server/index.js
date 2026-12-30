@@ -2,7 +2,8 @@ import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSC
 import { createAccountQuotaStore } from './account-quota-store.js';
 import { createAccountConversationStore } from './account-conversation-store.js';
 import { createAccountConversationRouter } from './account-conversation-router.js';
-import { OWNER_PERMISSIONS } from './owner-access.js';
+import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
+import { createOwnerWebAuthnStore, createOwnerSessionAuthenticator } from './owner-webauthn-store.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
 import { Pool } from 'pg';
@@ -109,18 +110,173 @@ function secureBearerMatch(req,secret){
   return supplied.length===expected.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
 }
 
-// BAYE OWNER: the owner credential is separate from monitoring and memory secrets.
-const authenticateBayeOwner=createOwnerAuthenticator({
-  ownerTokenHash:process.env.BAYE_OWNER_TOKEN_SHA256,
-  ownerId:process.env.BAYE_OWNER_ID
+// BAYE OWNER: raw owner secret is a bootstrap factor only. Dashboard routes require a passkey session.
+const ownerId = process.env.BAYE_OWNER_ID || 'primary-owner';
+const authenticateBayeOwner = createOwnerAuthenticator({
+  ownerTokenHash: process.env.BAYE_OWNER_TOKEN_SHA256,
+  ownerId
 });
-app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
-  res.setHeader('Cache-Control','no-store');
-  return res.json({
-    authenticated:true,
-    principal:{id:req.bayePrincipal.id,role:req.bayePrincipal.role},
-    permissions:OWNER_PERMISSIONS
-  });
+const ownerWebAuthnOrigin = process.env.BAYE_WEBAUTHN_ORIGIN || process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
+let ownerWebAuthnRpId = process.env.BAYE_WEBAUTHN_RP_ID;
+try {
+  const configuredOrigin = new URL(ownerWebAuthnOrigin);
+  if (configuredOrigin.protocol !== 'https:' && configuredOrigin.hostname !== 'localhost') {
+    throw new Error('HTTPS is required for WebAuthn.');
+  }
+  ownerWebAuthnRpId = ownerWebAuthnRpId || configuredOrigin.hostname;
+  if (configuredOrigin.hostname !== ownerWebAuthnRpId
+      && !configuredOrigin.hostname.endsWith('.' + ownerWebAuthnRpId)) {
+    throw new Error('WebAuthn RP ID does not match configured origin.');
+  }
+} catch (error) {
+  console.error('BAYE OWNER WebAuthn disabled: invalid origin or RP ID configuration.');
+  ownerWebAuthnRpId = null;
+}
+const ownerWebAuthnPool = process.env.DATABASE_URL
+  ? new Pool({ connectionString: process.env.DATABASE_URL, max: 3, connectionTimeoutMillis: 5000 })
+  : null;
+const ownerWebAuthnStore = ownerWebAuthnPool && ownerWebAuthnRpId
+  ? createOwnerWebAuthnStore({ pool: ownerWebAuthnPool, ownerId })
+  : null;
+const authenticateBayeOwnerSession = ownerWebAuthnStore
+  ? createOwnerSessionAuthenticator({ store: ownerWebAuthnStore })
+  : (_req,res) => res.status(503).json({ error: 'La sécurité OWNER WebAuthn nécessite PostgreSQL et une origine HTTPS configurée.' });
+const ownerWebAuthnLimiter = rateLimit({
+  windowMs: 5 * 60_000, max: 8, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Trop de tentatives OWNER. Attendez cinq minutes.' }
+});
+
+app.get('/api/owner/access', authenticateBayeOwner, async (_req,res) => {
+  if (!ownerWebAuthnStore) return res.status(503).json({ error: 'Sécurité OWNER WebAuthn non configurée.' });
+  try {
+    const status = await ownerWebAuthnStore.getStatus();
+    res.setHeader('Cache-Control','no-store');
+    return res.json({ authenticated: true, passkeyEnrolled: status.enrolled });
+  } catch {
+    return res.status(503).json({ error: 'État de sécurité OWNER indisponible.' });
+  }
+});
+
+app.post('/api/owner/webauthn/register/options', ownerWebAuthnLimiter, authenticateBayeOwner, async (_req,res) => {
+  if (!ownerWebAuthnStore || !ownerWebAuthnRpId) return res.status(503).json({ error: 'Sécurité OWNER WebAuthn non configurée.' });
+  try {
+    if ((await ownerWebAuthnStore.getStatus()).enrolled) return res.status(409).json({ error: 'Une passkey OWNER est déjà enregistrée.' });
+    const options = await generateRegistrationOptions({
+      rpName: 'BAYE OWNER',
+      rpID: ownerWebAuthnRpId,
+      userID: Buffer.from(ownerId, 'utf8'),
+      userName: ownerId,
+      attestationType: 'none',
+      authenticatorSelection: {
+        authenticatorAttachment: 'platform',
+        residentKey: 'preferred',
+        userVerification: 'required'
+      },
+      timeout: 60_000
+    });
+    await ownerWebAuthnStore.saveChallenge('registration', options.challenge);
+    res.setHeader('Cache-Control','no-store');
+    return res.json({ options, challenge: options.challenge });
+  } catch {
+    return res.status(503).json({ error: 'Préparation de l’enregistrement passkey impossible.' });
+  }
+});
+
+app.post('/api/owner/webauthn/register/verify', ownerWebAuthnLimiter, authenticateBayeOwner, async (req,res) => {
+  if (!ownerWebAuthnStore || !ownerWebAuthnRpId) return res.status(503).json({ error: 'Sécurité OWNER WebAuthn non configurée.' });
+  try {
+    const { response, challenge } = req.body || {};
+    if (!response || typeof challenge !== 'string' || !(await ownerWebAuthnStore.consumeChallenge('registration', challenge))) {
+      return res.status(400).json({ error: 'Challenge passkey absent, expiré ou déjà utilisé.' });
+    }
+    const verification = await verifyRegistrationResponse({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: ownerWebAuthnOrigin,
+      expectedRPID: ownerWebAuthnRpId,
+      requireUserVerification: true
+    });
+    if (!verification.verified || !verification.registrationInfo) {
+      return res.status(401).json({ error: 'Vérification locale de la passkey refusée.' });
+    }
+    const info = verification.registrationInfo;
+    const credential = info.credential;
+    const saved = await ownerWebAuthnStore.saveCredential(
+      { id: credential.id, publicKey: Buffer.from(credential.publicKey), counter: credential.counter, transports: credential.transports || [] },
+      info.credentialDeviceType,
+      info.credentialBackedUp
+    );
+    if (!saved) return res.status(409).json({ error: 'Une passkey OWNER existe déjà. Aucun remplacement automatique n’est autorisé.' });
+    const session = await ownerWebAuthnStore.createSession();
+    res.setHeader('Cache-Control','no-store');
+    return res.status(201).json({ authenticated: true, sessionToken: session.token, expiresIn: session.expiresIn });
+  } catch {
+    return res.status(401).json({ error: 'Enregistrement passkey non validé. Recommencez une cérémonie.' });
+  }
+});
+
+app.post('/api/owner/webauthn/auth/options', ownerWebAuthnLimiter, authenticateBayeOwner, async (_req,res) => {
+  if (!ownerWebAuthnStore || !ownerWebAuthnRpId) return res.status(503).json({ error: 'Sécurité OWNER WebAuthn non configurée.' });
+  try {
+    const credentials = await ownerWebAuthnStore.listActiveCredentials();
+    if (!credentials.length) return res.status(409).json({ error: 'Aucune passkey OWNER enregistrée.' });
+    const options = await generateAuthenticationOptions({
+      rpID: ownerWebAuthnRpId,
+      allowCredentials: credentials.map(credential => ({
+        id: credential.id,
+        transports: credential.transports
+      })),
+      userVerification: 'required',
+      timeout: 60_000
+    });
+    await ownerWebAuthnStore.saveChallenge('authentication', options.challenge);
+    res.setHeader('Cache-Control','no-store');
+    return res.json({ options, challenge: options.challenge });
+  } catch {
+    return res.status(503).json({ error: 'Préparation de la vérification passkey impossible.' });
+  }
+});
+
+app.post('/api/owner/webauthn/auth/verify', ownerWebAuthnLimiter, authenticateBayeOwner, async (req,res) => {
+  if (!ownerWebAuthnStore || !ownerWebAuthnRpId) return res.status(503).json({ error: 'Sécurité OWNER WebAuthn non configurée.' });
+  try {
+    const { response, challenge } = req.body || {};
+    if (!response || typeof challenge !== 'string' || !(await ownerWebAuthnStore.consumeChallenge('authentication', challenge))) {
+      return res.status(400).json({ error: 'Challenge passkey absent, expiré ou déjà utilisé.' });
+    }
+    const credential = await ownerWebAuthnStore.getActiveCredential(response.id);
+    if (!credential) return res.status(401).json({ error: 'Passkey OWNER inconnue ou révoquée.' });
+    const verification = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: ownerWebAuthnOrigin,
+      expectedRPID: ownerWebAuthnRpId,
+      credential,
+      requireUserVerification: true
+    });
+    if (!verification.verified || !verification.authenticationInfo.userVerified) {
+      return res.status(401).json({ error: 'Vérification locale de la passkey refusée.' });
+    }
+    const updated = await ownerWebAuthnStore.updateCredentialCounter(
+      credential.id,
+      verification.authenticationInfo.newCounter
+    );
+    if (!updated) return res.status(401).json({ error: 'Passkey OWNER désactivée.' });
+    const session = await ownerWebAuthnStore.createSession();
+    res.setHeader('Cache-Control','no-store');
+    return res.json({ authenticated: true, sessionToken: session.token, expiresIn: session.expiresIn });
+  } catch {
+    return res.status(401).json({ error: 'Authentification passkey non validée.' });
+  }
+});
+
+app.post('/api/owner/logout', authenticateBayeOwnerSession, async (req,res) => {
+  try {
+    await ownerWebAuthnStore.revokeSession(req.bayeOwnerSessionToken);
+    return res.json({ loggedOut: true });
+  } catch {
+    return res.status(503).json({ error: 'Fermeture de session impossible.' });
+  }
 });
 
 // Persistent admin access stays disabled until DATABASE_URL is configured.
@@ -189,7 +345,7 @@ app.get('/api/owner/admin/access', authenticateBayeAdmin, (req,res) => {
   });
 });
 
-app.get('/api/owner/audit', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+app.get('/api/owner/audit', authenticateBayeOwnerSession, requireOwnerAdminStore, async (req,res) => {
   try {
     const parseInteger = (value, fallback) => {
       if (value === undefined) return fallback;
@@ -216,7 +372,7 @@ app.get('/api/owner/audit', authenticateBayeOwner, requireOwnerAdminStore, async
   }
 });
 
-app.get('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, async (_req,res) => {
+app.get('/api/owner/admins', authenticateBayeOwnerSession, requireOwnerAdminStore, async (_req,res) => {
   try {
     return res.json({ admins: await ownerAdminStore.listAdmins() });
   } catch {
@@ -224,7 +380,7 @@ app.get('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, asyn
   }
 });
 
-app.post('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+app.post('/api/owner/admins', authenticateBayeOwnerSession, requireOwnerAdminStore, async (req,res) => {
   try {
     const result = await ownerAdminStore.createAdmin({
       input: req.body,
@@ -243,7 +399,7 @@ app.post('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, asy
   }
 });
 
-app.delete('/api/owner/admins/:id', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+app.delete('/api/owner/admins/:id', authenticateBayeOwnerSession, requireOwnerAdminStore, async (req,res) => {
   try {
     const result = await ownerAdminStore.revokeAdmin({
       adminId: req.params.id,

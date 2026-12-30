@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS baye_owner_passkeys (
 );
 CREATE INDEX IF NOT EXISTS baye_owner_passkeys_owner_status_idx
   ON baye_owner_passkeys(owner_id, status, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS baye_owner_passkeys_one_active_per_owner_idx
+  ON baye_owner_passkeys(owner_id) WHERE status = 'active';
 
 CREATE TABLE IF NOT EXISTS baye_owner_webauthn_challenges (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

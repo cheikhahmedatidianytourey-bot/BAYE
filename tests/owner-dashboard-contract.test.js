@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const dashboard = await readFile(new URL('../src/OwnerDashboard.jsx', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
 const navigation = await readFile(new URL('../src/navigation.js', import.meta.url), 'utf8');
+const server = await readFile(new URL('../server/index.js', import.meta.url), 'utf8');
 
 test('OWNER dashboard uses server-authenticated endpoints', () => {
   assert.match(dashboard, /\/api\/owner\/access/);
@@ -42,7 +43,6 @@ test('OWNER dashboard requires a platform WebAuthn ceremony before loading prote
   assert.match(dashboard, /startRegistration/);
   assert.match(dashboard, /\/api\/owner\/webauthn\/auth\/verify/);
   assert.match(dashboard, /\/api\/owner\/webauthn\/register\/verify/);
-  assert.match(dashboard, /userVerification/); // enforced by the server ceremony options
   assert.match(dashboard, /api\('\/api\/owner\/admins', sessionToken\)/);
   assert.match(dashboard, /api\('\/api\/owner\/audit\?page=1&pageSize=25', sessionToken\)/);
 });
@@ -52,4 +52,14 @@ test('OWNER raw secret is used only for bootstrap and passkey ceremonies', () =>
   assert.match(dashboard, /\/api\/owner\/webauthn\/auth\/options', token\.trim\(\)/);
   assert.doesNotMatch(dashboard, /api\('\/api\/owner\/admins', token\.trim\(\)/);
   assert.doesNotMatch(dashboard, /api\('\/api\/owner\/audit[^']*', token\.trim\(\)/);
+});
+
+test('server requires verified platform user verification and a WebAuthn session on dashboard routes', () => {
+  assert.match(server, /authenticatorAttachment:\s*'platform'/);
+  assert.match(server, /userVerification:\s*'required'/);
+  assert.match(server, /requireUserVerification:\s*true/);
+  assert.match(server, /app\.get\('\/api\/owner\/admins', authenticateBayeOwnerSession/);
+  assert.match(server, /app\.get\('\/api\/owner\/audit', authenticateBayeOwnerSession/);
+  assert.match(server, /app\.post\('\/api\/owner\/admins', authenticateBayeOwnerSession/);
+  assert.match(server, /app\.delete\('\/api\/owner\/admins\/\:id', authenticateBayeOwnerSession/);
 });

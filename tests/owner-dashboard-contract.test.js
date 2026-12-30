@@ -44,7 +44,7 @@ test('OWNER dashboard requires a platform WebAuthn ceremony before loading prote
   assert.match(dashboard, /\/api\/owner\/webauthn\/auth\/verify/);
   assert.match(dashboard, /\/api\/owner\/webauthn\/register\/verify/);
   assert.match(dashboard, /api\('\/api\/owner\/admins', sessionToken\)/);
-  assert.match(dashboard, /api\('\/api\/owner\/audit\?page=1&pageSize=25', sessionToken\)/);
+  assert.match(dashboard, /api\('\/api\/owner\/audit\?page=1&pageSize=25', nextSessionToken\)/);
 });
 
 test('OWNER raw secret is used only for bootstrap and passkey ceremonies', () => {

@@ -196,7 +196,7 @@ app.post('/api/owner/webauthn/register/verify', ownerWebAuthnLimiter, authentica
       expectedRPID: ownerWebAuthnRpId,
       requireUserVerification: true
     });
-    if (!verification.verified || !verification.registrationInfo) {
+    if (!verification.verified || !verification.registrationInfo || !verification.registrationInfo.userVerified) {
       return res.status(401).json({ error: 'Vérification locale de la passkey refusée.' });
     }
     const info = verification.registrationInfo;

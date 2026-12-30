@@ -5,6 +5,7 @@ import { createAccountConversationRouter } from './account-conversation-router.j
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { createOwnerWebAuthnStore, createOwnerSessionAuthenticator } from './owner-webauthn-store.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
+import { createPostgresOwnerRateLimiter } from './owner-rate-limit-store.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
 import { Pool } from 'pg';
 import express from 'express';
@@ -144,9 +145,10 @@ const ownerWebAuthnStore = ownerWebAuthnPool && ownerWebAuthnOrigin && ownerWebA
 const authenticateBayeOwnerSession = ownerWebAuthnStore
   ? createOwnerSessionAuthenticator({ store: ownerWebAuthnStore })
   : (_req,res) => res.status(503).json({ error: 'La sécurité OWNER WebAuthn nécessite PostgreSQL et une origine HTTPS configurée.' });
-const ownerWebAuthnLimiter = rateLimit({
-  windowMs: 5 * 60_000, max: 8, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'Trop de tentatives OWNER. Attendez cinq minutes.' }
+const ownerWebAuthnLimiter = createPostgresOwnerRateLimiter({
+  pool: ownerWebAuthnPool,
+  windowMs: 5 * 60_000,
+  max: 8
 });
 
 app.get('/api/owner/access', ownerWebAuthnLimiter, authenticateBayeOwner, async (_req,res) => {

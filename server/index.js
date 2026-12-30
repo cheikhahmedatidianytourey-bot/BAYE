@@ -116,26 +116,29 @@ const authenticateBayeOwner = createOwnerAuthenticator({
   ownerTokenHash: process.env.BAYE_OWNER_TOKEN_SHA256,
   ownerId
 });
-const ownerWebAuthnOrigin = process.env.BAYE_WEBAUTHN_ORIGIN || process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
+const ownerWebAuthnOriginInput = process.env.BAYE_WEBAUTHN_ORIGIN || process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
+let ownerWebAuthnOrigin = null;
 let ownerWebAuthnRpId = process.env.BAYE_WEBAUTHN_RP_ID;
 try {
-  const configuredOrigin = new URL(ownerWebAuthnOrigin);
-  if (configuredOrigin.protocol !== 'https:' && configuredOrigin.hostname !== 'localhost') {
-    throw new Error('HTTPS is required for WebAuthn.');
+  const configuredOrigin = new URL(ownerWebAuthnOriginInput);
+  if ((configuredOrigin.protocol !== 'https:' && configuredOrigin.hostname !== 'localhost')
+      || configuredOrigin.pathname !== '/' || configuredOrigin.search || configuredOrigin.hash) {
+    throw new Error('A clean HTTPS origin is required for WebAuthn.');
   }
+  ownerWebAuthnOrigin = configuredOrigin.origin;
   ownerWebAuthnRpId = ownerWebAuthnRpId || configuredOrigin.hostname;
-  if (configuredOrigin.hostname !== ownerWebAuthnRpId
-      && !configuredOrigin.hostname.endsWith('.' + ownerWebAuthnRpId)) {
-    throw new Error('WebAuthn RP ID does not match configured origin.');
+  if (configuredOrigin.hostname !== ownerWebAuthnRpId) {
+    throw new Error('WebAuthn RP ID must exactly match the configured origin host.');
   }
-} catch (error) {
+} catch {
   console.error('BAYE OWNER WebAuthn disabled: invalid origin or RP ID configuration.');
+  ownerWebAuthnOrigin = null;
   ownerWebAuthnRpId = null;
 }
 const ownerWebAuthnPool = process.env.DATABASE_URL
   ? new Pool({ connectionString: process.env.DATABASE_URL, max: 3, connectionTimeoutMillis: 5000 })
   : null;
-const ownerWebAuthnStore = ownerWebAuthnPool && ownerWebAuthnRpId
+const ownerWebAuthnStore = ownerWebAuthnPool && ownerWebAuthnOrigin && ownerWebAuthnRpId
   ? createOwnerWebAuthnStore({ pool: ownerWebAuthnPool, ownerId })
   : null;
 const authenticateBayeOwnerSession = ownerWebAuthnStore

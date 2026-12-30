@@ -172,7 +172,7 @@ app.post('/api/owner/webauthn/register/options', ownerWebAuthnLimiter, authentic
       attestationType: 'none',
       authenticatorSelection: {
         authenticatorAttachment: 'platform',
-        residentKey: 'preferred',
+        residentKey: 'discouraged',
         userVerification: 'required'
       },
       timeout: 60_000

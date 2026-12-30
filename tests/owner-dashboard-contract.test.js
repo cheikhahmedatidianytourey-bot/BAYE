@@ -63,3 +63,14 @@ test('server requires verified platform user verification and a WebAuthn session
   assert.match(server, /app\.post\('\/api\/owner\/admins', authenticateBayeOwnerSession/);
   assert.match(server, /app\.delete\('\/api\/owner\/admins\/\:id', authenticateBayeOwnerSession/);
 });
+
+test('verified OWNER session opens independently from optional dashboard data', () => {
+  const sessionSetup = dashboard.indexOf('setSessionToken(nextSessionToken);');
+  const dataLoad = dashboard.indexOf('Promise.allSettled([');
+  assert.ok(sessionSetup >= 0 && dataLoad > sessionSetup);
+  assert.match(dashboard, /setAdminsAvailable\(false\)/);
+  assert.match(dashboard, /setAuditAvailable\(false\)/);
+  assert.match(dashboard, /Registre indisponible/);
+  assert.match(dashboard, /Journal d’audit indisponible/);
+  assert.match(dashboard, /Session OWNER ouverte, mais chargement indisponible/);
+});

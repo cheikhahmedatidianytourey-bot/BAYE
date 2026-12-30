@@ -6,6 +6,7 @@ import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthen
 import { createOwnerWebAuthnStore, createOwnerSessionAuthenticator } from './owner-webauthn-store.js';
 import { createOwnerAuthenticator } from './owner-middleware.js';
 import { createPostgresOwnerRateLimiter } from './owner-rate-limit-store.js';
+import { verifyOwnerEnrollmentToken } from './owner-enrollment.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
 import { Pool } from 'pg';
 import express from 'express';
@@ -113,6 +114,7 @@ function secureBearerMatch(req,secret){
 
 // BAYE OWNER: raw owner secret is a bootstrap factor only. Dashboard routes require a passkey session.
 const ownerId = process.env.BAYE_OWNER_ID?.trim() || '';
+const ownerEnrollmentTokenHash = process.env.BAYE_OWNER_ENROLLMENT_TOKEN_SHA256 || '';
 const authenticateBayeOwner = createOwnerAuthenticator({
   ownerTokenHash: process.env.BAYE_OWNER_TOKEN_SHA256,
   ownerId
@@ -162,10 +164,17 @@ app.get('/api/owner/access', ownerWebAuthnLimiter, authenticateBayeOwner, async 
   }
 });
 
-app.post('/api/owner/webauthn/register/options', ownerWebAuthnLimiter, authenticateBayeOwner, async (_req,res) => {
+app.post('/api/owner/webauthn/register/options', ownerWebAuthnLimiter, authenticateBayeOwner, async (req,res) => {
   if (!ownerWebAuthnStore || !ownerWebAuthnRpId) return res.status(503).json({ error: 'Sécurité OWNER WebAuthn non configurée.' });
+  if (!/^[a-f0-9]{64}$/i.test(ownerEnrollmentTokenHash)) return res.status(503).json({ error: 'Autorisation initiale de passkey non configurée.' });
+  if (!verifyOwnerEnrollmentToken(req.body?.enrollmentToken, ownerEnrollmentTokenHash)) {
+    return res.status(401).json({ error: 'Autorisation initiale de passkey invalide.' });
+  }
   try {
     if ((await ownerWebAuthnStore.getStatus()).enrolled) return res.status(409).json({ error: 'Une passkey OWNER est déjà enregistrée.' });
+    if (!(await ownerWebAuthnStore.consumeEnrollmentAuthorization())) {
+      return res.status(409).json({ error: 'L’autorisation initiale de passkey a déjà été utilisée.' });
+    }
     const options = await generateRegistrationOptions({
       rpName: 'BAYE OWNER',
       rpID: ownerWebAuthnRpId,

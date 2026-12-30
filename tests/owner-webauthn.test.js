@@ -100,6 +100,23 @@ test('OWNER WebAuthn challenges are consumed once and cannot be replayed', async
   assert.equal(await store.consumeChallenge('authentication', 'a-valid-challenge-value-123'), false);
 });
 
+test('OWNER initial passkey enrollment authorization is consumed only once', async () => {
+  let consumed = false;
+  const pool = {
+    async query(sql, params) {
+      assert.match(sql, /INSERT INTO baye_owner_enrollment_authorizations/);
+      assert.equal(params[0], 'owner-test');
+      if (consumed) return { rows: [] };
+      consumed = true;
+      return { rows: [{ owner_id: 'owner-test' }] };
+    },
+    async connect() { throw new Error('unexpected connection'); },
+  };
+  const store = createOwnerWebAuthnStore({ pool, ownerId: 'owner-test' });
+  assert.equal(await store.consumeEnrollmentAuthorization(), true);
+  assert.equal(await store.consumeEnrollmentAuthorization(), false);
+});
+
 test('OWNER authenticator counters use compare-and-swap and reject stale concurrent assertions', async () => {
   let currentCounter = 4;
   const store = createOwnerWebAuthnStore({

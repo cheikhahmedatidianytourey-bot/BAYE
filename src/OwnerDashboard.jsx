@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
 const API = 'https://baye-ai-gateway.onrender.com';
@@ -32,6 +32,7 @@ export default function OwnerDashboard() {
   const [token, setToken] = useState('');
   const [sessionToken, setSessionToken] = useState('');
   const [needsRegistration, setNeedsRegistration] = useState(false);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState(0);
   const [owner, setOwner] = useState(null);
   const [admins, setAdmins] = useState([]);
   const [audit, setAudit] = useState({ items: [], page: 1, pageSize: 25, total: 0 });
@@ -41,10 +42,12 @@ export default function OwnerDashboard() {
   const [newCredential, setNewCredential] = useState('');
   const [form, setForm] = useState({ displayName: '', email: '', permissions: ['users:read'] });
 
-  async function openDashboard(nextSessionToken) {
+  async function openDashboard(nextSessionToken, expiresIn = 600) {
+    setToken('');
     const registry = await api('/api/owner/admins', nextSessionToken);
     const auditLog = await api('/api/owner/audit?page=1&pageSize=25', nextSessionToken);
     setSessionToken(nextSessionToken);
+    setSessionExpiresAt(Date.now() + Math.max(1, Number(expiresIn) || 600) * 1000);
     setOwner({ authenticated: true, principal: { id: 'Propriétaire' } });
     setAdmins(registry.admins || []);
     setAudit(auditLog);
@@ -68,7 +71,7 @@ export default function OwnerDashboard() {
       const verified = await api('/api/owner/webauthn/auth/verify', token.trim(), {
         method: 'POST', body: JSON.stringify({ response: assertion, challenge: ceremony.challenge }),
       });
-      await openDashboard(verified.sessionToken);
+      await openDashboard(verified.sessionToken, verified.expiresIn);
     } catch (err) {
       setOwner(null); setAdmins([]);
       setError(err.message || 'Authentification OWNER impossible.');
@@ -95,10 +98,25 @@ export default function OwnerDashboard() {
   async function disconnect() {
     const activeToken = sessionToken;
     if (activeToken) await api('/api/owner/logout', activeToken, { method: 'POST', body: '{}' }).catch(() => {});
-    setToken(''); setSessionToken(''); setNeedsRegistration(false); setOwner(null); setAdmins([]);
+    setToken(''); setSessionToken(''); setSessionExpiresAt(0); setNeedsRegistration(false); setOwner(null); setAdmins([]);
     setAudit({ items: [], page: 1, pageSize: 25, total: 0 }); setNewCredential('');
     setError(''); setNotice('');
   }
+
+  useEffect(() => {
+    if (!sessionToken || !sessionExpiresAt) return undefined;
+    const remaining = Math.max(0, sessionExpiresAt - Date.now());
+    const timer = window.setTimeout(() => {
+      setSessionToken('');
+      setSessionExpiresAt(0);
+      setOwner(null);
+      setAdmins([]);
+      setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+      setNewCredential('');
+      setError('La session OWNER a expiré. Authentifiez-vous de nouveau.');
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [sessionToken, sessionExpiresAt]);
 
   async function refreshAdmins() {
     const result = await api('/api/owner/admins', sessionToken);

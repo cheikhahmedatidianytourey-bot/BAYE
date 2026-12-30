@@ -57,15 +57,15 @@ export default function OwnerDashboard() {
     if (!token.trim() || loading) return;
     setLoading(true); setError(''); setNotice('');
     try {
-      const access = await api('/api/owner/access', sessionToken);
+      const access = await api('/api/owner/access', token.trim());
       if (!access.passkeyEnrolled) {
         setNeedsRegistration(true);
         setNotice('Première configuration : enregistrez la passkey sur ce téléphone. Android demandera une vérification locale.');
         return;
       }
-      const ceremony = await api('/api/owner/webauthn/auth/options', sessionToken, { method: 'POST', body: '{}' });
+      const ceremony = await api('/api/owner/webauthn/auth/options', token.trim(), { method: 'POST', body: '{}' });
       const assertion = await startAuthentication({ optionsJSON: ceremony.options });
-      const verified = await api('/api/owner/webauthn/auth/verify', sessionToken, {
+      const verified = await api('/api/owner/webauthn/auth/verify', token.trim(), {
         method: 'POST', body: JSON.stringify({ response: assertion, challenge: ceremony.challenge }),
       });
       await openDashboard(verified.sessionToken);
@@ -115,7 +115,7 @@ export default function OwnerDashboard() {
     if (loading) return;
     setLoading(true); setError(''); setNotice(''); setNewCredential('');
     try {
-      const result = await api('/api/owner/admins', token.trim(), {
+      const result = await api('/api/owner/admins', sessionToken, {
         method: 'POST', body: JSON.stringify(form),
       });
       setAdmins(current => [result.admin, ...current.filter(item => item.id !== result.admin.id)]);

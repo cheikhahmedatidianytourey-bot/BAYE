@@ -38,6 +38,10 @@ export function createOwnerWebAuthnStore({ pool, ownerId } = {}) {
       throw new TypeError('Invalid WebAuthn challenge.');
     }
     await pool.query(
+      "DELETE FROM baye_owner_webauthn_challenges WHERE owner_id = $1 AND (expires_at <= NOW() OR consumed_at IS NOT NULL) AND created_at < NOW() - INTERVAL '1 hour'",
+      [ownerId],
+    );
+    await pool.query(
       'INSERT INTO baye_owner_webauthn_challenges (owner_id, purpose, challenge, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL \'5 minutes\')',
       [ownerId, purpose, challenge],
     );
@@ -154,13 +158,12 @@ export function createOwnerWebAuthnStore({ pool, ownerId } = {}) {
     const result = await pool.query(
       `UPDATE baye_owner_sessions SET last_used_at = NOW()
         WHERE owner_id = $1 AND token_hash = $2 AND revoked_at IS NULL AND expires_at > NOW()
-        RETURNING token_hash`,
+        RETURNING id`,
       [ownerId, tokenHash],
     );
-    const row = result.rows[0];
-    return row ? resolveOwnerPrincipal({
+    return result.rows[0] ? resolveOwnerPrincipal({
       authorization: 'Bearer ' + token,
-      ownerTokenHash: row.token_hash,
+      ownerTokenHash: tokenHash,
       ownerId,
     }) : null;
   }

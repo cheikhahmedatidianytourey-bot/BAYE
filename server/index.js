@@ -162,7 +162,7 @@ app.use('/api/owner', createOwnerWebAuthnRouter({
   rpId: ownerWebAuthnRpId,
   ownerId,
   enrollmentTokenHash: ownerEnrollmentTokenHash,
-  verifyEnrollmentToken,
+  verifyEnrollmentToken: verifyOwnerEnrollmentToken,
   generateRegistrationOptions,
   verifyRegistrationResponse,
   generateAuthenticationOptions,

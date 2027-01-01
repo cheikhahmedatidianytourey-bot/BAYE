@@ -89,6 +89,62 @@ export function createOwnerWebAuthnStore({ pool, ownerId } = {}) {
     return Boolean(result.rows[0]);
   }
 
+  async function consumeEnrollmentAuthorizationAndSaveChallenge(challenge) {
+    if (typeof challenge !== 'string' || challenge.length < 16 || challenge.length > 512) {
+      throw new TypeError('Invalid WebAuthn challenge.');
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const authorization = await client.query(
+        `INSERT INTO baye_owner_enrollment_authorizations (owner_id, consumed_at)
+         VALUES ($1, NOW())
+         ON CONFLICT (owner_id) DO UPDATE
+           SET consumed_at = NOW()
+           WHERE baye_owner_enrollment_authorizations.consumed_at IS NULL
+         RETURNING owner_id`,
+        [ownerId],
+      );
+
+      if (!authorization.rows[0]) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+
+      const enrolled = await client.query(
+        "SELECT id FROM baye_owner_passkeys WHERE owner_id = $1 AND status = 'active' LIMIT 1",
+        [ownerId],
+      );
+
+      if (enrolled.rows.length) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+
+      await client.query(
+        "DELETE FROM baye_owner_webauthn_challenges WHERE owner_id = $1 AND (expires_at <= NOW() OR consumed_at IS NOT NULL) AND created_at < NOW() - INTERVAL '1 hour'",
+        [ownerId],
+      );
+
+      await client.query(
+        `INSERT INTO baye_owner_webauthn_challenges
+          (owner_id, purpose, challenge, expires_at)
+         VALUES ($1, 'registration', $2, NOW() + INTERVAL '5 minutes')`,
+        [ownerId, challenge],
+      );
+
+      await client.query('COMMIT');
+      return true;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async function listActiveCredentials() {
     const result = await pool.query(
       "SELECT credential_id, public_key, counter, transports FROM baye_owner_passkeys WHERE owner_id = $1 AND status = 'active' ORDER BY created_at ASC",
@@ -195,7 +251,8 @@ export function createOwnerWebAuthnStore({ pool, ownerId } = {}) {
   }
 
   return Object.freeze({
-    getStatus, saveChallenge, consumeChallenge, consumeEnrollmentAuthorization, listActiveCredentials,
+    getStatus, saveChallenge, consumeChallenge, consumeEnrollmentAuthorization,
+    consumeEnrollmentAuthorizationAndSaveChallenge, listActiveCredentials,
     getActiveCredential, saveCredential, updateCredentialCounter,
     createSession, authenticateSession, revokeSession,
   });

@@ -93,3 +93,99 @@ test('PostgreSQL permits authenticators whose WebAuthn counter remains zero', {
     await pool.end();
   }
 });
+
+
+test('PostgreSQL atomically consumes enrollment authorization and saves one registration challenge', {
+  skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
+}, async () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const ownerId = 'owner-atomic-enrollment-' + crypto.randomUUID();
+
+  try {
+    const store = createOwnerWebAuthnStore({ pool, ownerId });
+    const challenges = Array.from(
+      { length: 8 },
+      (_, index) => `registration-challenge-${index}-${crypto.randomUUID()}`,
+    );
+
+    const outcomes = await Promise.all(
+      challenges.map(challenge =>
+        store.consumeEnrollmentAuthorizationAndSaveChallenge(challenge)
+      ),
+    );
+
+    assert.equal(
+      outcomes.filter(Boolean).length,
+      1,
+      'exactly one concurrent registration attempt must succeed',
+    );
+
+    const saved = await pool.query(
+      `SELECT purpose, challenge, consumed_at
+         FROM baye_owner_webauthn_challenges
+        WHERE owner_id = $1`,
+      [ownerId],
+    );
+
+    assert.equal(saved.rows.length, 1, 'exactly one registration challenge must be saved');
+    assert.equal(saved.rows[0].purpose, 'registration');
+    assert.ok(challenges.includes(saved.rows[0].challenge));
+    assert.ok(saved.rows[0].consumed_at === null);
+
+    const authorization = await pool.query(
+      'SELECT consumed_at FROM baye_owner_enrollment_authorizations WHERE owner_id = $1',
+      [ownerId],
+    );
+    assert.ok(authorization.rows[0]?.consumed_at);
+
+    const replay = await store.consumeEnrollmentAuthorizationAndSaveChallenge(
+      'registration-replay-' + crypto.randomUUID(),
+    );
+    assert.equal(replay, false, 'a consumed authorization must not be reused');
+  } finally {
+    await pool.query('DELETE FROM baye_owner_webauthn_challenges WHERE owner_id = $1', [ownerId]);
+    await pool.query('DELETE FROM baye_owner_enrollment_authorizations WHERE owner_id = $1', [ownerId]);
+    await pool.end();
+  }
+});
+
+test('PostgreSQL refuses initial enrollment when an active passkey already exists', {
+  skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
+}, async () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 2 });
+  const ownerId = 'owner-already-enrolled-' + crypto.randomUUID();
+  const credentialId = 'credential-existing-' + crypto.randomUUID();
+
+  try {
+    await pool.query(
+      `INSERT INTO baye_owner_passkeys
+        (owner_id, credential_id, public_key, counter, transports, device_type, backed_up)
+       VALUES ($1, $2, $3, 0, ARRAY['internal'], 'singleDevice', FALSE)`,
+      [ownerId, credentialId, Buffer.from('aabbcc', 'hex')],
+    );
+
+    const store = createOwnerWebAuthnStore({ pool, ownerId });
+    const result = await store.consumeEnrollmentAuthorizationAndSaveChallenge(
+      'registration-blocked-' + crypto.randomUUID(),
+    );
+
+    assert.equal(result, false);
+
+    const authorization = await pool.query(
+      'SELECT owner_id FROM baye_owner_enrollment_authorizations WHERE owner_id = $1',
+      [ownerId],
+    );
+    assert.equal(authorization.rows.length, 0, 'authorization must roll back');
+
+    const challenges = await pool.query(
+      'SELECT id FROM baye_owner_webauthn_challenges WHERE owner_id = $1',
+      [ownerId],
+    );
+    assert.equal(challenges.rows.length, 0, 'no registration challenge may be saved');
+  } finally {
+    await pool.query('DELETE FROM baye_owner_webauthn_challenges WHERE owner_id = $1', [ownerId]);
+    await pool.query('DELETE FROM baye_owner_enrollment_authorizations WHERE owner_id = $1', [ownerId]);
+    await pool.query('DELETE FROM baye_owner_passkeys WHERE owner_id = $1', [ownerId]);
+    await pool.end();
+  }
+});

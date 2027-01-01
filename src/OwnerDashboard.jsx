@@ -17,7 +17,7 @@ async function api(path, token, options = {}) {
   const response = await fetch(API + path, {
     ...options,
     headers: {
-      Authorization: 'Bearer ' + token,
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(options.headers || {}),
     },
@@ -80,6 +80,27 @@ export default function OwnerDashboard() {
     }
   }
 
+  async function authenticateWithPasskey() {
+    const ceremony = await api('/api/owner/webauthn/auth/options', null, { method: 'POST', body: '{}' });
+    const assertion = await startAuthentication({ optionsJSON: ceremony.options });
+    const verified = await api('/api/owner/webauthn/auth/verify', null, {
+      method: 'POST', body: JSON.stringify({ response: assertion, challenge: ceremony.challenge }),
+    });
+    await openDashboard(verified.sessionToken, verified.expiresIn);
+  }
+
+  async function connectWithPasskey() {
+    if (loading) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      if (!window.PublicKeyCredential) throw new Error('Ce navigateur ne prend pas en charge les passkeys WebAuthn.');
+      await authenticateWithPasskey();
+    } catch (err) {
+      setOwner(null); setAdmins([]);
+      setError(err.message || 'Authentification par passkey impossible.');
+    } finally { setLoading(false); }
+  }
+
   async function connect(event) {
     event.preventDefault();
     if (!token.trim() || loading) return;
@@ -93,12 +114,7 @@ export default function OwnerDashboard() {
         setNotice('Première configuration : une autorisation distincte, à usage unique, est nécessaire avant l’enregistrement de la passkey.');
         return;
       }
-      const ceremony = await api('/api/owner/webauthn/auth/options', token.trim(), { method: 'POST', body: '{}' });
-      const assertion = await startAuthentication({ optionsJSON: ceremony.options });
-      const verified = await api('/api/owner/webauthn/auth/verify', token.trim(), {
-        method: 'POST', body: JSON.stringify({ response: assertion, challenge: ceremony.challenge }),
-      });
-      await openDashboard(verified.sessionToken, verified.expiresIn);
+      await authenticateWithPasskey();
     } catch (err) {
       setOwner(null); setAdmins([]);
       setError(err.message || 'Authentification OWNER impossible.');
@@ -228,7 +244,8 @@ export default function OwnerDashboard() {
       <p className="eyebrow">AUTHENTIFICATION PROPRIÉTAIRE</p>
       <h2>Accès sécurisé</h2>
       <p>Utilisez le jeton OWNER configuré côté serveur. Il reste uniquement en mémoire pendant cette session et n’est pas enregistré dans le navigateur.</p>
-      <label htmlFor="owner-token">Jeton OWNER</label>
+      <button className="secondary wide" type="button" onClick={connectWithPasskey} disabled={loading}>{loading ? 'Vérification…' : 'Se connecter avec ma passkey'}</button>
+      <label htmlFor="owner-token">Jeton OWNER (premier enrôlement ou accès initial)</label>
       <input id="owner-token" type="password" autoComplete="off" value={token}
         onChange={event => setToken(event.target.value)} placeholder="Coller le jeton propriétaire" required />
       <button className="primary wide" type="submit" disabled={loading || !token.trim()}>{loading ? 'Vérification…' : 'Authentifier le propriétaire ↗'}</button>

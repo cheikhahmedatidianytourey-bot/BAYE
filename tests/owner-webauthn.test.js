@@ -135,3 +135,87 @@ test('OWNER authenticator counters use compare-and-swap and reject stale concurr
   assert.equal(await store.updateCredentialCounter('credential-id-123', 4, 5), false);
   assert.equal(currentCounter, 5);
 });
+
+
+test('OWNER initial enrollment rejects malformed challenges before opening a transaction', async () => {
+  let connected = false;
+  const store = createOwnerWebAuthnStore({
+    ownerId: 'owner-test',
+    pool: {
+      query: async () => ({ rows: [] }),
+      connect: async () => {
+        connected = true;
+        throw new Error('unexpected connection');
+      },
+    },
+  });
+
+  await assert.rejects(
+    store.consumeEnrollmentAuthorizationAndSaveChallenge('short'),
+    /Invalid WebAuthn challenge/,
+  );
+  assert.equal(connected, false);
+});
+
+test('OWNER initial enrollment rolls back authorization when registration challenge insertion fails', async () => {
+  const statements = [];
+  let released = false;
+  const failure = new Error('simulated challenge insertion failure');
+
+  const client = {
+    async query(sql, params) {
+      statements.push(sql);
+
+      if (sql === 'BEGIN' || sql === 'ROLLBACK') {
+        return { rows: [] };
+      }
+
+      if (sql === 'COMMIT') {
+        throw new Error('COMMIT must not be reached');
+      }
+
+      if (/INSERT INTO baye_owner_enrollment_authorizations/.test(sql)) {
+        assert.equal(params[0], 'owner-test');
+        return { rows: [{ owner_id: 'owner-test' }] };
+      }
+
+      if (/SELECT id FROM baye_owner_passkeys/.test(sql)) {
+        return { rows: [] };
+      }
+
+      if (/DELETE FROM baye_owner_webauthn_challenges/.test(sql)) {
+        return { rows: [] };
+      }
+
+      if (/INSERT INTO baye_owner_webauthn_challenges/.test(sql)) {
+        assert.equal(params[1], 'valid-registration-challenge-123');
+        throw failure;
+      }
+
+      throw new Error('Unexpected SQL: ' + sql);
+    },
+    release() {
+      released = true;
+    },
+  };
+
+  const store = createOwnerWebAuthnStore({
+    ownerId: 'owner-test',
+    pool: {
+      query: async () => ({ rows: [] }),
+      connect: async () => client,
+    },
+  });
+
+  await assert.rejects(
+    store.consumeEnrollmentAuthorizationAndSaveChallenge(
+      'valid-registration-challenge-123',
+    ),
+    error => error === failure,
+  );
+
+  assert.equal(statements[0], 'BEGIN');
+  assert.ok(statements.includes('ROLLBACK'));
+  assert.equal(statements.includes('COMMIT'), false);
+  assert.equal(released, true);
+});

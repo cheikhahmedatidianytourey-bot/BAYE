@@ -2,7 +2,8 @@ import { resolveOwnerPrincipal, hasBayePermission } from './owner-access.js';
 
 export function createOwnerAuthenticator({ ownerTokenHash, ownerId } = {}) {
   return function authenticateBayeOwner(req, res, next) {
-    if (typeof ownerTokenHash !== 'string' || !/^[a-f0-9]{64}$/i.test(ownerTokenHash)) {
+    if (typeof ownerTokenHash !== 'string' || !/^[a-f0-9]{64}$/i.test(ownerTokenHash)
+        || typeof ownerId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{2,63}$/.test(ownerId)) {
       return res.status(503).json({ error: 'Owner access is not configured.' });
     }
 

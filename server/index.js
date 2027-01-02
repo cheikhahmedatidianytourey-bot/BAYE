@@ -2,8 +2,12 @@ import { publicPlanCatalog, consumeFreeQuota, refundFreeQuota, quotaUsage, SUBSC
 import { createAccountQuotaStore } from './account-quota-store.js';
 import { createAccountConversationStore } from './account-conversation-store.js';
 import { createAccountConversationRouter } from './account-conversation-router.js';
-import { OWNER_PERMISSIONS } from './owner-access.js';
-import { createOwnerAuthenticator } from './owner-middleware.js';
+import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
+import { createOwnerWebAuthnStore, createOwnerSessionAuthenticator } from './owner-webauthn-store.js';
+import { createOwnerAuthenticator, requireBayePermission } from './owner-middleware.js';
+import { createPostgresOwnerRateLimiter } from './owner-rate-limit-store.js';
+import { createOwnerWebAuthnRouter } from './owner-webauthn-router.js';
+import { verifyOwnerEnrollmentToken } from './owner-enrollment.js';
 import { createOwnerAdminStore, createOwnerAdminAuthenticator } from './owner-admin-store.js';
 import { Pool } from 'pg';
 import express from 'express';
@@ -109,18 +113,69 @@ function secureBearerMatch(req,secret){
   return supplied.length===expected.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
 }
 
-// BAYE OWNER: the owner credential is separate from monitoring and memory secrets.
-const authenticateBayeOwner=createOwnerAuthenticator({
-  ownerTokenHash:process.env.BAYE_OWNER_TOKEN_SHA256,
-  ownerId:process.env.BAYE_OWNER_ID
+// BAYE OWNER: raw owner secret is a bootstrap factor only. Dashboard routes require a passkey session.
+const ownerId = process.env.BAYE_OWNER_ID?.trim() || '';
+const ownerEnrollmentTokenHash = process.env.BAYE_OWNER_ENROLLMENT_TOKEN_SHA256 || '';
+const authenticateBayeOwner = createOwnerAuthenticator({
+  ownerTokenHash: process.env.BAYE_OWNER_TOKEN_SHA256,
+  ownerId
 });
-app.get('/api/owner/access', authenticateBayeOwner, (req,res)=>{
-  res.setHeader('Cache-Control','no-store');
-  return res.json({
-    authenticated:true,
-    principal:{id:req.bayePrincipal.id,role:req.bayePrincipal.role},
-    permissions:OWNER_PERMISSIONS
-  });
+const ownerWebAuthnOriginInput = process.env.BAYE_WEBAUTHN_ORIGIN || process.env.BAYE_ORIGIN || 'https://baye-app.onrender.com';
+let ownerWebAuthnOrigin = null;
+let ownerWebAuthnRpId = process.env.BAYE_WEBAUTHN_RP_ID;
+try {
+  const configuredOrigin = new URL(ownerWebAuthnOriginInput);
+  if ((configuredOrigin.protocol !== 'https:' && configuredOrigin.hostname !== 'localhost')
+      || configuredOrigin.pathname !== '/' || configuredOrigin.search || configuredOrigin.hash) {
+    throw new Error('A clean HTTPS origin is required for WebAuthn.');
+  }
+  ownerWebAuthnOrigin = configuredOrigin.origin;
+  ownerWebAuthnRpId = ownerWebAuthnRpId || configuredOrigin.hostname;
+  if (configuredOrigin.hostname !== ownerWebAuthnRpId) {
+    throw new Error('WebAuthn RP ID must exactly match the configured origin host.');
+  }
+} catch {
+  console.error('BAYE OWNER WebAuthn disabled: invalid origin or RP ID configuration.');
+  ownerWebAuthnOrigin = null;
+  ownerWebAuthnRpId = null;
+}
+const ownerWebAuthnPool = process.env.DATABASE_URL
+  ? new Pool({ connectionString: process.env.DATABASE_URL, max: 3, connectionTimeoutMillis: 5000 })
+  : null;
+const ownerWebAuthnStore = ownerWebAuthnPool && ownerWebAuthnOrigin && ownerWebAuthnRpId && ownerId
+  ? createOwnerWebAuthnStore({ pool: ownerWebAuthnPool, ownerId })
+  : null;
+const authenticateBayeOwnerSession = ownerWebAuthnStore
+  ? createOwnerSessionAuthenticator({ store: ownerWebAuthnStore })
+  : (_req,res) => res.status(503).json({ error: 'La sécurité OWNER WebAuthn nécessite PostgreSQL et une origine HTTPS configurée.' });
+const ownerWebAuthnLimiter = createPostgresOwnerRateLimiter({
+  pool: ownerWebAuthnPool,
+  windowMs: 5 * 60_000,
+  max: 8
+});
+
+app.use('/api/owner', createOwnerWebAuthnRouter({
+  store: ownerWebAuthnStore,
+  limiter: ownerWebAuthnLimiter,
+  authenticateOwner: authenticateBayeOwner,
+  origin: ownerWebAuthnOrigin,
+  rpId: ownerWebAuthnRpId,
+  ownerId,
+  enrollmentTokenHash: ownerEnrollmentTokenHash,
+  verifyEnrollmentToken: verifyOwnerEnrollmentToken,
+  generateRegistrationOptions,
+  verifyRegistrationResponse,
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
+}));
+
+app.post('/api/owner/logout', authenticateBayeOwnerSession, async (req,res) => {
+  try {
+    await ownerWebAuthnStore.revokeSession(req.bayeOwnerSessionToken);
+    return res.json({ loggedOut: true });
+  } catch {
+    return res.status(503).json({ error: 'Fermeture de session impossible.' });
+  }
 });
 
 // Persistent admin access stays disabled until DATABASE_URL is configured.
@@ -189,7 +244,7 @@ app.get('/api/owner/admin/access', authenticateBayeAdmin, (req,res) => {
   });
 });
 
-app.get('/api/owner/audit', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+app.get('/api/owner/audit', authenticateBayeOwnerSession, requireBayePermission('audit:read'), requireOwnerAdminStore, async (req,res) => {
   try {
     const parseInteger = (value, fallback) => {
       if (value === undefined) return fallback;
@@ -216,7 +271,7 @@ app.get('/api/owner/audit', authenticateBayeOwner, requireOwnerAdminStore, async
   }
 });
 
-app.get('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, async (_req,res) => {
+app.get('/api/owner/admins', authenticateBayeOwnerSession, requireBayePermission('admins:read'), requireOwnerAdminStore, async (_req,res) => {
   try {
     return res.json({ admins: await ownerAdminStore.listAdmins() });
   } catch {
@@ -224,7 +279,7 @@ app.get('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, asyn
   }
 });
 
-app.post('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+app.post('/api/owner/admins', authenticateBayeOwnerSession, requireBayePermission('admins:manage'), requireOwnerAdminStore, async (req,res) => {
   try {
     const result = await ownerAdminStore.createAdmin({
       input: req.body,
@@ -243,7 +298,7 @@ app.post('/api/owner/admins', authenticateBayeOwner, requireOwnerAdminStore, asy
   }
 });
 
-app.delete('/api/owner/admins/:id', authenticateBayeOwner, requireOwnerAdminStore, async (req,res) => {
+app.delete('/api/owner/admins/:id', authenticateBayeOwnerSession, requireBayePermission('admins:manage'), requireOwnerAdminStore, async (req,res) => {
   try {
     const result = await ownerAdminStore.revokeAdmin({
       adminId: req.params.id,

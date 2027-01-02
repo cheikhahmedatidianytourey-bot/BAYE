@@ -26,7 +26,7 @@ test('owner authentication fails closed when credential fingerprint is missing',
 test('owner authentication rejects invalid bearer credentials', () => {
   const res = responseRecorder();
   let advanced = false;
-  createOwnerAuthenticator({ ownerTokenHash: tokenHash })(
+  createOwnerAuthenticator({ ownerTokenHash: tokenHash, ownerId: 'owner-test' })(
     { get: () => 'Bearer incorrect-secret-with-at-least-32-characters' },
     res,
     () => { advanced = true; },
@@ -69,5 +69,18 @@ test('forged principals cannot pass owner-only permission checks without authent
     requireBayePermission('security:manage')({ bayePrincipal: principal }, res, () => { advanced = true; });
     assert.equal(advanced, false);
     assert.equal(res.statusCode, 403);
+  }
+});
+
+
+test('owner authentication fails closed when owner identity is missing or malformed', () => {
+  for (const ownerId of [undefined, '', 'invalid\\nidentity']) {
+    const res = responseRecorder();
+    let advanced = false;
+    createOwnerAuthenticator({ ownerTokenHash: tokenHash, ownerId })(
+      { get: () => 'Bearer ' + token }, res, () => { advanced = true; },
+    );
+    assert.equal(res.statusCode, 503);
+    assert.equal(advanced, false);
   }
 });

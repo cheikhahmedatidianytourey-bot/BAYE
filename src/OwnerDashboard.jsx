@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
 const API = 'https://baye-ai-gateway.onrender.com';
 const PERMISSIONS = [
@@ -16,7 +17,7 @@ async function api(path, token, options = {}) {
   const response = await fetch(API + path, {
     ...options,
     headers: {
-      Authorization: 'Bearer ' + token,
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(options.headers || {}),
     },
@@ -29,43 +30,159 @@ async function api(path, token, options = {}) {
 
 export default function OwnerDashboard() {
   const [token, setToken] = useState('');
+  const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [sessionToken, setSessionToken] = useState('');
+  const [needsRegistration, setNeedsRegistration] = useState(false);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState(0);
   const [owner, setOwner] = useState(null);
   const [admins, setAdmins] = useState([]);
+  const [adminsAvailable, setAdminsAvailable] = useState(false);
   const [audit, setAudit] = useState({ items: [], page: 1, pageSize: 25, total: 0 });
+  const [auditAvailable, setAuditAvailable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [newCredential, setNewCredential] = useState('');
   const [form, setForm] = useState({ displayName: '', email: '', permissions: ['users:read'] });
 
+  async function openDashboard(nextSessionToken, expiresIn = 600) {
+    // A verified WebAuthn session is authoritative. Optional dashboard data
+    // must never turn a successful authentication into a false login failure.
+    setToken('');
+    setSessionToken(nextSessionToken);
+    setSessionExpiresAt(Date.now() + Math.max(1, Number(expiresIn) || 600) * 1000);
+    setOwner({ authenticated: true, principal: { id: 'Propriétaire' } });
+    setAdmins([]);
+    setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+    setAdminsAvailable(false);
+    setAuditAvailable(false);
+    setNeedsRegistration(false);
+
+    const results = await Promise.allSettled([
+      api('/api/owner/admins', nextSessionToken),
+      api('/api/owner/audit?page=1&pageSize=25', nextSessionToken),
+    ]);
+    const failures = [];
+    if (results[0].status === 'fulfilled') {
+      setAdmins(results[0].value.admins || []);
+      setAdminsAvailable(true);
+    } else {
+      failures.push('registre des administrateurs');
+    }
+    if (results[1].status === 'fulfilled') {
+      setAudit(results[1].value);
+      setAuditAvailable(true);
+    } else {
+      failures.push('journal d’audit');
+    }
+    if (failures.length) {
+      setError('Session OWNER ouverte, mais chargement indisponible : ' + failures.join(' et ') + '. Réessayez avec Actualiser.');
+    }
+  }
+
+  async function authenticateWithPasskey() {
+    const ceremony = await api('/api/owner/webauthn/auth/options', null, { method: 'POST', body: '{}' });
+    const assertion = await startAuthentication({ optionsJSON: ceremony.options });
+    const verified = await api('/api/owner/webauthn/auth/verify', null, {
+      method: 'POST', body: JSON.stringify({ response: assertion, challenge: ceremony.challenge }),
+    });
+    await openDashboard(verified.sessionToken, verified.expiresIn);
+  }
+
+  async function connectWithPasskey() {
+    if (loading) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      if (!window.PublicKeyCredential) throw new Error('Ce navigateur ne prend pas en charge les passkeys WebAuthn.');
+      await authenticateWithPasskey();
+    } catch (err) {
+      setOwner(null); setAdmins([]);
+      setError(err.message || 'Authentification par passkey impossible.');
+    } finally { setLoading(false); }
+  }
+
   async function connect(event) {
     event.preventDefault();
     if (!token.trim() || loading) return;
     setLoading(true); setError(''); setNotice('');
     try {
+      if (!window.PublicKeyCredential) throw new Error('Ce navigateur ne prend pas en charge les passkeys WebAuthn.');
       const access = await api('/api/owner/access', token.trim());
-      const registry = await api('/api/owner/admins', token.trim());
-      const auditLog = await api('/api/owner/audit?page=1&pageSize=25', token.trim());
-      setOwner(access); setAdmins(registry.admins || []); setAudit(auditLog);
+      if (!access.passkeyEnrolled) {
+        setNeedsRegistration(true);
+        setEnrollmentToken('');
+        setNotice('Première configuration : une autorisation distincte, à usage unique, est nécessaire avant l’enregistrement de la passkey.');
+        return;
+      }
+      await authenticateWithPasskey();
     } catch (err) {
       setOwner(null); setAdmins([]);
-      setError(err.message || 'Authentification impossible.');
+      setError(err.message || 'Authentification OWNER impossible.');
     } finally { setLoading(false); }
   }
 
-  function disconnect() {
-    setToken(''); setOwner(null); setAdmins([]); setAudit({ items: [], page: 1, pageSize: 25, total: 0 }); setNewCredential('');
+  async function registerPasskey() {
+    const enrollment = enrollmentToken.trim();
+    if (!token.trim() || enrollment.length < 32 || loading) return;
+    setEnrollmentToken('');
+    setLoading(true); setError(''); setNotice('');
+    try {
+      if (!window.PublicKeyCredential) throw new Error('Ce navigateur ne prend pas en charge les passkeys WebAuthn.');
+      const ceremony = await api('/api/owner/webauthn/register/options', token.trim(), {
+        method: 'POST', body: JSON.stringify({ enrollmentToken: enrollment }),
+      });
+      const attestation = await startRegistration({ optionsJSON: ceremony.options });
+      const verified = await api('/api/owner/webauthn/register/verify', token.trim(), {
+        method: 'POST', body: JSON.stringify({ response: attestation, challenge: ceremony.challenge }),
+      });
+      await openDashboard(verified.sessionToken);
+      setNotice('Passkey OWNER enregistrée et vérifiée. Session temporaire ouverte.');
+    } catch (err) {
+      setError(err.message || 'Enregistrement de la passkey impossible.');
+    } finally { setLoading(false); }
+  }
+
+  async function disconnect() {
+    const activeToken = sessionToken;
+    if (activeToken) await api('/api/owner/logout', activeToken, { method: 'POST', body: '{}' }).catch(() => {});
+    setToken(''); setEnrollmentToken(''); setSessionToken(''); setSessionExpiresAt(0); setNeedsRegistration(false); setOwner(null); setAdmins([]);
+    setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+    setAdminsAvailable(false); setAuditAvailable(false); setNewCredential('');
     setError(''); setNotice('');
   }
 
+  useEffect(() => {
+    if (!sessionToken || !sessionExpiresAt) return undefined;
+    const expireIfNeeded = () => {
+      if (Date.now() < sessionExpiresAt) return;
+      setSessionToken('');
+      setSessionExpiresAt(0);
+      setOwner(null);
+      setAdmins([]);
+      setAdminsAvailable(false);
+      setAudit({ items: [], page: 1, pageSize: 25, total: 0 });
+      setAuditAvailable(false);
+      setNewCredential('');
+      setError('La session OWNER a expiré. Authentifiez-vous de nouveau.');
+    };
+    const timer = window.setTimeout(expireIfNeeded, Math.max(0, sessionExpiresAt - Date.now()));
+    document.addEventListener('visibilitychange', expireIfNeeded);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', expireIfNeeded);
+    };
+  }, [sessionToken, sessionExpiresAt]);
+
   async function refreshAdmins() {
-    const result = await api('/api/owner/admins', token.trim());
+    const result = await api('/api/owner/admins', sessionToken);
     setAdmins(result.admins || []);
+    setAdminsAvailable(true);
   }
 
   async function refreshAudit(page = 1) {
-    const result = await api('/api/owner/audit?page=' + page + '&pageSize=25', token.trim());
+    const result = await api('/api/owner/audit?page=' + page + '&pageSize=25', sessionToken);
     setAudit(result);
+    setAuditAvailable(true);
   }
 
   async function createAdmin(event) {
@@ -73,10 +190,11 @@ export default function OwnerDashboard() {
     if (loading) return;
     setLoading(true); setError(''); setNotice(''); setNewCredential('');
     try {
-      const result = await api('/api/owner/admins', token.trim(), {
+      const result = await api('/api/owner/admins', sessionToken, {
         method: 'POST', body: JSON.stringify(form),
       });
       setAdmins(current => [result.admin, ...current.filter(item => item.id !== result.admin.id)]);
+      setAdminsAvailable(true);
       setNewCredential(result.credential);
       setForm({ displayName: '', email: '', permissions: ['users:read'] });
       setNotice('Administrateur créé. Copiez son jeton maintenant : il ne sera plus affiché.');
@@ -89,7 +207,7 @@ export default function OwnerDashboard() {
     if (!window.confirm('Révoquer immédiatement l’accès de ' + admin.displayName + ' ?')) return;
     setLoading(true); setError(''); setNotice('');
     try {
-      await api('/api/owner/admins/' + encodeURIComponent(admin.id), token.trim(), {
+      await api('/api/owner/admins/' + encodeURIComponent(admin.id), sessionToken, {
         method: 'DELETE', body: JSON.stringify({ reason: 'Révocation depuis BAYE OWNER' }),
       });
       await refreshAdmins();
@@ -126,11 +244,21 @@ export default function OwnerDashboard() {
       <p className="eyebrow">AUTHENTIFICATION PROPRIÉTAIRE</p>
       <h2>Accès sécurisé</h2>
       <p>Utilisez le jeton OWNER configuré côté serveur. Il reste uniquement en mémoire pendant cette session et n’est pas enregistré dans le navigateur.</p>
-      <label htmlFor="owner-token">Jeton OWNER</label>
+      <button className="secondary wide" type="button" onClick={connectWithPasskey} disabled={loading}>{loading ? 'Vérification…' : 'Se connecter avec ma passkey'}</button>
+      <label htmlFor="owner-token">Jeton OWNER (premier enrôlement ou accès initial)</label>
       <input id="owner-token" type="password" autoComplete="off" value={token}
         onChange={event => setToken(event.target.value)} placeholder="Coller le jeton propriétaire" required />
       <button className="primary wide" type="submit" disabled={loading || !token.trim()}>{loading ? 'Vérification…' : 'Authentifier le propriétaire ↗'}</button>
-      <small className="ownerHint">Le serveur doit disposer de BAYE_OWNER_TOKEN_SHA256 et de DATABASE_URL. Aucun secret ne doit être placé dans le code frontend.</small>
+      <small className="ownerHint">Le secret OWNER sert uniquement à démarrer la cérémonie. Les données du tableau de bord exigent ensuite une passkey WebAuthn vérifiée par le serveur.</small>
+      {needsRegistration && <div className="ownerPasskeySetup">
+        <p><b>Première configuration de la passkey</b></p>
+        <p>Android peut demander votre empreinte ou le code de déverrouillage de l’appareil. BAYE ne reçoit ni ne stocke ce code ni vos données biométriques.</p>
+        <label htmlFor="owner-enrollment-token">Autorisation distincte d’enrôlement (usage unique)</label>
+        <input id="owner-enrollment-token" type="password" autoComplete="off" value={enrollmentToken}
+          onChange={event => setEnrollmentToken(event.target.value)} placeholder="Coller l’autorisation initiale" minLength={32} required />
+        <small className="ownerHint">Cette autorisation est distincte du jeton OWNER. Le serveur la consomme une seule fois et ne conserve jamais sa valeur brute. En cas d’échec après consommation, une intervention de récupération côté serveur sera nécessaire.</small>
+        <button className="primary wide" type="button" onClick={registerPasskey} disabled={loading || enrollmentToken.trim().length < 32}>{loading ? 'Enregistrement…' : 'Enregistrer la passkey sur ce téléphone'}</button>
+      </div>}
     </form> : <>
       <div className="ownerToolbar">
         <div><span className="ownerOnline"/> <b>Session OWNER authentifiée</b><small>{owner.principal?.id || 'Propriétaire'}</small></div>
@@ -157,7 +285,7 @@ export default function OwnerDashboard() {
           <small className="ownerHint">Le jeton est généré aléatoirement et affiché une seule fois. Les permissions OWNER ne sont jamais attribuables aux administrateurs.</small>
         </form>
         <div className="panel ownerRegistry"><p className="eyebrow">REGISTRE PERSISTANT</p><h3>Accès enregistrés</h3>
-          {admins.length === 0 ? <p className="ownerEmpty">Aucun administrateur enregistré.</p> : admins.map(admin => <article className="ownerAdmin" key={admin.id}>
+          {!adminsAvailable ? <p className="ownerEmpty">Registre indisponible. Utilisez « Actualiser » pour réessayer.</p> : admins.length === 0 ? <p className="ownerEmpty">Aucun administrateur enregistré.</p> : admins.map(admin => <article className="ownerAdmin" key={admin.id}>
             <div className="ownerAdminTop"><div><b>{admin.displayName}</b><small>{admin.email}</small></div><span className={'ownerState ' + (admin.status === 'active' ? 'active' : 'revoked')}>{admin.status === 'active' ? 'ACTIF' : 'RÉVOQUÉ'}</span></div>
             <div className="ownerTags">{(admin.permissions || []).map(permission => <span key={permission}>{permission}</span>)}</div>
             <div className="ownerAdminFoot"><small>Dernière activité : {admin.lastUsedAt ? new Date(admin.lastUsedAt).toLocaleString('fr-FR') : 'Jamais'}</small>
@@ -170,7 +298,7 @@ export default function OwnerDashboard() {
       <div className="ownerSectionHead"><div><p className="eyebrow">GOUVERNANCE / 02</p><h2>Journal d’audit</h2></div><button className="secondary" onClick={() => refreshAudit(audit.page).catch(err => setError(err.message))}>Actualiser ↻</button></div>
       <div className="panel ownerRegistry" aria-live="polite">
         <p className="eyebrow">ÉVÉNEMENTS SENSIBLES / {audit.total} ENREGISTRÉS</p>
-        {audit.items.length === 0 ? <p className="ownerEmpty">Aucun événement d’audit enregistré.</p> : audit.items.map(item => <article className="ownerAdmin" key={item.id}>
+        {!auditAvailable ? <p className="ownerEmpty">Journal d’audit indisponible. Utilisez « Actualiser » pour réessayer.</p> : audit.items.length === 0 ? <p className="ownerEmpty">Aucun événement d’audit enregistré.</p> : audit.items.map(item => <article className="ownerAdmin" key={item.id}>
           <div className="ownerAdminTop"><div><b>{item.action}</b><small>{item.actorRole} · {item.actorId}</small></div><span className="ownerState active">{item.targetType}</span></div>
           <div className="ownerAdminFoot"><small>Cible : {item.targetId} · {item.createdAt ? new Date(item.createdAt).toLocaleString('fr-FR') : 'Date inconnue'}</small></div>
         </article>)}

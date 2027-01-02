@@ -57,5 +57,17 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/032_account_conversations.sql
       - name: Verify encrypted conversation ownership and constraints
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/032_account_conversations.test.sql
+      - name: Apply isolated OWNER passkey migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/033_owner_passkeys.sql
+      - name: Verify OWNER passkey constraints and session storage
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/033_owner_passkeys.test.sql
+      - name: Apply isolated OWNER rate-limit migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/034_owner_rate_limits.sql
+      - name: Verify OWNER rate-limit constraints and expiry index
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/034_owner_rate_limits.test.sql
+      - name: Apply isolated OWNER enrollment authorization migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/migrations/035_owner_enrollment_authorization.sql
+      - name: Verify OWNER one-time enrollment authorization schema
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/035_owner_enrollment_authorization.test.sql
       - name: Run tests
         run: node --test

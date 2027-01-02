@@ -6,10 +6,26 @@ import { createOwnerWebAuthnStore } from '../server/owner-webauthn-store.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 
+function createTestPool(max) {
+  const url = new URL(databaseUrl);
+  const config = process.env.PGHOST
+    ? {
+        user: process.env.PGUSER || decodeURIComponent(url.username),
+        password: process.env.PGPASSWORD || decodeURIComponent(url.password),
+        database: process.env.PGDATABASE || decodeURIComponent(url.pathname.slice(1)),
+        host: process.env.PGHOST,
+        port: Number(process.env.PGPORT || url.port || 5432),
+        max,
+      }
+    : { connectionString: databaseUrl, max };
+
+  return new Pool(config);
+}
+
 test('PostgreSQL atomically accepts only one concurrent positive counter update', {
   skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
 }, async () => {
-  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const pool = createTestPool(4);
   const ownerId = 'owner-race-' + crypto.randomUUID();
   const credentialId = 'credential-race-' + crypto.randomUUID();
 
@@ -42,7 +58,7 @@ test('PostgreSQL atomically accepts only one concurrent positive counter update'
 test('PostgreSQL consumes the first OWNER enrollment authorization exactly once under concurrency', {
   skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
 }, async () => {
-  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const pool = createTestPool(4);
   const ownerId = 'owner-enrollment-race-' + crypto.randomUUID();
 
   try {
@@ -69,7 +85,7 @@ test('PostgreSQL consumes the first OWNER enrollment authorization exactly once 
 test('PostgreSQL permits authenticators whose WebAuthn counter remains zero', {
   skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
 }, async () => {
-  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const pool = createTestPool(4);
   const ownerId = 'owner-zero-' + crypto.randomUUID();
   const credentialId = 'credential-zero-' + crypto.randomUUID();
 
@@ -98,7 +114,7 @@ test('PostgreSQL permits authenticators whose WebAuthn counter remains zero', {
 test('PostgreSQL atomically consumes enrollment authorization and saves one registration challenge', {
   skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
 }, async () => {
-  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const pool = createTestPool(4);
   const ownerId = 'owner-atomic-enrollment-' + crypto.randomUUID();
 
   try {
@@ -152,7 +168,7 @@ test('PostgreSQL atomically consumes enrollment authorization and saves one regi
 test('PostgreSQL refuses initial enrollment when an active passkey already exists', {
   skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
 }, async () => {
-  const pool = new Pool({ connectionString: databaseUrl, max: 2 });
+  const pool = createTestPool(2);
   const ownerId = 'owner-already-enrolled-' + crypto.randomUUID();
   const credentialId = 'credential-existing-' + crypto.randomUUID();
 

@@ -6,6 +6,22 @@ import { createPostgresOwnerRateLimiter } from '../server/owner-rate-limit-store
 
 const databaseUrl = process.env.DATABASE_URL;
 
+function createTestPool(max) {
+  const url = new URL(databaseUrl);
+  const config = process.env.PGHOST
+    ? {
+        user: process.env.PGUSER || decodeURIComponent(url.username),
+        password: process.env.PGPASSWORD || decodeURIComponent(url.password),
+        database: process.env.PGDATABASE || decodeURIComponent(url.pathname.slice(1)),
+        host: process.env.PGHOST,
+        port: Number(process.env.PGPORT || url.port || 5432),
+        max,
+      }
+    : { connectionString: databaseUrl, max };
+
+  return new Pool(config);
+}
+
 function responseRecorder() {
   return {
     statusCode: 200,
@@ -19,7 +35,7 @@ function responseRecorder() {
 test('PostgreSQL rate limiter counts concurrent OWNER attempts atomically across requests', {
   skip: !databaseUrl ? 'DATABASE_URL is not configured' : false,
 }, async () => {
-  const pool = new Pool({ connectionString: databaseUrl, max: 16 });
+  const pool = createTestPool(16);
   const address = '2001:db8::' + crypto.randomUUID();
   const bucketKey = crypto.createHash('sha256')
     .update('baye-owner-webauthn:' + address, 'utf8')

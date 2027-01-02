@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 export const OWNER_PERMISSIONS = Object.freeze([
   'system:manage', 'billing:manage', 'plans:manage', 'users:manage',
   'providers:manage', 'deployments:manage', 'security:manage',
-  'admins:manage', 'audit:read',
+  'admins:manage', 'admins:read', 'audit:read',
 ]);
 
 const VERIFIED_PRINCIPALS = new WeakSet();
